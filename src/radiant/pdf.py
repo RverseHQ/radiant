@@ -3,12 +3,13 @@ import re
 from pypdfium2 import PdfDocument, PdfiumError
 
 from radiant.headings import Headings
+from radiant.layout import Layouts
 from radiant.lines import Line, is_wide, read_lines, read_tilted
 from radiant.margins import Margins
 from radiant.markdown import IMAGE, escape_start, inline
 from radiant.package import ReadError
 from radiant.page import read_page
-from radiant.paragraphs import Layouts, join
+from radiant.paragraphs import join
 
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""

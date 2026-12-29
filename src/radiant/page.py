@@ -79,8 +79,9 @@ class Page:
     """方向和大多数字不同的, 各自转正"""
     rules: list[Box]
     """横线和竖线"""
-    pictures: list[Box]
-    is_blank: bool
+    images: list[Box]
+    has_drawings: bool
+    """除了字和线还画了东西"""
 
 
 def read_page(page: PdfPage) -> Page:
@@ -90,15 +91,24 @@ def read_page(page: PdfPage) -> Page:
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
 
-    drawings = list(page.get_objects([pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]))
-    images = [Box(*drawing.get_bounds()) for drawing in drawings if drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE]
-    rules = [rule for drawing in drawings if drawing.type == pdfium.FPDF_PAGEOBJ_PATH for rule in _rules(drawing)]
+    images, rules, has_drawings = [], [], False
+    for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
+        box = Box(*drawing.get_bounds())
+        if drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE:
+            images.append(_turn(box, upright))
+        elif min(box.width, box.height) < THIN:
+            rules.append(_turn(box, upright))
+            continue
+        elif _is_stroked(drawing):
+            rules += [_turn(edge, upright) for edge in _edges(drawing)]
+        has_drawings = True
+
     return Page(
         [c for c in characters if c.style.angle == upright],
         [c for c in characters if c.style.angle != upright],
-        [_turn(rule, upright) for rule in rules],
-        [_turn(image, upright) for image in images],
-        not characters and not drawings,
+        rules,
+        images,
+        has_drawings,
     )
 
 
@@ -160,16 +170,12 @@ def _style(textpage: PdfTextPage, i: int) -> Style:
     )
 
 
-def _rules(path: PdfObject) -> list[Box]:
-    """一次画出来的横线和竖线, 细长的色块也是线"""
-
-    bounds = Box(*path.get_bounds())
-    if min(bounds.width, bounds.height) < THIN:
-        return [bounds]
+def _is_stroked(path: PdfObject) -> bool:
+    """有没有描边, 只填色的是底纹"""
 
     fill, stroke = ctypes.c_int(), ctypes.c_int()
     pdfium.FPDFPath_GetDrawMode(path, fill, stroke)
-    return _edges(path) if stroke.value else []
+    return bool(stroke.value)
 
 
 def _edges(path: PdfObject) -> list[Box]:
