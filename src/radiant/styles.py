@@ -1,6 +1,6 @@
 from xml.etree.ElementTree import Element
 
-from ._package import switch, value
+from .package import switch, value
 
 
 class Styles:

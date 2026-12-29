@@ -1,9 +1,9 @@
 from collections import Counter
 from xml.etree.ElementTree import Element
 
-from ._markdown import NOTE
-from ._numerals import roman
-from ._package import Package
+from .markdown import NOTE
+from .numerals import roman
+from .package import Package
 
 
 class Notes:

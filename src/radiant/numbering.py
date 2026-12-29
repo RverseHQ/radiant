@@ -2,10 +2,10 @@ import re
 from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element
 
-from ._markdown import strike_out
-from ._numerals import numeral
-from ._package import value
-from ._styles import Styles
+from .markdown import strike_out
+from .numerals import numeral
+from .package import value
+from .styles import Styles
 
 
 @dataclass

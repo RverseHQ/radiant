@@ -1,4 +1,4 @@
-from ._markdown import IMAGE
+from .markdown import IMAGE
 
 SYMBOLS = {
     "Wingdings": {"¨": "☐", "o": "☐", "þ": "☑", "ý": "☒", "x": "☒", "ü": "✓", "û": "✗", "l": "●", "n": "■", "u": "◆", "à": "→"},

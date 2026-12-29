@@ -1,7 +1,7 @@
 import re
 from xml.etree.ElementTree import Element
 
-from ._package import switch
+from .package import switch
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
