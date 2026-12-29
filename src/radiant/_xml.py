@@ -12,15 +12,15 @@ def parse(data: bytes) -> Element:
     return root
 
 
-def val(el: Element | None, path: str) -> str | None:
-    """子元素的 val 属性"""
+def val(el: Element | None, path: str = ".") -> str | None:
+    """元素或它的子元素的 val 属性"""
 
     found = None if el is None else el.find(path)
     return None if found is None else found.get("val")
 
 
-def switch(el: Element | None, path: str) -> bool | None:
-    """开关属性, 没写就是 None"""
+def switch(el: Element | None, path: str = ".") -> bool:
+    """开关属性, 只写元素名不写 val 就是打开"""
 
     found = None if el is None else el.find(path)
-    return None if found is None else found.get("val") not in ("0", "false", "off")
+    return found is not None and found.get("val") not in ("0", "false", "off")

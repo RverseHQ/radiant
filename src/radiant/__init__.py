@@ -1,4 +1,3 @@
-from ._docx import read
-from ._errors import ReadError
+from ._docx import ReadError, read
 
 __all__ = ["ReadError", "read"]
