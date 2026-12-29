@@ -6,7 +6,7 @@ from radiant.lines import Line
 type Column = tuple[int, int] | None
 """表格里的一栏, 用左右边框表示, 不在表格里是 None"""
 
-SENTENCE_END = "。；："
+SENTENCE_END = "。；：！？"
 """一句话的结尾, 写满的行正好在这里结束时, 下一行多半是另一段"""
 
 EVEN = 2

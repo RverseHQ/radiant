@@ -32,7 +32,7 @@ def _is_near(last: Line, line: Line, starts_page: bool) -> bool:
     """两行是不是挨着, 一样大, 都不是表格的一行"""
 
     is_next = last.cell == line.cell if last.page == line.page else starts_page
-    is_row = line.is_alone or last.gaps > 1 or line.gaps > 1 or "....." in last.text
+    is_row = line.is_alone or last.gaps + line.gaps > 1 or "....." in last.text
     return is_next and not is_row and abs(last.style.size - line.style.size) < 1
 
 
@@ -57,9 +57,14 @@ def _continues(paragraph: list[Line], line: Line, layout: Layout) -> bool:
     slack = -1.0
     if last.text[-1] in "、，":
         slack = layout.right  # 话没说完, 写没写满都是接着的
-    elif last.text[-1] not in SENTENCE_END and (is_wrapped or is_hanging):
+    elif last.text[-1] not in SENTENCE_END and not line.is_labeled and (is_wrapped or is_hanging):
         slack = size * 2
-    if room > line.first_word + slack or distance > (layout.pitch * 1.2 or size * 2) or line.is_labeled and not is_wrapped:
+    if (
+        room > line.first_word + slack
+        or distance > (layout.pitch * 1.2 or size * 2)
+        or line.is_labeled
+        and (not is_wrapped or last.text[-1] in "。！？")
+    ):
         return False
     if len(paragraph) > 1:
         return starts_at(last.left)

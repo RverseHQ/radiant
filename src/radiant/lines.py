@@ -17,7 +17,7 @@ CLOSING = "，。、；：？！）》”’】〕」』,.;:?!)]>%"
 
 LABEL = re.compile(
     r"([（(]?\d{1,2}[)）、.．](?!\d)|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
-    r"|第[\d一二三四五六七八九十百]+[章节条]|\w{2,8}[:：]|[①-⑳•●◆■▪➢❖·√-])+"
+    r"|第[\d一二三四五六七八九十百]+[章节条]|附件\d*|\w{2,8}[:：]|[①-⑳•●⚫◆■▪➢❖·√-])+"
 )
 """段落开头的编号和“附件：”“抄送：”"""
 
@@ -178,8 +178,11 @@ def _first_word(row: list[Character]) -> float:
 
 
 def _hanging(row: list[Character]) -> float:
-    label = LABEL.match("".join(c.text[-1] for c in row))
-    return row[label.end()].left if label and label.end() < len(row) else row[0].left
+    text = "".join(c.text[-1] for c in row)
+    label = LABEL.match(text)
+    if label and label.end() < len(text):
+        return row[label.end()].left
+    return row[-1].right if label and text.startswith("附件") else row[0].left
 
 
 def is_wide(text: str) -> bool:

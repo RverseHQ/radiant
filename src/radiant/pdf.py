@@ -14,7 +14,7 @@ from radiant.paragraphs import join
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""
 
-BULLET = re.compile(rf"^[•●◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
+BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 """项目符号"""
 
 
