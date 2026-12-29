@@ -25,10 +25,12 @@ def strike_out(text: str) -> str:
 def inline(text: str) -> str:
     """带占位符的原文写成 Markdown, 去掉首尾的空白"""
 
-    text = text.replace(STRIKE_END + STRIKE, "")
-    # ~~ 紧挨着空白就不生效, 所以把空白挪到外面
-    text = re.sub(rf"{STRIKE}([\s{BR}]*)(.*?)([\s{BR}]*){STRIKE_END}", rf"\1{STRIKE}\2{STRIKE_END}\3", text)
-    text = text.replace(STRIKE + STRIKE_END, "").strip(" \t\u3000\xa0" + BR)
+    if STRIKE in text:
+        text = text.replace(STRIKE_END + STRIKE, "")
+        # ~~ 紧挨着空白就不生效, 所以把空白挪到外面
+        text = re.sub(rf"{STRIKE}([\s{BR}]*)(.*?)([\s{BR}]*){STRIKE_END}", rf"\1{STRIKE}\2{STRIKE_END}\3", text)
+        text = text.replace(STRIKE + STRIKE_END, "")
+    text = text.strip(" \t\u3000\xa0" + BR)
     return INLINE_MARKUP.sub(_escape, text).translate(MARKUP)
 
 

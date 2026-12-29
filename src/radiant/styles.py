@@ -1,6 +1,6 @@
 from xml.etree.ElementTree import Element
 
-from radiant.package import switch, value
+from radiant.package import find, switch, value
 
 
 class Styles:
@@ -25,7 +25,7 @@ class Styles:
             return None
 
         if (style, path) not in self.inherited:
-            found = self.styles[style].find(path)
+            found = find(self.styles[style], path)
             if found is None:
                 found = self.inherit(value(self.styles[style], "basedOn"), path)
             self.inherited[style, path] = found
@@ -34,7 +34,7 @@ class Styles:
     def find(self, element: Element, path: str, *styles: str | None) -> Element | None:
         """段落或 run 的设置, 没有直接写就依次看各个样式"""
 
-        found = element.find(path)
+        found = find(element, path)
         for style in styles:
             if found is None:
                 found = self.inherit(style, path)

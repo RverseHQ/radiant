@@ -1,7 +1,7 @@
 import re
 from xml.etree.ElementTree import Element
 
-from radiant.package import switch
+from radiant.package import find, switch
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
@@ -42,7 +42,7 @@ class Fields:
 def _checkbox(begin: Element) -> str:
     """老式复选框没有结果, 勾没勾写在域的开头"""
 
-    box = begin.find("ffData/checkBox")
+    box = find(begin, "ffData/checkBox")
     if box is None:
         return ""
 

@@ -4,7 +4,7 @@ from xml.etree.ElementTree import Element
 
 from radiant.markdown import strike_out
 from radiant.numerals import numeral
-from radiant.package import value
+from radiant.package import find, value
 from radiant.styles import Styles
 
 
@@ -89,7 +89,7 @@ class Numbering:
     def level(self, list_id: str | None, depth: int) -> Element | None:
         """某一级的格式, 列表可以单独改掉系列里的"""
 
-        override = self.lists[list_id].find(f"lvlOverride[@ilvl='{depth}']/lvl")
+        override = find(self.lists[list_id], f"lvlOverride[@ilvl='{depth}']/lvl")
         if override is not None:
             return override
 

@@ -9,7 +9,7 @@ from radiant.fields import Fields
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
 from radiant.notes import Notes
 from radiant.numbering import Numbering
-from radiant.package import Package, ReadError, switch, value
+from radiant.package import Package, ReadError, find, switch, value
 from radiant.styles import Styles
 from radiant.symbols import symbol, symbols
 
@@ -54,7 +54,7 @@ class Reader:
         document, section = [], []
         for element in _blocks(self.package.body):
             section += self.block(element)
-            ending = element.find("pPr/sectPr")  # 一节的设置写在它最后一段里
+            ending = find(element, "pPr/sectPr")  # 一节的设置写在它最后一段里
             if ending is not None:
                 document += self.with_margins(section, ending)
                 section = []
@@ -235,12 +235,12 @@ def _character(element: Element, run: Element) -> str:
 def _font(run: Element) -> str:
     """run 的西文字体, 符号字体设在这里"""
 
-    fonts = run.find("rPr/rFonts")
+    fonts = find(run, "rPr/rFonts")
     return "" if fonts is None else fonts.get("ascii", "")
 
 
 def _is_covered(cell: Element) -> bool:
     """是不是被上面的格合并掉了"""
 
-    merge = cell.find("tcPr/vMerge")
+    merge = find(cell, "tcPr/vMerge")
     return merge is not None and merge.get("val") != "restart"
