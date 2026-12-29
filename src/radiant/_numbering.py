@@ -4,8 +4,13 @@ from xml.etree.ElementTree import Element
 
 from ._xml import val
 
-CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
-"""带圈数字, 用完后 Word 改用阿拉伯数字"""
+LISTED = {
+    "decimalEnclosedCircle": "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳",
+    "decimalEnclosedCircleChinese": "①②③④⑤⑥⑦⑧⑨⑩",
+    "decimalEnclosedParen": "⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇",
+    "ideographTraditional": "甲乙丙丁戊己庚辛壬癸",
+}
+"""逐个列举的编号, 用完后 Word 改用阿拉伯数字"""
 
 ROMAN = {
     1000: "M",
@@ -33,12 +38,10 @@ def roman(n: int) -> str:
     return text
 
 
-def chinese(n: int) -> str:
-    digits = "〇一二三四五六七八九"
-    text = "".join(
-        digits[int(d)] + (unit if d != "0" else "") for d, unit in zip(f"{n:04}", ["千", "百", "十", ""], strict=True)
-    )
-    text = re.sub("〇+", "〇", text).strip("〇")
+def chinese(n: int, digits: str = "〇一二三四五六七八九", units: str = "千百十") -> str:
+    zero = digits[0]
+    text = "".join(digits[int(d)] + (unit if d != "0" else "") for d, unit in zip(f"{n:04}", [*units, ""], strict=True))
+    text = re.sub(f"{zero}+", zero, text).strip(zero)
     return text.removeprefix("一") if 10 <= n < 20 else text
 
 
@@ -58,8 +61,10 @@ def number(n: int, fmt: str | None) -> str:
             return letters if fmt == "upperLetter" else letters.lower()
         case "chineseCounting" | "chineseCountingThousand" | "japaneseCounting":
             return chinese(n)
-        case "decimalEnclosedCircle" | "decimalEnclosedCircleChinese" if 1 <= n <= len(CIRCLED):
-            return CIRCLED[n - 1]
+        case "chineseLegalSimplified":
+            return chinese(n, "零壹贰叁肆伍陆柒捌玖", "仟佰拾")
+        case _ if fmt in LISTED and 1 <= n <= len(LISTED[fmt]):
+            return LISTED[fmt][n - 1]
     return str(n)
 
 
@@ -74,8 +79,11 @@ class Numbering:
         self.used: set[str | None] = set()
 
     def level(self, list_id: str | None, depth: int) -> Element | None:
-        """某一级的编号格式"""
+        """某一级的编号格式, 列表可以单独改掉系列里的"""
 
+        override = self.lists[list_id].find(f"lvlOverride[@ilvl='{depth}']/lvl")
+        if override is not None:
+            return override
         series = self.series[val(self.lists[list_id], "abstractNumId")]
         linked = val(series, "numStyleLink")
         if linked:
@@ -95,7 +103,7 @@ class Numbering:
         counts = self.counts.setdefault(val(self.lists[list_id], "abstractNumId"), {})
         if list_id not in self.used:
             self.used.add(list_id)
-            for override in self.lists[list_id].findall("lvlOverride"):
+            for override in self.lists[list_id].findall("lvlOverride[startOverride]"):
                 counts.pop(int(override.get("ilvl", 0)), None)
 
         counts[depth] = counts[depth] + 1 if depth in counts else self.start(list_id, depth)

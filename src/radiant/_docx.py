@@ -19,22 +19,15 @@ PARTS = ("styles", "numbering", "settings", "footnotes", "endnotes", "comments")
 """正文以外要读的部件"""
 
 SYMBOLS = {
-    "Wingdings": {
-        "A8": "☐",
-        "6F": "☐",
-        "FE": "☑",
-        "FD": "☒",
-        "78": "☒",
-        "FC": "✓",
-        "FB": "✗",
-        "6C": "●",
-        "6E": "■",
-        "75": "◆",
-        "E0": "→",
-    },
-    "Wingdings 2": {"A3": "☐", "52": "☑", "51": "☒", "53": "☒", "54": "☒", "50": "✓", "4F": "✗"},
+    font: dict.fromkeys(range(0xF021, 0xF100), IMAGE)
+    | {int(code + glyph[:2], 16): glyph[2] for glyph in glyphs.split() for code in ("00", "F0")}
+    for font, glyphs in {
+        "Wingdings": "A8☐ 6F☐ FE☑ FD☒ 78☒ FC✓ FB✗ 6C● 6E■ 75◆ E0→",
+        "Wingdings 2": "A3☐ 52☑ 51☒ 53☒ 54☒ 50✓ 4F✗",
+        "Symbol": "A3≤ B3≥ B1± B4× B8÷ B9≠ BB≈ B0°",
+    }.items()
 }
-"""符号字体里常见的字形, 其余的当图片"""
+"""符号字体里常见的字形, 其余的当图片。同一个字形的编码写成 00A8 和 F0A8 都有"""
 
 CODE_ONLY = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN)\b", re.IGNORECASE)
 """看得见但没有存下结果的老式域, 原样写出代码, 免得内容消失"""
@@ -167,7 +160,9 @@ class Document:
                 case "instrText" | "delInstrText":
                     self.fields[-1] += el.text or ""
                 case "t" | "delText" if visible:
-                    piece = (el.text or "").replace("\n", " ")
+                    font = parent.find("rPr/rFonts")
+                    glyphs = SYMBOLS.get(font.get("ascii", ""), {}) if font is not None else {}
+                    piece = (el.text or "").replace("\n", " ").translate(glyphs)
                 case "tab" | "ptab" if visible:
                     piece = "\t"
                 case "br" | "cr" if visible:
@@ -175,7 +170,7 @@ class Document:
                 case "noBreakHyphen" if visible:
                     piece = "-"
                 case "sym" if visible:
-                    piece = SYMBOLS.get(el.get("font", ""), {}).get(el.get("char", "")[-2:].upper(), IMAGE)
+                    piece = SYMBOLS.get(el.get("font", ""), {}).get(int(el.get("char", ""), 16), IMAGE)
                 case "pic" | "chart" | "relIds" | "textpath" if visible:
                     # relIds 是智能图形, textpath 是艺术字
                     piece = IMAGE
