@@ -7,7 +7,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "rainzee wang", email = "rainzee.w@gmail.com" }]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pypdfium2>=5.16.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
