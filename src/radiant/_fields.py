@@ -1,0 +1,50 @@
+import re
+from xml.etree.ElementTree import Element
+
+from ._package import switch
+
+PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
+"""页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
+
+WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN)\b", re.IGNORECASE)
+"""看得见但不存结果的老式域, 原样写出代码, 免得内容消失"""
+
+
+class Fields:
+    """域: 先是一段代码, 后是 Word 算出的结果, 人只看得见结果。可以一层套一层"""
+
+    def __init__(self) -> None:
+        self.codes: list[str] = []
+        """还没结束的各层域的代码, 读到看得见的结果时清空"""
+
+    def is_hiding(self) -> bool:
+        """现在读到的字是不是看不见"""
+
+        return any(self.codes)
+
+    def read(self, mark: Element) -> str:
+        """读域的一个标记或一段代码, 返回不靠结果也看得见的字"""
+
+        match mark.get("fldCharType"):
+            case "begin":
+                self.codes.append("")
+                return _checkbox(mark)
+            case "separate" if not PAGE.match(self.codes[-1]):
+                self.codes[-1] = ""
+            case "end":
+                code = self.codes.pop()
+                return code.strip() if WITHOUT_RESULT.match(code) else ""
+            case None:
+                self.codes[-1] += mark.text or ""
+        return ""
+
+
+def _checkbox(begin: Element) -> str:
+    """老式复选框没有结果, 勾没勾写在域的开头"""
+
+    box = begin.find("ffData/checkBox")
+    if box is None:
+        return ""
+
+    state = "default" if box.find("checked") is None else "checked"
+    return "☒" if switch(box, state) else "☐"

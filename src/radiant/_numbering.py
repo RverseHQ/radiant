@@ -1,123 +1,106 @@
 import re
-from collections.abc import Callable
+from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element
 
-from ._xml import val
-
-LISTED = {
-    "decimalEnclosedCircle": "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳",
-    "decimalEnclosedCircleChinese": "①②③④⑤⑥⑦⑧⑨⑩",
-    "decimalEnclosedParen": "⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇",
-    "ideographTraditional": "甲乙丙丁戊己庚辛壬癸",
-}
-"""逐个列举的编号, 用完后 Word 改用阿拉伯数字"""
-
-ROMAN = {
-    1000: "M",
-    900: "CM",
-    500: "D",
-    400: "CD",
-    100: "C",
-    90: "XC",
-    50: "L",
-    40: "XL",
-    10: "X",
-    9: "IX",
-    5: "V",
-    4: "IV",
-    1: "I",
-}
-"""罗马数字"""
+from ._markdown import strike_out
+from ._numerals import numeral
+from ._package import value
+from ._styles import Styles
 
 
-def roman(n: int) -> str:
-    text = ""
-    for value, letters in ROMAN.items():
-        text += letters * (n // value)
-        n %= value
-    return text
+@dataclass
+class Tally:
+    """数到了几"""
 
-
-def chinese(n: int, digits: str = "〇一二三四五六七八九", units: str = "千百十") -> str:
-    zero = digits[0]
-    text = "".join(digits[int(d)] + (unit if d != "0" else "") for d, unit in zip(f"{n:04}", [*units, ""], strict=True))
-    text = re.sub(f"{zero}+", zero, text).strip(zero)
-    return text.removeprefix("一") if 10 <= n < 20 else text
-
-
-def number(n: int, fmt: str | None) -> str:
-    """按编号格式写出数字, 不常见的格式写成阿拉伯数字"""
-
-    match fmt:
-        case "none":
-            return ""
-        case "upperRoman":
-            return roman(n)
-        case "lowerRoman":
-            return roman(n).lower()
-        case "upperLetter" | "lowerLetter":
-            # Z 之后是 AA、BB, 不是 AA、AB
-            letters = chr(ord("A") + (n - 1) % 26) * ((n - 1) // 26 + 1)
-            return letters if fmt == "upperLetter" else letters.lower()
-        case "chineseCounting" | "chineseCountingThousand" | "japaneseCounting":
-            return chinese(n)
-        case "chineseLegalSimplified":
-            return chinese(n, "零壹贰叁肆伍陆柒捌玖", "仟佰拾")
-        case _ if fmt in LISTED and 1 <= n <= len(LISTED[fmt]):
-            return LISTED[fmt][n - 1]
-    return str(n)
+    counts: dict[str | None, dict[int, int]] = field(default_factory=dict)
+    """每个系列各级的数"""
+    seen: set[str | None] = field(default_factory=set)
+    """出现过的列表"""
 
 
 class Numbering:
-    """自动编号。几个列表可以引用同一个系列, 这时接着数"""
+    """自动编号。每个列表引用一个系列, 系列规定各级的格式, 引用同一个系列的列表接着数"""
 
-    def __init__(self, root: Element, style_prop: Callable[[str | None, str], Element | None]) -> None:
-        self.style_prop = style_prop
-        self.lists = {num.get("numId"): num for num in root.findall("num")}
-        self.series = {series.get("abstractNumId"): series for series in root.findall("abstractNum")}
-        self.counts: dict[str | None, dict[int, int]] = {}
-        self.used: set[str | None] = set()
+    def __init__(self, root: Element, styles: Styles) -> None:
+        self.styles = styles
+        self.lists = {item.get("numId"): item for item in root.findall("num")}
+        self.series = {item.get("abstractNumId"): item for item in root.findall("abstractNum")}
+        self.old = Tally()
+        """修订前的编号, 删掉的段只占这里的"""
+        self.new = Tally()
+        """修订后的编号, 新增的段只占这里的"""
+
+    def label(self, paragraph: Element, style: str | None) -> str:
+        """段落的编号, 带上它和正文之间的空格。修订改变了编号时, 旧的划掉, 新的跟在后面"""
+
+        list_id = value(self.styles.find(paragraph, "pPr/numPr/numId", style))
+        depth = int(value(self.styles.find(paragraph, "pPr/numPr/ilvl", style)) or 0)
+        if list_id not in self.lists:
+            return ""
+
+        revisions = {mark.tag for mark in paragraph.iterfind("pPr/rPr/*")}
+        old = "" if revisions & {"ins", "moveTo"} else self.next(self.old, list_id, depth)
+        new = "" if revisions & {"del", "moveFrom"} else self.next(self.new, list_id, depth)
+        if old != new:
+            return strike_out(old) + new
+
+        # 编号的样子跟着段落标记走, 段落标记的设置写在 pPr 里
+        mark = paragraph.find("pPr")
+        is_struck = mark is not None and self.styles.is_struck(mark, style)
+        return strike_out(new) if new and is_struck else new
+
+    def next(self, tally: Tally, list_id: str | None, depth: int) -> str:
+        """数下一个, 写成编号"""
+
+        level = self.level(list_id, depth)
+        if level is None:
+            return ""
+
+        counts = self.advance(tally, list_id, depth)
+        if value(level, "numFmt") == "bullet":
+            return "- "
+
+        text = value(level, "lvlText") or ""
+        all_decimal = level.find("isLgl") is not None
+        for place in re.findall("%([1-9])", text):  # “第%1条”里的 %1 是第一级的编号
+            upper = int(place) - 1
+            n = counts.setdefault(upper, self.start(list_id, upper))
+            format = "decimal" if all_decimal else value(self.level(list_id, upper), "numFmt")
+            text = text.replace(f"%{place}", numeral(n, format))
+        return f"{text} " if text and value(level, "suff") != "nothing" else text
+
+    def advance(self, tally: Tally, list_id: str | None, depth: int) -> dict[int, int]:
+        """这一级加一, 更深的各级重新开始, 返回系列里各级的数"""
+
+        counts = tally.counts.setdefault(value(self.lists[list_id], "abstractNumId"), {})
+        if list_id not in tally.seen:
+            tally.seen.add(list_id)
+            for restarted in self.lists[list_id].findall("lvlOverride[startOverride]"):
+                counts.pop(int(restarted.get("ilvl", 0)), None)
+
+        counts[depth] = counts[depth] + 1 if depth in counts else self.start(list_id, depth)
+
+        for deeper in [other for other in counts if other > depth]:
+            # lvlRestart 规定在第几级之后才重新开始, 0 是从不, 比如“条”跨章连续
+            if depth < int(value(self.level(list_id, deeper), "lvlRestart") or deeper):
+                del counts[deeper]
+        return counts
 
     def level(self, list_id: str | None, depth: int) -> Element | None:
-        """某一级的编号格式, 列表可以单独改掉系列里的"""
+        """某一级的格式, 列表可以单独改掉系列里的"""
 
         override = self.lists[list_id].find(f"lvlOverride[@ilvl='{depth}']/lvl")
         if override is not None:
             return override
-        series = self.series[val(self.lists[list_id], "abstractNumId")]
-        linked = val(series, "numStyleLink")
-        if linked:
-            return self.level(val(self.style_prop(linked, "pPr/numPr/numId")), depth)
+
+        series = self.series[value(self.lists[list_id], "abstractNumId")]
+        list_style = value(series, "numStyleLink")
+        if list_style:
+            return self.level(value(self.styles.inherit(list_style, "pPr/numPr/numId")), depth)
         return series.find(f"lvl[@ilvl='{depth}']")
 
     def start(self, list_id: str | None, depth: int) -> int:
-        override = val(self.lists[list_id], f"lvlOverride[@ilvl='{depth}']/startOverride")
-        return int(override or val(self.level(list_id, depth), "start") or 0)
+        """某一级从几开始"""
 
-    def next(self, list_id: str | None, depth: int) -> str:
-        """下一个编号, 带上它和正文之间的空格"""
-
-        if list_id not in self.lists or (level := self.level(list_id, depth)) is None:
-            return ""
-
-        counts = self.counts.setdefault(val(self.lists[list_id], "abstractNumId"), {})
-        if list_id not in self.used:
-            self.used.add(list_id)
-            for override in self.lists[list_id].findall("lvlOverride[startOverride]"):
-                counts.pop(int(override.get("ilvl", 0)), None)
-
-        counts[depth] = counts[depth] + 1 if depth in counts else self.start(list_id, depth)
-        for deeper in [d for d in counts if d > depth]:
-            if depth < int(val(self.level(list_id, deeper), "lvlRestart") or deeper):
-                del counts[deeper]
-
-        if val(level, "numFmt") == "bullet":
-            return "- "
-
-        def fill(match: re.Match[str]) -> str:
-            d = int(match[1]) - 1
-            fmt = "decimal" if level.find("isLgl") is not None else val(self.level(list_id, d), "numFmt")
-            return number(counts.setdefault(d, self.start(list_id, d)), fmt)
-
-        text = re.sub("%([1-9])", fill, val(level, "lvlText") or "")
-        return text + " " if text and val(level, "suff") != "nothing" else text
+        override = value(self.lists[list_id], f"lvlOverride[@ilvl='{depth}']/startOverride")
+        return int(override or value(self.level(list_id, depth), "start") or 0)
