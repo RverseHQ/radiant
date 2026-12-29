@@ -27,9 +27,7 @@ class Grid:
         for character in row:
             center = (character.left + character.right) / 2
             pieces.setdefault(sum(border < center for border in borders), []).append(character)
-        return [
-            (self._cell(borders, i, middle), piece) for i, piece in pieces.items() if any(not c.text.isspace() for c in piece)
-        ]
+        return [(self._cell(borders, i, middle), piece) for i, piece in pieces.items()]
 
     def _cell(self, borders: list[float], i: int, middle: float) -> Cell | None:
         """第 i 条竖线右边的格"""

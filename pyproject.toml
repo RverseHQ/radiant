@@ -1,7 +1,7 @@
 [project]
 name = "radiant"
 version = "0.1.0"
-description = "把 Office 文件如实读成 Markdown"
+description = "把 Office 文件和 PDF 如实读成 Markdown"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

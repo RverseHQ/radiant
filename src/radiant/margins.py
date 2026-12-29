@@ -3,7 +3,7 @@ from radiant.markdown import IMAGE
 
 
 class Margins:
-    """页眉页脚: 从纸边往里数, 前后页的同一个位置也有, 或者前面当页眉页脚写过的行"""
+    """页眉页脚: 从纸边往里数, 前后页的同一个位置也有的行"""
 
     def __init__(self, pages: list[list[Line]]) -> None:
         self.places = [{_place(line) for line in page} for page in pages]
@@ -25,14 +25,14 @@ class Margins:
         for i, line in enumerate(lines):
             if line.is_page_number and not numbered:
                 numbered = True
-            elif not self.is_margin(line):
+            elif not self.is_repeated(line):
                 return i
         return len(lines)
 
-    def is_margin(self, line: Line) -> bool:
+    def is_repeated(self, line: Line) -> bool:
         # 单双页的页眉可以不同, 所以隔一页也算
         nearby = self.places[max(line.page - 3, 0) : line.page - 1] + self.places[line.page : line.page + 2]
-        return _content(line) in self.written or any(_place(line) in places for places in nearby)
+        return any(_place(line) in places for places in nearby)
 
     def unwritten(self, lines: list[Line]) -> list[Line]:
         """去掉页码和前面写过的"""

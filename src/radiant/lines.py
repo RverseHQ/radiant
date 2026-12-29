@@ -17,12 +17,15 @@ CLOSING = "，。、；：？！）》”’】〕」』,.;:?!)]>%"
 
 LABEL = re.compile(
     r"([（(]?\d{1,2}[)）、.．](?!\d)|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
-    r"|第[\d一二三四五六七八九十百]+[章节条]|附件\d*|\w{2,8}[:：]|[①-⑳•●⚫◆■▪➢❖·√-])+"
+    r"|第[\d一二三四五六七八九十百]+[章节条]|附件\d*|\w{2,8}[:：](?=.)|[①-⑳•●⚫◆■▪➢❖·√-])+"
 )
 """段落开头的编号和“附件：”“抄送：”"""
 
 PAGE_NUMBER = re.compile(r"[^\w%]*(\d{1,4}|[ivxIVX]+)[^\w%]*|\W*第?\s*\d+\s*(页|/)\W*(共?\s*\d+\s*页?)?\W*")
 """印在纸上的页码"""
+
+LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
+"""目录里标题和页码之间的点"""
 
 REPEATED = re.compile(r"^(.+?)( \1)+$")
 """同样的字写了几遍"""
@@ -36,8 +39,6 @@ class Line(Box):
     text: str
     style: Style
     """大多数字的样子"""
-    is_uniform: bool
-    """字号和粗细从头到尾一样"""
     first_word: float
     """第一个词的宽度, 上一行剩下的地方不够放才会换行"""
     hanging: float
@@ -56,7 +57,15 @@ class Line(Box):
         return self.hanging > self.left
 
     @property
+    def is_contents(self) -> bool:
+        """目录的一行"""
+
+        return LEADER.search(self.text) is not None
+
+    @property
     def is_page_number(self) -> bool:
+        """印在纸上的页码"""
+
         return PAGE_NUMBER.fullmatch(self.text) is not None
 
 
@@ -81,7 +90,7 @@ def _picture(box: Box, number: int) -> Line:
     """图片按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, IMAGE, style, False, 0, 0, 0, None, True)
+    return Line(box.left, box.top, box.right, box.top, number, IMAGE, style, 0, 0, 0, None, True)
 
 
 def _text_lines(page: Page, number: int) -> list[Line]:
@@ -126,7 +135,7 @@ def _visible(row: list[Character]) -> list[Character]:
             visible.append(character)
 
     gaps = [after.left - before.right for before, after in pairwise(visible)]
-    usual = max(median(gaps), 0) if gaps else 0  # 两端对齐会把整行的字都拉开
+    usual = max(median(gaps), 0) if gaps else 0  # 两端对齐会把整行的字一起拉开, 那不是空格
     for i, gap in enumerate(gaps, 1):
         if gap > usual + _space(visible[i - 1], visible[i], i in spaced):
             visible[i] = replace(visible[i], text=" " + visible[i].text)
@@ -154,7 +163,6 @@ def _line(pieces: list[tuple[Cell | None, list[Character]]], number: int) -> Lin
         page=number,
         text=" | ".join("".join(c.text for c in piece).strip() for _, piece in pieces),
         style=styles.most_common(1)[0][0],
-        is_uniform=len({(style.size, style.bold) for style in styles}) == 1,
         first_word=_first_word(row),
         hanging=_hanging(row),
         gaps=sum(after.left - before.right > after.style.size for before, after in pairwise(row)),
@@ -178,11 +186,10 @@ def _first_word(row: list[Character]) -> float:
 
 
 def _hanging(row: list[Character]) -> float:
-    text = "".join(c.text[-1] for c in row)
-    label = LABEL.match(text)
-    if label and label.end() < len(text):
-        return row[label.end()].left
-    return row[-1].right if label and text.startswith("附件") else row[0].left
+    label = LABEL.match("".join(c.text[-1] for c in row))
+    if not label:
+        return row[0].left
+    return row[label.end()].left if label.end() < len(row) else row[-1].right
 
 
 def is_wide(text: str) -> bool:

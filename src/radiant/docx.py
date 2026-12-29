@@ -30,7 +30,7 @@ def read(data: bytes) -> str:
     try:
         return Reader(Package(ZipFile(BytesIO(data)))).read()
     except BadZipFile as e:
-        raise ReadError("不是 docx, 或文件不完整") from e
+        raise ReadError("不是 docx 或 PDF, 或文件不完整") from e
     except (zlib.error, ParseError, LookupError, ValueError, RecursionError) as e:
         raise ReadError(f"文件损坏: {e}") from e
 
