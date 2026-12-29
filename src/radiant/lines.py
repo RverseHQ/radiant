@@ -2,6 +2,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from radiant.cells import Cell, Grid
 from radiant.markdown import IMAGE
 from radiant.page import Box, Character, Page, Style
 
@@ -12,7 +13,8 @@ CLOSING = "，。、；：？！）》”’】〕」』,.;:?!)]>%"
 """不能放在行首的标点"""
 
 LABEL = re.compile(
-    r"[（(]?[\d.]+[)）、.．]?|[（(]?[一二三四五六七八九十]+[)）、]|第[\d一二三四五六七八九十百]+[章节条]|\w{2,4}[:：]|[^\w《（“]"
+    r"[（(]?\d{1,2}[)）、.．](?!\d)|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
+    r"|第[\d一二三四五六七八九十百]+[章节条]|\w{2,8}[:：]|[①-⑳•●◆■▪➢❖·√-]"
 )
 """段落开头的编号和“附件：”“抄送：”"""
 
@@ -34,8 +36,10 @@ class Line(Box):
     """第一个词的宽度, 上一行剩下的地方不够放才会换行"""
     hanging: float
     """编号后面第一个字的位置, 悬挂缩进的段落从第二行起和它对齐"""
+    cell: Cell | None
+    """在表格的哪一格里"""
     is_alone: bool
-    """自成一行, 不和前后相接: 图片, 表格里的行"""
+    """自成一行, 不和前后相接: 图片, 横跨几格的行"""
 
 
 def read_lines(page: Page, number: int) -> list[Line]:
@@ -46,16 +50,24 @@ def read_lines(page: Page, number: int) -> list[Line]:
     if _is_garbled(page.characters) or not (page.characters or page.pictures):
         return [_picture(Box(0, 0, 0, 0), number)]
 
-    borders = [rule for rule in page.rules if rule.height > rule.width]
-    lines = [_line(row, borders, number) for row in _rows(page.characters)]
-    lines += [_picture(box, number) for box in _pictures(page)]
+    lines = [_picture(box, number) for box in _pictures(page)]
+    grid = Grid(page.rules)
+    last = None
+    for row in _rows(page.characters):
+        pieces = grid.split(row)
+        cells = [cell for cell, _ in pieces]
+        if last in cells and len(pieces) > 1:  # 旁边居中的格不打断这一格里的字
+            lines.append(_line([piece for cell, piece in pieces if cell != last], None, number))
+            pieces = [(cell, piece) for cell, piece in pieces if cell == last]
+        last = pieces[0][0] if len(pieces) == 1 else None
+        lines.append(_line([piece for _, piece in pieces], last, number))
     return sorted(lines, key=lambda line: -line.middle)
 
 
 def read_tilted(page: Page, number: int) -> list[Line]:
     """斜着和竖着的字, 多半是水印, 一行里重复几遍的只留一遍"""
 
-    lines = [_line(row, [], number) for row in _rows(page.tilted)]
+    lines = [_line([row], None, number) for row in _rows(page.tilted)]
     return [replace(line, text=REPEATED.sub(r"\1", line.text)) for line in lines]
 
 
@@ -95,7 +107,7 @@ def _picture(box: Box, number: int) -> Line:
     """图片按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, IMAGE, style, False, 0, 0, True)
+    return Line(box.left, box.top, box.right, box.top, number, IMAGE, style, False, 0, 0, None, True)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
@@ -107,45 +119,44 @@ def _rows(characters: list[Character]) -> list[list[Character]]:
             rows[-1].append(character)
         else:
             rows.append([character])
-    return [sorted(row, key=lambda c: c.left) for row in rows if any(not c.text.isspace() for c in row)]
+    return [_visible(row) for row in rows if any(not c.text.isspace() for c in row)]
 
 
-def _line(row: list[Character], borders: list[Box], number: int) -> Line:
-    middle = row[0].middle
-    crossing = [border.left for border in borders if border.bottom < middle < border.top]
-    text, spaced = "", False
-    shown: list[Character] = []
-    for character in row:
+def _visible(row: list[Character]) -> list[Character]:
+    """从左到右排好, 去掉空白和为了加粗错开一点重复画的字, 看得出的空格补在后一个字前面"""
+
+    visible: list[Character] = []
+    spaced = False
+    for character in sorted(row, key=lambda c: c.left):
+        last = visible[-1] if visible else None
         if character.text.isspace():
             spaced = True
-            continue
-        if shown:
-            before = shown[-1]
-            if before.text == character.text and character.left - before.left < character.width / 2:
-                continue  # 错开一点再画一遍是为了加粗
-            if any(before.right - 1 < x < character.left + 1 for x in crossing):
-                text += " | "
-            elif character.left - before.right > _space(before, character, spaced):
-                text += " "
-        text += character.text
-        shown.append(character)
-        spaced = False
+        elif not last or character.text != last.text.strip() or character.left - last.left > character.width / 2:
+            if last and character.left - last.right > _space(last, character, spaced):
+                character = replace(character, text=" " + character.text)
+            visible.append(character)
+            spaced = False
+    return visible
 
-    left, right = shown[0].left, shown[-1].right
-    styles = Counter(c.style for c in shown if is_wide(c.text)) or Counter(c.style for c in shown)
+
+def _line(pieces: list[list[Character]], cell: Cell | None, number: int) -> Line:
+    """一行字, 分在几格里的用竖线隔开"""
+
+    row = [character for piece in pieces for character in piece]
+    styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
-        left,
-        min(c.bottom for c in shown),
-        right,
-        max(c.top for c in shown),
+        row[0].left,
+        min(c.bottom for c in row),
+        row[-1].right,
+        max(c.top for c in row),
         number,
-        text,
+        " | ".join("".join(c.text for c in piece).strip() for piece in pieces),
         styles.most_common(1)[0][0],
         len({(style.size, style.bold) for style in styles}) == 1,
-        _first_word(shown),
-        _hanging(shown),
-        # 左右边框以外还有竖线, 就是分了格的
-        any(x < left for x in crossing) and any(x > right for x in crossing) and len({round(x / 3) for x in crossing}) > 2,
+        _first_word(row),
+        _hanging(row),
+        cell,
+        len(pieces) > 1,
     )
 
 
@@ -154,7 +165,7 @@ def _space(before: Character, after: Character, spaced: bool) -> float:
 
     if spaced:
         return after.style.size * 0.1
-    return after.style.size * (0.5 if is_wide(before.text) or is_wide(after.text) else 0.15)
+    return after.style.size * (0.5 if is_wide(before.text[-1]) or is_wide(after.text) else 0.15)
 
 
 def _first_word(row: list[Character]) -> float:
@@ -164,9 +175,7 @@ def _first_word(row: list[Character]) -> float:
     while end < len(row) - 1 and row[end].text in OPENING:
         end += 1
     end += 1
-    while end < len(row) and not is_wide(row[end - 1].text) and not is_wide(row[end].text):
-        if row[end].left - row[end - 1].right > _space(row[end - 1], row[end], False):
-            break
+    while end < len(row) and not is_wide(row[end - 1].text[-1]) and not is_wide(row[end].text[0]) and row[end].text[0] != " ":
         end += 1
     while end < len(row) and row[end].text in CLOSING:
         end += 1
@@ -174,7 +183,9 @@ def _first_word(row: list[Character]) -> float:
 
 
 def _hanging(row: list[Character]) -> float:
-    label = LABEL.match("".join(c.text for c in row))
+    """编号后面第一个字的位置, 没有编号就是第一个字的位置"""
+
+    label = LABEL.match("".join(c.text[-1] for c in row))
     return row[label.end()].left if label and label.end() < len(row) else row[0].left
 
 

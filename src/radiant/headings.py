@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 from radiant.lines import Line
-from radiant.paragraphs import Layout
+from radiant.paragraphs import Layouts
 
 type Look = tuple[float, bool, str]
 """字号、粗细、黑体还是楷体"""
@@ -11,14 +11,14 @@ type Look = tuple[float, bool, str]
 class Headings:
     """字的样子和正文不同、自成一段的是标题, 字越大级别越高, 和正文一样大的先出现的级别高"""
 
-    def __init__(self, paragraphs: list[list[Line]], layouts: dict[tuple[int, float], Layout]) -> None:
+    def __init__(self, paragraphs: list[list[Line]], layouts: Layouts) -> None:
         self.layouts = layouts
         sentences: Counter[Look] = Counter()
         phrases: Counter[Look] = Counter()
         for paragraph in paragraphs:
             counts = phrases if _is_phrase(paragraph) else sentences
             for line in paragraph:
-                if not line.is_alone:
+                if not line.is_alone and not line.cell:
                     counts[_look(line)] += len(line.text)
 
         usual = max(sentences + phrases, key=lambda look: sentences[look] + phrases[look], default=(0.0,))
@@ -38,9 +38,9 @@ class Headings:
         return (
             look not in self.body
             and look[0] >= self.size
-            and all(line.is_uniform and not line.is_alone and _look(line) == look for line in paragraph)
+            and all(line.is_uniform and not line.is_alone and not line.cell and _look(line) == look for line in paragraph)
             and _is_phrase(paragraph)
-            and self.layouts[paragraph[0].page, look[0]].offset(paragraph[0]) < 3 * look[0]  # 靠右的是落款
+            and self.layouts[paragraph[0]].offset(paragraph[0]) < 3 * look[0]  # 靠右的是落款
         )
 
     def mark(self, paragraph: list[Line]) -> str:

@@ -8,7 +8,7 @@ from radiant.margins import Margins
 from radiant.markdown import IMAGE, escape_start, inline
 from radiant.package import ReadError
 from radiant.page import read_page
-from radiant.paragraphs import join, read_layouts
+from radiant.paragraphs import Layouts, join
 
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""
@@ -34,7 +34,7 @@ def read(data: bytes) -> str:
     margins = Margins(lines)
     parts = [margins.split(page) for page in lines]
     body = [line for _, page, _ in parts for line in page]
-    layouts = read_layouts([page for _, page, _ in parts])
+    layouts = Layouts([page for _, page, _ in parts])
     paragraphs = join(body, layouts)
     headings = Headings(paragraphs, layouts)
 
