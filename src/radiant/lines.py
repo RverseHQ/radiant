@@ -72,9 +72,10 @@ class Line(Box):
 def read_lines(page: Page, number: int) -> list[Line]:
     """从上到下的各行, 图片也是一行, 只有图和认不出字的页是一张图片"""
 
-    lines = [] if is_garbled(page) else _text_lines(page, number)
+    is_unreadable = is_garbled(page)
+    lines = [] if is_unreadable else _text_lines(page, number)
     lines += [_picture(box, number) for box in visible_pictures(page)]
-    if page.has_drawings and all(line.is_page_number for line in lines):
+    if (page.has_drawings or is_unreadable) and all(line.is_page_number for line in lines):
         lines.append(_picture(Box(0, 0, 0, 0), number))
     return sorted(lines, key=lambda line: -line.middle)
 

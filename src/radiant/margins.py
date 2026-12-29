@@ -14,8 +14,8 @@ class Margins:
 
         top = self.count_margin(page)
         bottom = len(page) - self.count_margin(page[top:][::-1])
-        if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文
-            return [], [line for line in page if not line.is_page_number], []
+        if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文, 只有页码也照写
+            return [], [line for line in page if not line.is_page_number] or page, []
         return self.unwritten(page[:top]), page[top:bottom], self.unwritten(page[bottom:])
 
     def count_margin(self, lines: list[Line]) -> int:
