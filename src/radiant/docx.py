@@ -5,13 +5,13 @@ from io import BytesIO
 from xml.etree.ElementTree import Element, ParseError
 from zipfile import BadZipFile, ZipFile
 
-from .fields import Fields
-from .markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
-from .notes import Notes
-from .numbering import Numbering
-from .package import Package, ReadError, switch, value
-from .styles import Styles
-from .symbols import symbol, symbols
+from radiant.fields import Fields
+from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
+from radiant.notes import Notes
+from radiant.numbering import Numbering
+from radiant.package import Package, ReadError, switch, value
+from radiant.styles import Styles
+from radiant.symbols import symbol, symbols
 
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 """旧版 Office 文件和有密码的文件的开头"""

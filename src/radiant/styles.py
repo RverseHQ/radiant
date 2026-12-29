@@ -1,6 +1,6 @@
 from xml.etree.ElementTree import Element
 
-from .package import switch, value
+from radiant.package import switch, value
 
 
 class Styles:

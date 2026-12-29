@@ -1,4 +1,4 @@
-from .markdown import IMAGE
+from radiant.markdown import IMAGE
 
 SYMBOLS = {
     "Wingdings": {"¨": "☐", "o": "☐", "þ": "☑", "ý": "☒", "x": "☒", "ü": "✓", "û": "✗", "l": "●", "n": "■", "u": "◆", "à": "→"},
