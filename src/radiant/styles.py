@@ -8,15 +8,8 @@ class Styles:
 
     def __init__(self, root: Element) -> None:
         self.styles = {style.get("styleId"): style for style in root.findall("style")}
-        default = root.find("style[@type='paragraph'][@default='1']")
-        self.default = None if default is None else default.get("styleId")
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
-
-    def of(self, paragraph: Element) -> str | None:
-        """段落用的样式"""
-
-        return value(paragraph, "pPr/pStyle") or self.default
 
     def inherit(self, style: str | None, path: str) -> Element | None:
         """样式里的设置, 自己没有就看它继承的样式"""

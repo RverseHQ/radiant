@@ -47,7 +47,7 @@ class Numbering:
         # 编号的样子跟着段落标记走, 段落标记的设置写在 pPr 里
         mark = paragraph.find("pPr")
         is_struck = mark is not None and self.styles.is_struck(mark, style)
-        return strike_out(new) if new and is_struck else new
+        return strike_out(new) if is_struck else new
 
     def next(self, tally: Tally, list_id: str | None, depth: int) -> str:
         """数下一个, 写成编号"""
@@ -76,7 +76,7 @@ class Numbering:
         if list_id not in tally.seen:
             tally.seen.add(list_id)
             for restarted in self.lists[list_id].findall("lvlOverride[startOverride]"):
-                counts.pop(int(restarted.get("ilvl", 0)), None)
+                counts.pop(int(restarted.attrib["ilvl"]), None)
 
         counts[depth] = counts[depth] + 1 if depth in counts else self.start(list_id, depth)
 

@@ -30,15 +30,15 @@ class Package:
                 element.attrib = {name.rpartition("}")[2]: value for name, value in element.attrib.items()}
         return root
 
-    def links(self, path: str) -> dict[str | None, tuple[str, str]]:
+    def links(self, path: str) -> dict[str, tuple[str, str]]:
         """一个部件引用的其他部件: 引用编号 -> (种类, 路径)"""
 
         folder, name = posixpath.split(path)
         links = {}
         for link in self.parse(posixpath.join(folder, "_rels", f"{name}.rels")):
-            kind = link.get("Type", "").rpartition("/")[2]
-            target = posixpath.normpath(posixpath.join("/", folder, link.get("Target", "")))
-            links[link.get("Id")] = kind, target.lstrip("/")
+            kind = link.attrib["Type"].rpartition("/")[2]
+            target = posixpath.join("/", folder, link.attrib["Target"])
+            links[link.attrib["Id"]] = kind, target.lstrip("/")
         return links
 
     def part(self, kind: str) -> Element:
@@ -47,7 +47,7 @@ class Package:
         paths = [path for linked_kind, path in self.linked.values() if linked_kind == kind]
         return self.parse(paths[0]) if paths else Element(kind)
 
-    def linked_part(self, link_id: str | None) -> Element:
+    def linked_part(self, link_id: str) -> Element:
         """正文按引用编号指到的部件"""
 
         _, path = self.linked[link_id]
@@ -79,4 +79,4 @@ def switch(element: Element | None, path: str = "") -> bool:
     """开关设置, 只写元素不写 val 就是打开"""
 
     found = find(element, path) if element is not None and path else element
-    return found is not None and found.get("val") not in ("0", "false", "off")
+    return found is not None and found.get("val") not in ("0", "false")

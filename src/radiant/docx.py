@@ -75,9 +75,9 @@ class Reader:
         enabled = {"default": True, "first": switch(settings, "titlePg"), "even": self.even_pages}
         lines = []
         for reference in settings.findall(tag):
-            if not enabled[reference.get("type", "default")]:
+            if not enabled[reference.attrib["type"]]:
                 continue
-            content = self.lines(self.package.linked_part(reference.get("id")))
+            content = self.lines(self.package.linked_part(reference.attrib["id"]))
             content = [line for line in content if re.search(r"\w", line)]
             if content not in self.margins:
                 self.margins.append(content)
@@ -124,7 +124,7 @@ class Reader:
     def paragraph(self, paragraph: Element, in_body: bool) -> list[str]:
         """一段一行, 段里的文本框跟在后面"""
 
-        style = self.styles.of(paragraph)
+        style = value(paragraph, "pPr/pStyle")
         label = self.numbering.label(paragraph, style)
         text, boxes = self.text(paragraph, style)
         line = inline(label + text)
@@ -139,11 +139,10 @@ class Reader:
     def heading_mark(self, paragraph: Element, style: str | None) -> str:
         """标题前面的 #, 不是标题就没有"""
 
-        outline = value(self.styles.find(paragraph, "pPr/outlineLvl", style))
-        if outline is None and value(self.styles.inherit(style, "name")) == "Title":
-            return "# "  # “标题”样式没有大纲级别, 但看上去就是文档的大标题
+        if value(self.styles.inherit(style, "name")) == "Title":
+            return "# "  # “标题”样式可以没有大纲级别, 但看上去就是文档的大标题
 
-        level = int(outline or 9)  # 0 到 8 是标题, 9 是正文
+        level = int(value(self.styles.find(paragraph, "pPr/outlineLvl", style)) or 9)  # 0 到 8 是标题, 9 是正文
         return "#" * min(level + 1, 6) + " " if level < 9 else ""
 
     def text(self, paragraph: Element, style: str | None) -> tuple[str, list[str]]:
@@ -156,7 +155,7 @@ class Reader:
             for element in _contents(run):
                 shown = ""
                 match element.tag:
-                    case "fldChar" | "instrText" | "delInstrText":
+                    case "fldChar" | "instrText":
                         shown = self.fields.read(element)
                     case _ if hidden or self.fields.is_hiding():
                         pass
@@ -189,8 +188,6 @@ def _runs(parent: Element, deleted: bool = False) -> Iterator[tuple[Element, boo
                 yield element, deleted
             case "del" | "moveFrom":
                 yield from _runs(element, deleted=True)
-            case "AlternateContent":  # 同一样东西的新旧两种写法, 只读第一种
-                yield from _runs(element[0], deleted)
             case _:
                 yield from _runs(element, deleted)
 
@@ -202,7 +199,7 @@ def _contents(parent: Element) -> Iterator[Element]:
         match element.tag:
             case "rPr" | "shapetype":
                 pass
-            case "AlternateContent":
+            case "AlternateContent":  # 同一样东西的新旧两种写法, 只读第一种
                 yield from _contents(element[0])
             case "txbxContent":
                 yield element
@@ -218,7 +215,7 @@ def _character(element: Element, run: Element) -> str:
         case "t" | "delText":
             return symbols(_font(run), (element.text or "").replace("\n", " "))
         case "sym":
-            return symbol(element.get("font", ""), int(element.get("char", ""), 16))
+            return symbol(element.get("font", ""), int(element.attrib["char"], 16))
         case "tab" | "ptab":
             return "\t"
         case "br" | "cr":
