@@ -165,7 +165,7 @@ def _style(textpage: PdfTextPage, i: int) -> Style:
         bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE
         or "Bold" in font
         or pdfium.FPDFText_GetFontWeight(textpage, i) > 500,
-        angle=round(-math.degrees(pdfium.FPDFText_GetCharAngle(textpage, i))) % 360,
+        angle=round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360,
         invisible=mode == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE,
     )
 

@@ -1,3 +1,5 @@
+from unicodedata import category
+
 from radiant.page import Box, Character, Page
 
 ICON = 12
@@ -5,10 +7,11 @@ ICON = 12
 
 
 def is_garbled(page: Page) -> bool:
-    """字体没有说明各个字是什么, 就会读出中文文件里没有的字。正常的页几乎没有这样的字"""
+    """字体没有说明各个字是什么, 就会读出别的文字的字母。正常的中文页几乎没有"""
 
     texts = [c.text for c in page.characters if not c.text.isspace()]
-    return sum(not text.encode("gbk", "ignore") for text in texts) > len(texts) / 10
+    strange = [t for t in texts if category(t)[0] in "LM" and not t.encode("gbk", "ignore") or t == "\ufffd"]
+    return len(strange) > len(texts) / 10
 
 
 def visible_pictures(page: Page) -> list[Box]:
