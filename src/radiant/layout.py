@@ -22,11 +22,18 @@ class Layout:
     def __init__(self, lines: list[Line]) -> None:
         self.right = _usual([(line.right, line.width) for line in lines])
         """写满的行到哪里"""
-        if lines and lines[0].cell:
-            self.right = max(self.right, lines[0].cell.right - CELL_PADDING)
+        cell = lines[0].cell if lines else None
+        if cell:
+            self.right = max(self.right, cell.right - CELL_PADDING)
 
         wrapped = [(a, b) for a, b in pairwise(lines) if a.right > self.right - EVEN and _is_unfinished(a, b)]
-        self.left = _usual([(b.left, 1) for _, b in wrapped]) or min((line.left for line in lines), default=0)
+        starts = [b.left for _, b in wrapped]
+        # 格里的字常常居中, 写满的行最靠左
+        self.left = (
+            min(starts)
+            if cell and starts
+            else _usual([(x, 1) for x in starts]) or min((line.left for line in lines), default=0)
+        )
         """换行后从哪里开始"""
         self.pitch = _usual([(a.middle - b.middle, 1) for a, b in wrapped]) or 2 * _size(lines)
         """换行后离上一行多远"""
