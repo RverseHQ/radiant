@@ -71,7 +71,7 @@ TOKEN = re.compile(
       "(?P<quoted>[^"]*)" | [\\!](?P<escaped>.) | (?P<space>_.) | (?P<fill>\*.)
     | (?P<chinese>\[\$-(?:804|zh-CN)[^\]]*\]) | \[\$(?P<currency>[^\]-]*)[^\]]*\]
     | \[(?P<condition>[<>=]+-?\d+\.?\d*)\] | \[(?P<elapsed>h+|m+|s+)\] | (?P<setting>\[[^\]]*\])
-    | (?P<value>General|G/通用格式|@) | (?P<half>AM/PM|A/P|上午/下午)
+    | (?P<value>General|G/通用格式|@) | (?P<half>AM/PM|上午/下午)
     | (?P<exponent>E[+-]0+) | (?P<date>y+|m+|d+|h+|s+|a{3,4}|e+) | (?P<split>(?<=s)\.0+)
     | (?P<digit>[0#?]) | (?P<point>\.) | (?P<comma>,) | (?P<percent>%) | (?P<slash>/)
     | (?P<end>;) | (?P<plain>.)
@@ -196,7 +196,7 @@ def _general(number: Decimal) -> str:
     if size >= 10**11 or (size < Decimal("0.0001") and shown != number):
         mantissa, exponent = f"{_round(number, 5 - number.adjusted()):E}".split("E")
         return f"{Decimal(mantissa).normalize():f}E{int(exponent):+03d}"
-    return f"{shown:f}".rstrip("0").rstrip(".") if shown % 1 else f"{shown:.0f}"
+    return f"{shown.normalize():f}"
 
 
 def _round(number: Decimal, places: int) -> Decimal:
@@ -215,9 +215,7 @@ def _digits(section: Section, number: Decimal) -> str:
     number = number.scaleb(2 * kinds.count("percent") - 3 * kinds[last:].count("comma"))  # 末尾一个逗号缩小一千倍
 
     if "exponent" in kinds:
-        step = kinds[:point].count("digit") or 1  # 整数写几位, 指数就几个一跳
-        rounded = _round(number, places + step - 1 - number.adjusted())
-        power = rounded.adjusted() // step * step if number else 0
+        power = _round(number, places - number.adjusted()).adjusted() if number else 0
         number = number.scaleb(-power)
         section = [(kind, f"E{power:+0{len(text) - 1}d}" if kind == "exponent" else text) for kind, text in section]
 

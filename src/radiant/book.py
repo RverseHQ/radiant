@@ -79,9 +79,8 @@ def rich(item: Element, font: Element = PLAIN) -> str:
 def plain(stored: str) -> str:
     """存着的文字还原成原来的字"""
 
-    if "_x" in stored:
-        stored = ESCAPED.sub(lambda match: chr(int(match[1], 16)), stored)
-    return stored.replace("\r", "").replace("\n", BR)
+    text = ESCAPED.sub(lambda match: chr(int(match[1], 16)), stored)
+    return text.replace("\r", "").replace("\n", BR)
 
 
 def _styled(text: str, font: Element) -> str:
