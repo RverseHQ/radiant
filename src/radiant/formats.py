@@ -63,10 +63,13 @@ BUILTIN = {
 }
 """文件里只写编号的格式, 中文 Excel 里的样子"""
 
+SYSTEM = {"[$-F800]": 31, "[$-x-sysdate]": 31, "[$-F400]": 21, "[$-x-systime]": 21}
+"""跟着系统设置走的长日期和时间, 用中文 Windows 默认的样子"""
+
 TOKEN = re.compile(
     r"""
       "(?P<quoted>[^"]*)" | [\\!](?P<escaped>.) | (?P<space>_.) | (?P<fill>\*.)
-    | (?P<system>\[\$-F[48]00\]) | (?P<chinese>\[\$-(?:804|zh-CN)[^\]]*\]) | \[\$(?P<currency>[^\]-]*)[^\]]*\]
+    | (?P<chinese>\[\$-(?:804|zh-CN)[^\]]*\]) | \[\$(?P<currency>[^\]-]*)[^\]]*\]
     | \[(?P<condition>[<>=]+-?\d+\.?\d*)\] | \[(?P<elapsed>h+|m+|s+)\] | (?P<setting>\[[^\]]*\])
     | (?P<value>General|G/通用格式|@) | (?P<half>AM/PM|A/P|上午/下午)
     | (?P<exponent>E[+-]0+) | (?P<date>y+|m+|d+|h+|s+|a{3,4}|e+) | (?P<split>(?<=s)\.0+)
@@ -79,6 +82,9 @@ TOKEN = re.compile(
 
 PRECISE = Context(prec=400, rounding=ROUND_HALF_UP)
 """Excel 的数最大到 10 的 308 次方, 默认精度装不下"""
+
+LAST_DAY = 2958465
+"""9999 年 12 月 31 日, Excel 的最后一天"""
 
 LITERAL = ("space", "quoted", "escaped", "currency", "plain")
 """原样写出来的记号"""
@@ -115,9 +121,9 @@ def show_number(stored: str, code: str, first_day: int = 0) -> str:
     number = Decimal(f"{float(stored):.15g}")  # Excel 只认 15 位有效数字
     section, number = _choose(_sections(code), number)
     kinds = {kind for kind, _ in section}
-    if kinds & {"date", "elapsed", "system"}:
+    if kinds & {"date", "elapsed"}:
         days = number + first_day
-        return _date(section, days) if 0 <= days < 2958466 else _general(number)  # 超出的 Excel 只画一排 #
+        return _date(section, days) if 0 <= days <= LAST_DAY else _general(number)  # 超出的 Excel 只画一排 #
     if {"digit", "slash"} <= kinds:  # 分数
         return _general(number)
     if "digit" in kinds:
@@ -136,6 +142,7 @@ def show_text(text: str, code: str) -> str:
 def _sections(code: str) -> list[Section]:
     """格式代码按分号分成几段"""
 
+    code = next((BUILTIN[number] for mark, number in SYSTEM.items() if mark in code), code)
     sections: list[Section] = [[]]
     for match in TOKEN.finditer(code):
         kind = match.lastgroup or ""
@@ -215,7 +222,7 @@ def _digits(section: Section, number: Decimal) -> str:
         section = [(kind, f"E{power:+0{len(text) - 1}d}" if kind == "exponent" else text) for kind, text in section]
 
     number = _round(number, places)
-    whole, _, decimals = f"{abs(number):f}".partition(".")
+    whole, _, decimals = f"{number.copy_abs():f}".partition(".")
     shown = _whole(section[:point], whole.lstrip("0"), grouped="comma" in kinds[: min(point, last)])
     if point < len(kinds):
         shown += "." + _decimals(section[point:], decimals)
@@ -255,11 +262,6 @@ def _decimals(section: Section, digits: str) -> str:
 
 def _date(section: Section, number: Decimal) -> str:
     """日期和时间, 整数部分是天数, 小数部分是一天里的时间"""
-
-    if ("system", "[$-F800]") in section:
-        section = _sections(BUILTIN[31])[0]
-    elif ("system", "[$-F400]") in section:
-        section = _sections(BUILTIN[21])[0]
 
     places = max((len(text) - 1 for kind, text in section if kind == "split"), default=0)
     seconds = _round(number * 86400, places)

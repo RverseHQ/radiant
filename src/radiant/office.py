@@ -30,5 +30,5 @@ def read(data: bytes) -> str:
         return READERS[package.root.tag](package)
     except BadZipFile as e:
         raise ReadError("不是 docx、xlsx 或 PDF, 或文件不完整") from e
-    except (zlib.error, ParseError, ArithmeticError, LookupError, ValueError, RecursionError, StopIteration) as e:
+    except (zlib.error, ParseError, ArithmeticError, LookupError, ValueError, RuntimeError, EOFError, StopIteration) as e:
         raise ReadError(f"文件损坏: {e}") from e
