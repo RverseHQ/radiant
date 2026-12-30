@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo-light.svg" width="160" alt="radiant">
+</picture>
+
 # radiant
 
 把 Office 文件和 PDF 如实读成 Markdown：人打开看到什么，就读出什么。给 AI 和全文搜索用，目前支持 docx、xlsx 和 PDF，按内容辨认，不看扩展名。
