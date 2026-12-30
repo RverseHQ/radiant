@@ -1,3 +1,5 @@
+from itertools import groupby
+
 from radiant.layout import SENTENCE_END, Column, Layout, Layouts, column
 from radiant.lines import Line
 from radiant.tables import Item, Table
@@ -26,6 +28,29 @@ def join(pages: list[list[Item]], layouts: Layouts) -> list[list[Line] | Table]:
             if not line.is_alone:
                 latest[column(line)] = paragraph
     return paragraphs
+
+
+def join_cell(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
+    """一格里的各段。窄格里常常看不出写没写满, 所以话没说完就接上, 词被切开比多接一行更糟"""
+
+    pages = [list(page) for _, page in groupby(items, key=lambda item: item.page)]
+    paragraphs: list[list[Line] | Table] = []
+    for paragraph in join(pages, layouts):
+        above = paragraphs[-1] if paragraphs else None
+        if isinstance(above, list) and isinstance(paragraph, list) and _is_unfinished(above[-1], paragraph[0]):
+            above += paragraph
+        else:
+            paragraphs.append(paragraph)
+    return paragraphs
+
+
+def _is_unfinished(last: Line, line: Line) -> bool:
+    """格里的话没说完: 没有句号, 下一行没有编号, 剩下的地方也不宽裕"""
+
+    if last.is_alone or line.is_alone or line.is_labeled or last.text[-1] in SENTENCE_END or not last.cell:
+        return False
+    is_full = last.cell.width - last.width < line.first_word + 2 * last.style.size  # 两边各留一个字
+    return is_full or len(last.text) == 1  # 竖着写的一行只有一个字
 
 
 def _is_next(last: Line, line: Line, starts_page: bool) -> bool:

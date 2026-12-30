@@ -1,5 +1,4 @@
 import re
-from itertools import groupby
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError
@@ -11,7 +10,7 @@ from radiant.margins import Margins
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.package import ReadError
 from radiant.page import read_page
-from radiant.paragraphs import join
+from radiant.paragraphs import join, join_cell
 from radiant.spread import stitch, unframe
 from radiant.tables import Item, Table, lines_in, read_items
 
@@ -81,9 +80,8 @@ def _write_table(table: Table, layouts: Layouts) -> str:
 def _write_cell(items: list[Item], layouts: Layouts) -> str:
     """格里的各段, 套着的表格一行算一段"""
 
-    pages = [list(page) for _, page in groupby(items, key=lambda item: item.page)]
     paragraphs = []
-    for block in join(pages, layouts):
+    for block in join_cell(items, layouts):
         if isinstance(block, Table):
             paragraphs += [" | ".join(_write_cell(block.cells[cell], layouts) for cell in row) for row in block.rows]
         else:
