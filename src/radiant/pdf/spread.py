@@ -1,11 +1,11 @@
 from itertools import pairwise
 from statistics import mode
 
-from radiant.grid import NEAR, Cell
-from radiant.layout import Layouts
-from radiant.lines import Line
-from radiant.paragraphs import join
-from radiant.tables import Item, Table, lines_in
+from radiant.pdf.grid import NEAR, Cell
+from radiant.pdf.layout import Layouts
+from radiant.pdf.lines import Line
+from radiant.pdf.paragraphs import join
+from radiant.pdf.tables import Item, Table, lines_in
 
 
 def stitch(pages: list[list[Item]], layouts: Layouts) -> list[list[Item]]:

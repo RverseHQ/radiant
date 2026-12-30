@@ -2,12 +2,12 @@ import re
 from collections.abc import Iterator
 from xml.etree.ElementTree import Element
 
-from radiant.fields import Fields
+from radiant.docx.fields import Fields
+from radiant.docx.notes import Notes
+from radiant.docx.numbering import Numbering
+from radiant.docx.styles import Styles
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
-from radiant.notes import Notes
-from radiant.numbering import Numbering
 from radiant.package import Package, find, switch, value
-from radiant.styles import Styles
 from radiant.symbols import symbol, symbols
 
 

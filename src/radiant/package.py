@@ -3,10 +3,6 @@ from xml.etree.ElementTree import Element, fromstring
 from zipfile import ZipFile
 
 
-class ReadError(Exception):
-    """文件读不了, 消息说明原因"""
-
-
 class Package:
     """Office 文件是一个压缩包, 正文、样式、工作表等各是其中一个 XML 部件"""
 

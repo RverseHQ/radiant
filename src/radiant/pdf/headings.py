@@ -1,8 +1,8 @@
 import re
 from collections import Counter
 
-from radiant.layout import Layouts
-from radiant.lines import Line
+from radiant.pdf.layout import Layouts
+from radiant.pdf.lines import Line
 
 type Look = tuple[float, bool, str]
 """字号、粗细、黑体还是楷体"""

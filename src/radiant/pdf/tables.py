@@ -1,11 +1,11 @@
 from dataclasses import dataclass, field
 from itertools import groupby
 
-from radiant.grid import Cell, Grid, read_grids
-from radiant.lines import Line, alone, read_lines
 from radiant.markdown import IMAGE
-from radiant.page import Box, Character, Page
-from radiant.pictures import is_garbled, visible_pictures
+from radiant.pdf.grid import Cell, Grid, read_grids
+from radiant.pdf.lines import Line, alone, read_lines
+from radiant.pdf.page import Box, Character, Page
+from radiant.pdf.pictures import is_garbled, visible_pictures
 
 type Item = Line | Table
 """从上往下读时遇到的东西"""

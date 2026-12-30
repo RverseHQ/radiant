@@ -1,10 +1,10 @@
 import re
 from xml.etree.ElementTree import Element
 
-from radiant.formats import BUILTIN, show_number, show_text
 from radiant.markdown import BR, IMAGE, strike_out
 from radiant.package import Package, switch, value
 from radiant.symbols import symbols
+from radiant.xlsx.formats import BUILTIN, show_number, show_text
 
 ESCAPED = re.compile(r"_x([0-9A-Fa-f]{4})_")
 """XML 里写不了的字符, Excel 存成 _x000D_ 这样"""

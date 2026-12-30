@@ -3,16 +3,16 @@ import re
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError
 
-from radiant.headings import Headings
-from radiant.layout import Layouts
-from radiant.lines import LEADER, Line, is_wide, read_tilted
-from radiant.margins import Margins
+from radiant.errors import ReadError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
-from radiant.package import ReadError
-from radiant.page import read_page
-from radiant.paragraphs import join
-from radiant.spread import stitch
-from radiant.tables import Item, Table, lines_in, read_items
+from radiant.pdf.headings import Headings
+from radiant.pdf.layout import Layouts
+from radiant.pdf.lines import LEADER, Line, is_wide, read_tilted
+from radiant.pdf.margins import Margins
+from radiant.pdf.page import read_page
+from radiant.pdf.paragraphs import join
+from radiant.pdf.spread import stitch
+from radiant.pdf.tables import Item, Table, lines_in, read_items
 
 BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 """项目符号, 认不出的图形在开头也是"""

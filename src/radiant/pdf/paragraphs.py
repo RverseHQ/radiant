@@ -1,6 +1,6 @@
-from radiant.layout import Column, Layouts, column
-from radiant.lines import Line
-from radiant.tables import Item, Table
+from radiant.pdf.layout import Column, Layouts, column
+from radiant.pdf.lines import Line
+from radiant.pdf.tables import Item, Table
 
 TIGHT = 1.7
 """标题排成几行时, 行距不到字号的这么多倍。封面上各写各的几行离得更远"""

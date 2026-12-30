@@ -4,8 +4,8 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from statistics import median
 
-from radiant.grid import Cell
-from radiant.page import Box, Character, Page, Style
+from radiant.pdf.grid import Cell
+from radiant.pdf.page import Box, Character, Page, Style
 
 OPENING = "（《“‘【〔「『([<"
 """不能放在行尾的标点"""

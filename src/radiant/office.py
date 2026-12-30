@@ -2,7 +2,8 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
 from radiant import docx, xlsx
-from radiant.package import Package, ReadError
+from radiant.errors import ReadError
+from radiant.package import Package
 
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 """旧版 Office 文件和有密码的文件的开头"""

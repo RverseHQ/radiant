@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from operator import neg
 
-from radiant.page import Box
+from radiant.pdf.page import Box
 
 NEAR = 4
 """两条线近到中间放不下字, 看上去就是同一条, 比如双线"""

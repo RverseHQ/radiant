@@ -2,10 +2,10 @@ from collections import defaultdict
 from functools import cache
 from xml.etree.ElementTree import Element
 
-from radiant.book import Book, plain, rich
-from radiant.drawings import Area, read_drawings
 from radiant.markdown import BR, IMAGE, MARKUP, NOTE, inline, write_table
 from radiant.package import Package
+from radiant.xlsx.book import Book, plain, rich
+from radiant.xlsx.drawings import Area, read_drawings
 
 type Place = tuple[int, int]
 """第几行第几列, 都从 1 数"""

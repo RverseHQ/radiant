@@ -2,10 +2,10 @@ import re
 from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element
 
+from radiant.docx.numerals import numeral
+from radiant.docx.styles import Styles
 from radiant.markdown import strike_out
-from radiant.numerals import numeral
 from radiant.package import find, value
-from radiant.styles import Styles
 
 
 @dataclass

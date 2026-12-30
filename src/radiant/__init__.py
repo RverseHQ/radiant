@@ -1,5 +1,5 @@
 from radiant import office, pdf
-from radiant.package import ReadError
+from radiant.errors import ReadError
 
 __all__ = ["ReadError", "read"]
 

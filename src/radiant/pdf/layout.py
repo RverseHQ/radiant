@@ -1,7 +1,7 @@
 from itertools import pairwise
 
-from radiant.grid import Cell
-from radiant.lines import Line
+from radiant.pdf.grid import Cell
+from radiant.pdf.lines import Line
 
 type Column = tuple[int, int] | None
 """表格里的一栏, 用左右边框表示, 不在表格里是 None"""

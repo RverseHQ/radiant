@@ -1,6 +1,6 @@
 from unicodedata import category
 
-from radiant.page import Box, Character, Page
+from radiant.pdf.page import Box, Character, Page
 
 ICON = 12
 """比一个字还小的图多半是装饰"""

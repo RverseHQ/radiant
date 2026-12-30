@@ -1,8 +1,8 @@
 from itertools import takewhile
 
-from radiant.lines import Line
 from radiant.markdown import IMAGE
-from radiant.tables import Item
+from radiant.pdf.lines import Line
+from radiant.pdf.tables import Item
 
 
 class Margins:
