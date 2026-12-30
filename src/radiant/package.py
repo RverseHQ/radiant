@@ -1,7 +1,11 @@
 import posixpath
 from typing import Protocol
-from xml.etree.ElementTree import Element, fromstring
+from xml.etree.ElementTree import Element, TreeBuilder
+from xml.parsers.expat import ParserCreate
 from zipfile import ZipFile
+
+LOCAL_NAMES: dict[str, str] = {}
+"""带命名空间前缀的名字 -> 去掉前缀的, 见过的都记着"""
 
 
 class Parts(Protocol):
@@ -34,12 +38,7 @@ class Package:
     def parse(self, path: str) -> Element:
         """解析一个部件并去掉命名空间, 这样过渡版和严格版 OOXML 读法相同"""
 
-        root = fromstring(self.archive.read(path))
-        for element in root.iter():
-            element.tag = element.tag.rpartition("}")[2]
-            if element.attrib:
-                element.attrib = {name.rpartition("}")[2]: value for name, value in element.attrib.items()}
-        return root
+        return _parse(self.archive.read(path))
 
     def links(self, path: str) -> dict[str, tuple[str, str]]:
         """一个部件引用的其他部件: 引用编号 -> (种类, 路径)"""
@@ -62,6 +61,26 @@ class Package:
         links = self.links(owner) if owner else self.linked
         paths = [path for linked_kind, path in links.values() if linked_kind == kind]
         return self.parse(paths[0]) if paths else Element(kind)
+
+
+def _parse(data: bytes) -> Element:
+    """解析时就去掉前缀, 比建好树再逐个改名快一倍"""
+
+    names = LOCAL_NAMES.copy()  # expat 写名字前先查这个表, 没有的就原样添进去
+    known = len(names)
+    builder = TreeBuilder()
+    parser = ParserCreate(intern=names)
+    parser.buffer_text = True
+    parser.StartElementHandler = builder.start
+    parser.EndElementHandler = builder.end
+    parser.CharacterDataHandler = builder.data
+    parser.Parse(data, True)
+    if len(names) == known:
+        return builder.close()
+
+    # 有没见过的名字, 记下来重读一遍. 声明命名空间的 xmlns:r 不能变成 r, 那是单元格的位置
+    LOCAL_NAMES.update({name: name if name.startswith("xmlns") else name.rpartition(":")[2] for name in names})
+    return _parse(data)
 
 
 def find(element: Element, path: str) -> Element | None:
