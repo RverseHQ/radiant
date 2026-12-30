@@ -1,5 +1,6 @@
 import math
-from bisect import bisect
+from bisect import bisect, bisect_left
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 from operator import neg
@@ -85,23 +86,27 @@ def _join(rules: list[Box]) -> list[Box]:
 def _connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list[Box]]]:
     """碰在一起的横线和竖线归成一组"""
 
-    groups: list[tuple[list[Box], list[Box]]] = [([], [line]) for line in down]
+    xs = [line.left for line in down]  # 竖线已经从左往右排好
+    groups: dict[Box, tuple[list[Box], list[Box]]] = {line: ([], [line]) for line in down}
+    """每条竖线在哪一组"""
     for line in across:
-        merged: tuple[list[Box], list[Box]] = [line], []
-        apart = []
-        for group in groups:
-            if any(_touches(line, other) for other in group[1]):
-                merged[0].extend(group[0])
-                merged[1].extend(group[1])
-            else:
-                apart.append(group)
-        groups = [*apart, merged]
-    return groups
+        near = down[bisect(xs, line.left - NEAR) : bisect_left(xs, line.right + NEAR)]
+        touched = _distinct_groups(groups[other] for other in near if other.bottom - NEAR < line.bottom < other.top + NEAR)
+        if not touched:
+            continue
+        largest, *others = sorted(touched, key=lambda group: -len(group[1]))
+        largest[0].append(line)
+        for group in others:
+            largest[0].extend(group[0])
+            largest[1].extend(group[1])
+            groups |= dict.fromkeys(group[1], largest)
+    return _distinct_groups(groups.values())
 
 
-def _touches(across: Box, down: Box) -> bool:
-    is_beside = across.left - NEAR < down.left < across.right + NEAR
-    return is_beside and down.bottom - NEAR < across.bottom < down.top + NEAR
+def _distinct_groups[T](groups: Iterable[T]) -> list[T]:
+    """同一组只留一次"""
+
+    return list({id(group): group for group in groups}.values())
 
 
 def _grid(across: list[Box], down: list[Box]) -> Grid | None:
