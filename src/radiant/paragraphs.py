@@ -1,25 +1,30 @@
 from radiant.layout import SENTENCE_END, Column, Layout, Layouts, column
 from radiant.lines import Line
+from radiant.tables import Item, Table
 
 TIGHT = 1.7
 """标题排成几行时, 行距不到字号的这么多倍。封面上各写各的几行离得更远"""
 
 
-def join(pages: list[list[Line]], layouts: Layouts) -> list[list[Line]]:
+def join(pages: list[list[Item]], layouts: Layouts) -> list[list[Line] | Table]:
     """把被排版断开的行接回成一段, 跨页的也接, 算在开头那一页"""
 
-    paragraphs: list[list[Line]] = []
+    paragraphs: list[list[Line] | Table] = []
     latest: dict[Column, list[Line]] = {}
     """每一栏里最近的一段"""
     for page in pages:
         for i, line in enumerate(page):
+            if isinstance(line, Table):
+                paragraphs.append(line)
+                continue
             paragraph = latest.get(column(line))
             if paragraph and _is_next(paragraph[-1], line, i == 0) and _continues(paragraph, line, layouts[paragraph[-1]]):
                 paragraph.append(line)
                 continue
-            paragraphs.append([line])
+            paragraph = [line]
+            paragraphs.append(paragraph)
             if not line.is_alone:
-                latest[column(line)] = paragraphs[-1]
+                latest[column(line)] = paragraph
     return paragraphs
 
 

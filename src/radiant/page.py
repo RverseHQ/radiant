@@ -2,9 +2,10 @@ import ctypes
 import math
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cache
+from itertools import pairwise
 from unicodedata import category, normalize
 
 import pypdfium2.raw as pdfium
@@ -25,7 +26,7 @@ THIN = 3
 """细到看上去是一条线"""
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class Box:
     """页面上的一块, 单位是磅, 原点在左下角"""
 
@@ -94,13 +95,14 @@ def read_page(page: PdfPage) -> Page:
     images, rules, has_drawings = [], [], False
     for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
         box = Box(*drawing.get_bounds())
-        if drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE:
+        is_image = drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE
+        if is_image and max(box.width, box.height) > THIN:  # 更小的图是点线上的点
             images.append(_turn(box, upright))
         elif min(box.width, box.height) < THIN:
             rules.append(_turn(box, upright))
             continue
-        elif _is_stroked(drawing):
-            rules += [_turn(edge, upright) for edge in _edges(drawing)]
+        else:
+            rules += [_turn(rule, upright) for rule in _rules(drawing)]
         has_drawings = True
 
     return Page(
@@ -178,22 +180,38 @@ def _is_stroked(path: PdfObject) -> bool:
     return bool(stroke.value)
 
 
-def _edges(path: PdfObject) -> list[Box]:
-    """折线里横的和竖的各段"""
+def _outlines(path: PdfObject) -> list[list[tuple[float, float]]]:
+    """一次可以画好几笔, 这里是每一笔经过的点"""
 
     matrix = path.get_matrix()
     x, y = ctypes.c_float(), ctypes.c_float()
-    edges = []
-    here = 0.0, 0.0
+    outlines: list[list[tuple[float, float]]] = []
     for i in range(pdfium.FPDFPath_CountSegments(path)):
         segment = pdfium.FPDFPath_GetPathSegment(path, i)
         pdfium.FPDFPathSegment_GetPoint(segment, x, y)
-        before, here = here, matrix.on_point(x.value, y.value)
-        if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_LINETO:
-            (left, right), (bottom, top) = sorted((before[0], here[0])), sorted((before[1], here[1]))
-            if min(right - left, top - bottom) < THIN:
-                edges.append(Box(left, bottom, right, top))
-    return edges
+        if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
+            outlines.append([])
+        outlines[-1].append(matrix.on_point(x.value, y.value))
+        if pdfium.FPDFPathSegment_GetClose(segment):
+            outlines[-1].append(outlines[-1][0])
+    return outlines
+
+
+def _rules(path: PdfObject) -> list[Box]:
+    """一次画的东西里横的和竖的线, 只填色的只有细条才是线, 别的是底纹"""
+
+    stroked = _is_stroked(path)
+    boxes = []
+    for points in _outlines(path):
+        boxes += [_around(pair) for pair in pairwise(points)] if stroked else [_around(points)]
+    return [box for box in boxes if min(box.width, box.height) < THIN < max(box.width, box.height)]
+
+
+def _around(points: Iterable[tuple[float, float]]) -> Box:
+    """正好围住这些点"""
+
+    xs, ys = zip(*points, strict=True)
+    return Box(min(xs), min(ys), max(xs), max(ys))
 
 
 def _turn(box: Box, angle: int) -> Box:

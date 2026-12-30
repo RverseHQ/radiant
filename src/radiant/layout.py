@@ -1,6 +1,6 @@
 from itertools import pairwise
 
-from radiant.cells import Cell
+from radiant.grid import Cell
 from radiant.lines import Line
 
 type Column = tuple[int, int] | None
@@ -70,7 +70,7 @@ class Layouts:
 def column(line: Line) -> Column:
     """一行字所在的栏"""
 
-    return line.cell and line.cell[:2]
+    return (round(line.cell.left), round(line.cell.right)) if line.cell else None
 
 
 def _is_unfinished(line: Line, below: Line) -> bool:

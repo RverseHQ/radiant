@@ -4,10 +4,8 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from statistics import median
 
-from radiant.cells import Cell, Grid
-from radiant.markdown import IMAGE
+from radiant.grid import Cell
 from radiant.page import Box, Character, Page, Style
-from radiant.pictures import is_garbled, visible_pictures
 
 OPENING = "（《“‘【〔「『([<"
 """不能放在行尾的标点"""
@@ -48,7 +46,7 @@ class Line(Box):
     cell: Cell | None
     """在表格的哪一格里"""
     is_alone: bool
-    """不和前后相接: 图片, 横跨几格的行"""
+    """不和前后相接: 图片, 格里套着的表格的一行"""
 
     @property
     def is_labeled(self) -> bool:
@@ -69,45 +67,23 @@ class Line(Box):
         return PAGE_NUMBER.fullmatch(self.text) is not None
 
 
-def read_lines(page: Page, number: int) -> list[Line]:
-    """从上到下的各行, 图片也是一行, 只有图和认不出字的页是一张图片"""
+def read_lines(characters: list[Character], number: int, cell: Cell | None = None) -> list[Line]:
+    """第几页的一处地方从上到下的各行"""
 
-    is_unreadable = is_garbled(page)
-    lines = [] if is_unreadable else _text_lines(page, number)
-    lines += [_picture(box, number) for box in visible_pictures(page)]
-    if (page.has_drawings or is_unreadable) and all(line.is_page_number for line in lines):
-        lines.append(_picture(Box(0, 0, 0, 0), number))
-    return sorted(lines, key=lambda line: -line.middle)
+    return [_line(row, number, cell) for row in _rows(characters)]
 
 
 def read_tilted(page: Page, number: int) -> list[Line]:
     """斜着和竖着的字, 多半是水印, 一行里重复几遍的只留一遍"""
 
-    lines = [_line([(None, row)], number) for row in _rows(page.tilted)]
-    return [replace(line, text=REPEATED.sub(r"\1", line.text)) for line in lines]
+    return [replace(line, text=REPEATED.sub(r"\1", line.text)) for line in read_lines(page.tilted, number)]
 
 
-def _picture(box: Box, number: int) -> Line:
-    """图片按上边缘排在字中间"""
+def alone(text: str, box: Box, number: int) -> Line:
+    """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, IMAGE, style, 0, 0, 0, None, True)
-
-
-def _text_lines(page: Page, number: int) -> list[Line]:
-    grid = Grid(page.rules)
-    lines = []
-    last = None
-    for row in _rows(page.characters):
-        pieces = grid.split(row)
-        same = [piece for piece in pieces if piece[0] == last]
-        beside = [piece for piece in pieces if piece[0] != last]
-        if last and same and beside:  # 旁边居中的格不打断这一格里的字
-            lines.append(_line(beside, number))
-            pieces = same
-        lines.append(_line(pieces, number))
-        last = lines[-1].cell
-    return lines
+    return Line(box.left, box.top, box.right, box.top, number, text, style, 0, 0, 0, None, True)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
@@ -151,10 +127,7 @@ def _space(before: Character, after: Character, spaced: bool) -> float:
     return after.style.size * (0.5 if is_wide(before.text[-1]) or is_wide(after.text) else 0.15)
 
 
-def _line(pieces: list[tuple[Cell | None, list[Character]]], number: int) -> Line:
-    """一行字, 分在几格里的用竖线隔开"""
-
-    row = [character for _, piece in pieces for character in piece]
+def _line(row: list[Character], number: int, cell: Cell | None) -> Line:
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
         left=row[0].left,
@@ -162,13 +135,13 @@ def _line(pieces: list[tuple[Cell | None, list[Character]]], number: int) -> Lin
         right=row[-1].right,
         top=max(c.top for c in row),
         page=number,
-        text=" | ".join("".join(c.text for c in piece).strip() for _, piece in pieces),
+        text="".join(c.text for c in row).strip(),
         style=styles.most_common(1)[0][0],
         first_word=_first_word(row),
         hanging=_hanging(row),
         gaps=sum(after.left - before.right > after.style.size for before, after in pairwise(row)),
-        cell=pieces[0][0] if len(pieces) == 1 else None,
-        is_alone=len(pieces) > 1,
+        cell=cell,
+        is_alone=False,
     )
 
 
