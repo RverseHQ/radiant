@@ -139,7 +139,7 @@ class Reader:
             for element in _contents(run):
                 shown = ""
                 match element.tag:
-                    case "fldChar" | "instrText":
+                    case "fldChar" | "instrText" | "delInstrText":
                         shown = self.fields.read(element)
                     case _ if hidden or self.fields.is_hiding():
                         pass
