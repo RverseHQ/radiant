@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 from radiant.pdf.layout import Layouts
-from radiant.pdf.lines import Line
+from radiant.pdf.lines import LABEL, Line
 
 type Look = tuple[float, bool, str]
 """字号、粗细、黑体还是楷体"""
@@ -12,7 +12,7 @@ UNTITLED = "。；，：、.;,:"
 
 
 class Headings:
-    """和正文长得不一样、不比正文小的一段是标题。字越大级别越高, 和正文一样大的, 先出现的级别高"""
+    """和正文长得不一样、不比正文小的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
 
     def __init__(self, paragraphs: list[list[Line]], layouts: Layouts) -> None:
         self.layouts = layouts
@@ -25,13 +25,16 @@ class Headings:
         self.body = max(looks, key=lambda look: looks[look], default=(0.0, False, ""))
         """正文的样子, 也就是最常见的"""
         found = dict.fromkeys(self.rank(p[0]) for p in paragraphs if self.is_heading(p))
-        self.levels = {rank: min(level, 6) for level, rank in enumerate(sorted(found, key=lambda rank: -rank[0]), 1)}
+        self.order = {rank: i for i, rank in enumerate(sorted(found, key=lambda rank: -rank[0][0]))}
+        """各种样子的标题从高到低的次序"""
+        self.above: list[int] = []
+        """套着当前位置的各层标题, 从外到里"""
 
     def rank(self, line: Line) -> tuple:
-        """决定级别的样子, 比正文大的只看字号"""
+        """决定谁套着谁的样子, 比正文大的不看粗细和字体"""
 
         look = _look(line)
-        return look[:1] if look[0] > self.body[0] else look
+        return look[:1] if look[0] > self.body[0] else look, _numbering(line)
 
     def is_heading(self, paragraph: list[Line]) -> bool:
         first, text = paragraph[0], paragraph[-1].text
@@ -46,9 +49,14 @@ class Headings:
         )
 
     def mark(self, paragraph: list[Line]) -> str:
-        """标题前面的 #, 不是标题就没有"""
+        """标题前面的 #, 不是标题就没有。套在几层里面要看前面的标题, 所以按顺序读"""
 
-        return "#" * self.levels[self.rank(paragraph[0])] + " " if self.is_heading(paragraph) else ""
+        if not self.is_heading(paragraph):
+            return ""
+
+        order = self.order[self.rank(paragraph[0])]
+        self.above = [*(above for above in self.above if above < order), order]
+        return "#" * min(len(self.above), 6) + " "
 
 
 def _is_text(line: Line) -> bool:
@@ -60,3 +68,10 @@ def _is_text(line: Line) -> bool:
 def _look(line: Line) -> Look:
     kind = re.search("Hei|黑|Kai|楷", line.style.font)
     return line.style.size, line.style.bold, kind[0] if kind else ""
+
+
+def _numbering(line: Line) -> str:
+    """编号的样子, 比如“第三章”和“第十章”都是“第一章”, 没有编号就是空的"""
+
+    label = LABEL.match(line.text)
+    return re.sub(r"\d+", "1", re.sub("[一二三四五六七八九十百]+", "一", label[0])) if label else ""
