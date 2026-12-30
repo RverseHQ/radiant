@@ -1,7 +1,9 @@
 from itertools import pairwise
+from statistics import mode
 
 from radiant.grid import NEAR, Cell
 from radiant.layout import Layouts
+from radiant.lines import Line
 from radiant.paragraphs import join
 from radiant.tables import Item, Table, lines_in
 
@@ -20,7 +22,7 @@ def unframe(pages: list[list[Item]], layouts: Layouts) -> list[list[Item]]:
 
 
 def stitch(pages: list[list[Item]], layouts: Layouts) -> None:
-    """跨页的表格每页一张: 拆成两半的行并回前一页, 没有再印一遍表头的补上"""
+    """跨页的表格每页一张: 拆成两半的行并回前一页, 看得出是表头又没有再印的补上"""
 
     for first, *rest in _runs(pages):
         header = _header(first)
@@ -28,7 +30,7 @@ def stitch(pages: list[list[Item]], layouts: Layouts) -> None:
         for table in rest:
             is_same = _is_near(_columns(table), _columns(first))
             is_printed = is_same and _texts(table, table.rows[: len(header)]) == _texts(first, header)
-            if is_same and not is_printed:
+            if is_same and not is_printed and _stands_out(first, header):
                 table.header = {cell: first.cells[cell] for row in header for cell in row}
 
             rows = table.rows[len(header) :] if is_printed else table.rows
@@ -153,6 +155,31 @@ def _header(table: Table) -> list[list[Cell]]:
         if {cell.column for cell in cells} == columns and min(cell.bottom for cell in cells) >= below[0].top:
             return rows
     return []
+
+
+def _stands_out(table: Table, header: list[list[Cell]]) -> bool:
+    """表头和下面的行一眼看得出不同: 每格都有字, 而且和同一栏下面的字样子不同, 或者只有它格格居中"""
+
+    heads = [line for row in header for cell in row for line in lines_in(table.cells[cell])]
+    columns: dict[int, list[Line]] = {}
+    for cell, items in table.cells.items():
+        if cell.row >= len(header):
+            columns.setdefault(cell.column, []).extend(lines_in(items))
+    below = [line for lines in columns.values() for line in lines]
+    if not below or not all(table.cells[cell] for row in header for cell in row):
+        return False
+
+    usual = {(column, mode(line.style for line in lines)) for column, lines in columns.items() if lines}
+    if not any((line.cell.column, line.style) in usual for line in heads if line.cell):
+        return True
+    return all(map(_is_centered, heads)) and sum(map(_is_centered, below)) < len(below) / 2
+
+
+def _is_centered(line: Line) -> bool:
+    """在格里左右居中"""
+
+    cell = line.cell
+    return cell is not None and abs(line.left - cell.left - (cell.right - line.right)) < line.style.size
 
 
 def _texts(table: Table, rows: list[list[Cell]]) -> list[list[str]]:
