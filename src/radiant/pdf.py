@@ -10,8 +10,8 @@ from radiant.margins import Margins
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.package import ReadError
 from radiant.page import read_page
-from radiant.paragraphs import join, join_cell
-from radiant.spread import stitch, unframe
+from radiant.paragraphs import join
+from radiant.spread import stitch
 from radiant.tables import Item, Table, lines_in, read_items
 
 BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
@@ -37,9 +37,8 @@ def read(data: bytes) -> str:
     parts = [margins.split(page) for page in items]
     bodies = [body for _, body, _ in parts]
     layouts = Layouts([lines_in(body) for body in bodies])
-    bodies = unframe(bodies, layouts)
-    stitch(bodies, layouts)
-    blocks = join(bodies, layouts)
+    bodies = stitch(bodies, layouts)
+    blocks = join([item for body in bodies for item in body], layouts)
     headings = Headings([block for block in blocks if not isinstance(block, Table)], layouts)
 
     pages: list[list[str]] = [[] for _ in bodies]
@@ -81,7 +80,7 @@ def _write_cell(items: list[Item], layouts: Layouts) -> str:
     """格里的各段, 套着的表格一行算一段"""
 
     paragraphs = []
-    for block in join_cell(items, layouts):
+    for block in join(items, layouts):
         if isinstance(block, Table):
             paragraphs += [" | ".join(_write_cell(block.cells[cell], layouts) for cell in row) for row in block.rows]
         else:

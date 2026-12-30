@@ -6,9 +6,6 @@ from radiant.lines import Line
 type Column = tuple[int, int] | None
 """表格里的一栏, 用左右边框表示, 不在表格里是 None"""
 
-SENTENCE_END = "。！？"
-"""一句话的结尾"""
-
 EVEN = 2
 """位置差这么多以内算对齐"""
 
@@ -26,7 +23,8 @@ class Layout:
         if cell:
             self.right = max(self.right, cell.right - CELL_PADDING)
 
-        wrapped = [(a, b) for a, b in pairwise(lines) if a.right > self.right - EVEN and _is_unfinished(a, b)]
+        full = [(a, b) for a, b in pairwise(lines) if a.right > self.right - EVEN and a.is_unfinished]
+        wrapped = [(a, b) for a, b in full if 0 < a.middle - b.middle < 3 * a.style.size]
         starts = [b.left for _, b in wrapped] or [min((line.left for line in lines), default=0)]
         self.left = _usual([(start, 1) for start in starts])
         """换行后从哪里开始"""
@@ -75,12 +73,6 @@ def column(line: Line) -> Column:
     return (round(line.cell.left), round(line.cell.right)) if line.cell else None
 
 
-def _is_unfinished(line: Line, below: Line) -> bool:
-    """话没说完, 紧挨着还有一行"""
-
-    return line.text[-1] not in SENTENCE_END and 0 < line.middle - below.middle < 3 * line.style.size
-
-
 def _size(lines: list[Line]) -> float:
     """第一行的字号, 同一处的字差不多大"""
 
@@ -91,4 +83,4 @@ def _usual(weighted: list[tuple[float, float]]) -> float:
     """占比重最大的数, 差不多大的算同一个"""
 
     totals = {value: sum(w for v, w in weighted if abs(v - value) < EVEN) for value, _ in weighted}
-    return max(totals, key=lambda value: (totals[value], value), default=0)
+    return max(totals, key=lambda value: totals[value], default=0)

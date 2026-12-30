@@ -25,6 +25,9 @@ PAGE_NUMBER = re.compile(r"[^\w%]*(\d{1,4}|[ivxIVX]+)[^\w%]*|\W*第?\s*\d+\s*(�
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""
 
+SENTENCE_END = "。！？"
+"""一句话的结尾"""
+
 REPEATED = re.compile(r"^(.+?)( \1)+$")
 """同样的字写了几遍"""
 
@@ -53,6 +56,12 @@ class Line(Box):
         """开头有编号"""
 
         return self.hanging > self.left
+
+    @property
+    def is_unfinished(self) -> bool:
+        """话没说完"""
+
+        return self.text[-1] not in SENTENCE_END
 
     @property
     def is_contents(self) -> bool:
