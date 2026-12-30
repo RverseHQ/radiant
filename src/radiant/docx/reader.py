@@ -2,7 +2,7 @@ import re
 from collections.abc import Iterator
 from xml.etree.ElementTree import Element
 
-from radiant.docx.fields import Fields
+from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
 from radiant.docx.styles import Styles
@@ -22,7 +22,7 @@ class Reader:
 
     def __init__(self, package: Parts) -> None:
         self.package = package
-        self.body = next(package.root.iter("body"))
+        self.body = without_unfinished(next(package.root.iter("body")))
         self.styles = Styles(package.part("styles"))
         self.numbering = Numbering(package.part("numbering"), self.styles)
         self.notes = Notes(package)
@@ -61,7 +61,7 @@ class Reader:
             if not enabled[reference.attrib["type"]]:
                 continue
             _, path = self.package.linked[reference.attrib["id"]]
-            content = self.lines(self.package.parse(path))
+            content = self.lines(without_unfinished(self.package.parse(path)))
             content = [line for line in content if re.search(r"\w", line)]
             if content not in self.margins:
                 self.margins.append(content)

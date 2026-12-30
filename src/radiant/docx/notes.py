@@ -1,6 +1,7 @@
 from collections import Counter
 from xml.etree.ElementTree import Element
 
+from radiant.docx.fields import without_unfinished
 from radiant.docx.numerals import roman
 from radiant.markdown import NOTE
 from radiant.package import Parts
@@ -11,7 +12,9 @@ class Notes:
 
     def __init__(self, package: Parts) -> None:
         kinds = {"footnoteReference": "footnotes", "endnoteReference": "endnotes", "commentReference": "comments"}
-        self.contents = {tag: {note.get("id"): note for note in package.part(kind)} for tag, kind in kinds.items()}
+        self.contents = {
+            tag: {note.get("id"): note for note in without_unfinished(package.part(kind))} for tag, kind in kinds.items()
+        }
         self.counts: Counter[str] = Counter()
         self.nearby: list[str] = []
         """脚注和批注, 写在所在的段落或表格后面"""

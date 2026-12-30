@@ -29,6 +29,10 @@ class Fields:
             case "begin":
                 self.codes.append("")
                 return _checkbox(mark)
+            case None if not self.codes:  # 不在域里的代码就是普通文字
+                return mark.text or ""
+            case _ if not self.codes:
+                return ""
             case "separate" if not PAGE.match(self.codes[-1]):
                 self.codes[-1] = ""
             case "end":
@@ -37,6 +41,21 @@ class Fields:
             case None:
                 self.codes[-1] += mark.text or ""
         return ""
+
+
+def without_unfinished(parent: Element) -> Element:
+    """去掉没有结尾的域的开头。Word 当这种域不存在, 代码也照样显示"""
+
+    unfinished = []
+    for mark in parent.iter("fldChar"):
+        match mark.get("fldCharType"):
+            case "begin":
+                unfinished.append(mark)
+            case "end" if unfinished:
+                unfinished.pop()
+    for mark in unfinished:
+        mark.tag = "unfinished"
+    return parent
 
 
 def _checkbox(begin: Element) -> str:
