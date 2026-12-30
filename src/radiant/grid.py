@@ -1,6 +1,7 @@
 import math
 from bisect import bisect
 from dataclasses import dataclass
+from itertools import pairwise
 from operator import neg
 
 from radiant.page import Box
@@ -112,8 +113,8 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
     ys = _distinct([min(line.bottom for line in lines), *(line.bottom for line in across), max(line.top for line in lines)])
     ys.reverse()
     places = [(row, column) for row in range(len(ys) - 1) for column in range(len(xs) - 1)]
-    walls = {(r, c) for r, c in places if _is_drawn(across, (xs[c] + xs[c + 1]) / 2, ys[r])}
-    fences = {(r, c) for r, c in places if _is_drawn(down, xs[c], (ys[r] + ys[r + 1]) / 2)}
+    walls = {place for line in across for place in _crossed(line, ys, _middles(xs))}
+    fences = {(row, column) for line in down for column, row in _crossed(_flip(line), xs, _middles(ys))}
 
     cells: dict[Place, Cell] = {}
     for row, column in places:
@@ -130,14 +131,21 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
     # 相邻的两处之间, 有线就该是两格, 没线就该是同一格
     above = [((r, c) in walls) != (cells[r - 1, c] is cell) for (r, c), cell in cells.items() if r]
     beside = [((r, c) in fences) != (cells[r, c - 1] is cell) for (r, c), cell in cells.items() if c]
-    fits = above + beside
-    return Grid(xs, ys, cells) if cells and fits.count(False) <= len(fits) * FLAWS else None
+    is_right = above + beside
+    return Grid(xs, ys, cells) if cells and is_right.count(False) <= len(is_right) * FLAWS else None
 
 
-def _is_drawn(lines: list[Box], x: float, y: float) -> bool:
-    """这个位置有没有线经过"""
+def _crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
+    """一条横线在第几条的位置, 经过哪几栏"""
 
-    return any(line.left - NEAR < x < line.right + NEAR and line.bottom - NEAR < y < line.top + NEAR for line in lines)
+    here = [i for i, position in enumerate(positions) if abs(line.bottom - position) < NEAR]
+    return [(i, k) for i in here for k, middle in enumerate(middles) if line.left - NEAR < middle < line.right + NEAR]
+
+
+def _middles(positions: list[float]) -> list[float]:
+    """每两条线的正中"""
+
+    return [(a + b) / 2 for a, b in pairwise(positions)]
 
 
 def _distinct(positions: list[float]) -> list[float]:
