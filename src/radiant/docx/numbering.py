@@ -34,10 +34,10 @@ class Numbering:
         """段落的编号, 带上它和正文之间的空格。修订改变了编号时, 旧的划掉, 新的跟在后面"""
 
         list_id = value(self.styles.find(paragraph, "pPr/numPr/numId", style))
-        depth = int(value(self.styles.find(paragraph, "pPr/numPr/ilvl", style)) or 0)
         if list_id not in self.lists:
             return ""
 
+        depth = int(value(self.styles.find(paragraph, "pPr/numPr/ilvl", style)) or 0)
         revisions = {mark.tag for mark in paragraph.iterfind("pPr/rPr/*")}
         old = "" if revisions & {"ins", "moveTo"} else self.next(self.old, list_id, depth)
         new = "" if revisions & {"del", "moveFrom"} else self.next(self.new, list_id, depth)

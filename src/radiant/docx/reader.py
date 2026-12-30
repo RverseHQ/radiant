@@ -5,7 +5,7 @@ from xml.etree.ElementTree import Element
 from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
-from radiant.docx.styles import Styles
+from radiant.docx.styles import STRIKES, Styles
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
@@ -134,8 +134,9 @@ class Reader:
 
         text, boxes = "", []
         for run, deleted in _runs(paragraph):
-            hidden = self.styles.is_on(run, "vanish", style)
-            struck = deleted or self.styles.is_struck(run, style)
+            switches = self.styles.switches(run, style)
+            hidden = "vanish" in switches
+            struck = deleted or not STRIKES.isdisjoint(switches)
             for element in _contents(run):
                 shown = ""
                 match element.tag:
@@ -170,6 +171,8 @@ def _runs(parent: Element, deleted: bool = False) -> Iterator[tuple[Element, boo
         match element.tag:
             case "r":
                 yield element, deleted
+            case "pPr":
+                pass
             case "del" | "moveFrom":
                 yield from _runs(element, deleted=True)
             case _:
@@ -189,7 +192,8 @@ def _contents(parent: Element) -> Iterator[Element]:
                 yield element
             case _:
                 yield element
-                yield from _contents(element)
+                if len(element):
+                    yield from _contents(element)
 
 
 def _character(element: Element, run: Element) -> str:

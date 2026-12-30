@@ -2,6 +2,12 @@ from xml.etree.ElementTree import Element
 
 from radiant.package import find, switch, value
 
+STRIKES = {"strike", "dstrike"}
+"""单删除线和双删除线"""
+
+SWITCHES = {"vanish", *STRIKES}
+"""影响读出什么的开关设置"""
+
 
 class Styles:
     """样式表。同一个设置, 直接写的优先, 其次是样式, 再次是样式继承的样式"""
@@ -10,6 +16,8 @@ class Styles:
         self.styles = {style.get("styleId"): style for style in root.findall("style")}
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
+        self.switched: dict[tuple[str | None, str | None], set[str]] = {}
+        """run 的样式和段落的样式一起打开了哪些开关"""
 
     def inherit(self, style: str | None, path: str) -> Element | None:
         """样式里的设置, 自己没有就看它继承的样式"""
@@ -36,9 +44,20 @@ class Styles:
     def is_on(self, run: Element, name: str, style: str | None) -> bool:
         """run 的开关设置, style 是所在段落的样式"""
 
-        return switch(self.find(run, f"rPr/{name}", value(run, "rPr/rStyle"), style))
+        return name in self.switches(run, style)
 
     def is_struck(self, run: Element, style: str | None) -> bool:
         """有单删除线或双删除线"""
 
-        return self.is_on(run, "strike", style) or self.is_on(run, "dstrike", style)
+        return not STRIKES.isdisjoint(self.switches(run, style))
+
+    def switches(self, run: Element, style: str | None) -> set[str]:
+        """run 打开了哪些开关设置, style 是所在段落的样式"""
+
+        own = {setting.tag: setting for look in run.findall("rPr") for setting in look}  # 公式的 run 有两个 rPr
+        styles = value(own.get("rStyle")), style
+        if styles not in self.switched:
+            nothing = Element("r")
+            self.switched[styles] = {name for name in SWITCHES if switch(self.find(nothing, f"rPr/{name}", *styles))}
+        written = SWITCHES & own.keys()
+        return self.switched[styles] - written | {name for name in written if switch(own[name])}
