@@ -1,17 +1,15 @@
-import re
 from collections import defaultdict
 from collections.abc import Iterator
 from functools import cache
 from xml.etree.ElementTree import Element
 
+from radiant.book import Book, plain, rich
 from radiant.drawings import Area, read_drawings
-from radiant.formats import BUILTIN, show_number, show_text
-from radiant.markdown import BR, IMAGE, MARKUP, NOTE, inline, strike_out, write_table
-from radiant.package import Package, switch, value
-from radiant.symbols import symbols
+from radiant.markdown import BR, IMAGE, MARKUP, NOTE, inline, write_table
+from radiant.package import Package
 
-ESCAPED = re.compile(r"_x([0-9A-Fa-f]{4})_")
-"""XML 里写不了的字符, Excel 存成 _x000D_ 这样"""
+type Place = tuple[int, int]
+"""第几行第几列, 都从 1 数"""
 
 
 def read(package: Package) -> str:
@@ -20,33 +18,15 @@ def read(package: Package) -> str:
     book = Book(package)
     document = []
     for entry in package.root.iter("sheet"):
-        if entry.get("state", "visible") == "visible":
-            document.append(f"## {inline(entry.attrib['name'])}")
-            kind, path = package.linked[entry.attrib["id"]]
-            document += Sheet(book, path).read() if kind == "worksheet" else [IMAGE.translate(MARKUP)]  # 单独一张的图表
+        if entry.get("state", "visible") != "visible":
+            continue
+        document.append(f"## {inline(entry.attrib['name'])}")
+        kind, path = package.linked[entry.attrib["id"]]
+        if kind == "worksheet":
+            document += Sheet(book, path).read()
+        else:  # 单独占一张表的图表
+            document.append(IMAGE.translate(MARKUP))
     return "\n\n".join(document) + "\n"
-
-
-class Book:
-    """各张工作表共用的文字和样式"""
-
-    def __init__(self, package: Package) -> None:
-        self.package = package
-        self.strings = package.part("sharedStrings").findall("si")
-        self.days = 1462 if any(switch_on(p, "date1904") for p in package.root.iter("workbookPr")) else 0
-        """有的文件从 1904 年开始数日期, 差这么多天"""
-        self.people = {person.get("id"): person.get("displayName", "") for person in package.part("person")}
-        self.comments = 0
-        """写过几条批注"""
-
-        styles = package.part("styles")
-        codes = BUILTIN | {int(f.attrib["numFmtId"]): f.attrib["formatCode"] for f in styles.iter("numFmt")}
-        fonts = styles.findall("fonts/font") or [Element("font")]
-        self.styles = [
-            (codes.get(int(xf.get("numFmtId", 0)), "General"), fonts[int(xf.get("fontId", 0))])
-            for xf in styles.findall("cellXfs/xf")
-        ] or [("General", fonts[0])]
-        """每种单元格的数字格式和字体"""
 
 
 class Sheet:
@@ -55,19 +35,18 @@ class Sheet:
     def __init__(self, book: Book, path: str) -> None:
         self.book = book
         self.root = book.package.parse(path)
-        self.links = list(book.package.links(path).values())
-        self.hides_zero = any(view.get("showZeros") == "0" for view in self.root.iter("sheetView"))
+        self.linked = book.package.links(path).values()
+        self.merges = [_area(merge.attrib["ref"]) for merge in self.root.iter("mergeCell")]
         self.hidden_rows: set[int] = set()
         self.hidden_columns: set[int] = set()
         for column in self.root.iter("col"):
-            if switch_on(column, "hidden"):
+            if _is_hidden(column, "width"):
                 self.hidden_columns.update(range(int(column.attrib["min"]), int(column.attrib["max"]) + 1))
-        self.merges = [_area(merge.attrib["ref"]) for merge in self.root.iter("mergeCell")]
-        self.cells: defaultdict[tuple[int, int], str] = defaultdict(str)
-        """(行, 列) 到看见的字"""
+        self.cells: dict[Place, str] = {}
+        """每一格看到的字, 隐藏的也在"""
 
     def read(self) -> list[str]:
-        """表格, 后面跟着批注和文本框"""
+        """表格, 后面是批注和文本框"""
 
         self.read_cells()
         self.merge_cells()
@@ -75,62 +54,20 @@ class Sheet:
         return self.table() + after
 
     def read_cells(self) -> None:
-        """读每一格的字, 合并的格左上角可能藏在隐藏的行里, 所以隐藏的也读"""
+        """读有内容的格, 没写位置的就接着上一格"""
 
+        hides_zero = any(view.get("showZeros") in ("0", "false") for view in self.root.iter("sheetView"))
         row = 0
         for line in self.root.iter("row"):
             row = int(line.get("r", row + 1))
-            if switch_on(line, "hidden"):
-                self.hidden_rows.add(row)
             column = 0
+            if _is_hidden(line, "ht"):
+                self.hidden_rows.add(row)
             for cell in line:
-                column = _position(cell.attrib["r"])[1] if "r" in cell.attrib else column + 1
-                if len(cell):
-                    text = self.cell(cell)
-                    if text:
-                        self.cells[row, column] = text
-
-    def cell(self, cell: Element) -> str:
-        """一格里看到的字"""
-
-        code, font = self.book.styles[int(cell.get("s", 0))]
-        stored = cell.findtext("v") or ""
-        kind = cell.get("t", "n")
-        if kind == "s":
-            return show_text(_rich(self.book.strings[int(stored)], font), code) if stored else ""
-        if kind == "inlineStr":
-            return show_text("".join(_rich(item, font) for item in cell.findall("is")), code)
-        if stored.startswith("=DISPIMG(") or (kind == "e" and cell.get("vm")):
-            return IMAGE  # 放在格子里的图片, 前一种是 WPS 的写法
-
-        if kind == "n":
-            if not stored:  # 没存结果的公式, 写公式本身
-                formula = cell.findtext("f")
-                return f"={formula}" if formula else ""
-            if self.hides_zero and float(stored) == 0:
-                return ""
-            text = show_number(stored, code) if not self.book.days else show_number(str(float(stored) + self.book.days), code)
-        elif kind == "b":
-            text = "TRUE" if stored == "1" else "FALSE"
-        else:
-            text = show_text(_plain(stored), code) if kind == "str" else stored
-        return _styled(text, font, font)
-
-    def corner(self, area: Area) -> tuple[int, int] | None:
-        """一片范围里看得见的左上角, 全隐藏了就没有"""
-
-        top, left, bottom, right = area
-        row = next((row for row in range(top, bottom + 1) if row not in self.hidden_rows), None)
-        column = next((column for column in range(left, right + 1) if column not in self.hidden_columns), None)
-        return None if row is None or column is None else (row, column)
-
-    def place(self, row: int, column: int) -> tuple[int, int] | None:
-        """这个位置的东西写在哪一格, 合并的格都算左上角"""
-
-        for area in self.merges:
-            if area[0] <= row <= area[2] and area[1] <= column <= area[3]:
-                return self.corner(area)
-        return self.corner((row, column, row, column))
+                column = _place(cell.attrib["r"])[1] if "r" in cell.attrib else column + 1
+                text = self.book.show(cell, hides_zero) if len(cell) else ""
+                if text:
+                    self.cells[row, column] = text
 
     def merge_cells(self) -> None:
         """合并的格只留左上角的字, 被盖住的格里可能还存着别的"""
@@ -148,80 +85,105 @@ class Sheet:
                 self.cells[corner] = text
 
     def add_comments(self) -> list[str]:
-        """批注在格里留个标记, 内容另写一行"""
+        """批注在格里只有标记, 内容另写一行"""
 
         comments = {}
-        for root in self.parts("comments"):
-            for comment in root.iter("comment"):
-                comments[_position(comment.attrib["ref"])] = "".join(_rich(text, None) for text in comment.findall("text"))
+        for comment in self.linked_items("comments", "comment"):
+            comments[_place(comment.attrib["ref"])] = "".join(rich(text) for text in comment.findall("text"))
+
         threads = defaultdict(list)
-        for root in self.parts("threadedComment"):
-            for comment in root.iter("threadedComment"):
-                author = self.book.people.get(comment.get("personId"), "")
-                threads[_position(comment.attrib["ref"])].append(f"{author}：{_plain(comment.findtext('text', ''))}")
-        comments |= {position: BR.join(lines) for position, lines in threads.items()}  # 旧式批注里存的是给旧版看的说明
+        for comment in self.linked_items("threadedComment", "threadedComment"):
+            author = self.book.people.get(comment.get("personId"), "")
+            threads[_place(comment.attrib["ref"])].append(f"{author}：{plain(comment.findtext('text', ''))}")
+        comments |= {place: BR.join(lines) for place, lines in threads.items()}  # 上面读到的是给旧版 Excel 看的说明
 
         lines = []
-        for position, text in sorted(comments.items()):
-            place = self.place(*position)
-            if place:
+        for place, text in sorted(comments.items()):
+            shown = self.shown_place(place)
+            if shown:
                 self.book.comments += 1
-                self.cells[place] += f"{NOTE}批注{self.book.comments}]"
-                lines.append(f"[^批注{self.book.comments}]: {inline(text)}")
+                label = f"批注{self.book.comments}"
+                self.append(shown, f"{NOTE}{label}]")
+                lines.append(f"[^{label}]: {inline(text)}")
         return lines
 
     def add_drawings(self) -> list[str]:
-        """图片写在左上角那一格, 文本框里的字不属于哪一格, 另写一行"""
+        """图片写在它左上角那一格, 文本框里的字不是哪一格的, 另写一行"""
 
         lines = []
-        for root in self.parts("drawing"):
+        for root in self.linked_parts("drawing"):
             for area, content in read_drawings(root):
                 corner = self.corner(area)
-                place = self.place(*corner) if corner else None
-                if place and content == IMAGE:
-                    self.cells[place] += IMAGE
-                elif place:
-                    lines.append(f"文本框 {_letters(place[1])}{place[0]}：{inline(content)}")
+                shown = self.shown_place(corner) if corner else None
+                if shown and content == IMAGE:
+                    self.append(shown, IMAGE)
+                elif shown:
+                    lines.append(f"文本框 {_letters(shown[1])}{shown[0]}：{inline(content)}")
         return lines
-
-    def parts(self, kind: str) -> Iterator[Element]:
-        """这张表引用的某一种部件"""
-
-        return (self.book.package.parse(path) for linked, path in self.links if linked == kind)
 
     def table(self) -> list[str]:
         """只写有内容的行列, 第一列是行号, 表头是列字母"""
 
         rows: defaultdict[int, dict[int, str]] = defaultdict(dict)
         for (row, column), text in sorted(self.cells.items()):
-            if row not in self.hidden_rows and column not in self.hidden_columns:
-                shown = inline(text)
-                if shown:
-                    rows[row][column] = shown
+            shown = "" if row in self.hidden_rows or column in self.hidden_columns else inline(text)
+            if shown:
+                rows[row][column] = shown
         if not rows:
             return []
 
-        columns = sorted({column for row in rows.values() for column in row})
-        lines = [["行", *map(_letters, columns)]]
-        lines += [[str(number), *(row.get(column, "") for column in columns)] for number, row in rows.items()]
-        return [write_table(lines)]
+        columns = sorted({column for cells in rows.values() for column in cells})
+        header = ["行", *map(_letters, columns)]
+        return [write_table([header, *([str(row), *(cells.get(c, "") for c in columns)] for row, cells in rows.items())])]
+
+    def corner(self, area: Area) -> Place | None:
+        """一片格子看得见的左上角, 全隐藏了就没有"""
+
+        top, left, bottom, right = area
+        row = next((row for row in range(top, bottom + 1) if row not in self.hidden_rows), None)
+        column = next((column for column in range(left, right + 1) if column not in self.hidden_columns), None)
+        return None if row is None or column is None else (row, column)
+
+    def shown_place(self, place: Place) -> Place | None:
+        """这个位置的东西写在哪一格, 合并的格算左上角, 隐藏的没有"""
+
+        row, column = place
+        for top, left, bottom, right in self.merges:
+            if top <= row <= bottom and left <= column <= right:
+                return self.corner((top, left, bottom, right))
+        return self.corner((row, column, row, column))
+
+    def append(self, place: Place, text: str) -> None:
+        """接在一格的字后面"""
+
+        self.cells[place] = self.cells.get(place, "") + text
+
+    def linked_parts(self, kind: str) -> Iterator[Element]:
+        """这张表引用的某一种部件"""
+
+        return (self.book.package.parse(path) for linked_kind, path in self.linked if linked_kind == kind)
+
+    def linked_items(self, kind: str, tag: str) -> Iterator[Element]:
+        """这张表引用的某一种部件里的每个元素"""
+
+        return (element for part in self.linked_parts(kind) for element in part.iter(tag))
 
 
-def switch_on(element: Element, name: str) -> bool:
-    """属性写的开关, 不写就是关"""
+def _is_hidden(line: Element, size: str) -> bool:
+    """行或列是不是隐藏的, 高度或宽度是 0 也看不见"""
 
-    return element.get(name) in ("1", "true")
+    return line.get("hidden") in ("1", "true") or float(line.get(size, 1)) == 0
 
 
 def _area(reference: str) -> Area:
     """A1:C3 这样的范围"""
 
     first, _, last = reference.partition(":")
-    return *_position(first), *_position(last or first)
+    return *_place(first), *_place(last or first)
 
 
 @cache
-def _position(reference: str) -> tuple[int, int]:
+def _place(reference: str) -> Place:
     """C37 是第 37 行第 3 列"""
 
     letters = reference.rstrip("0123456789")
@@ -239,33 +201,3 @@ def _letters(column: int) -> str:
         column, rest = divmod(column - 1, 26)
         letters = chr(65 + rest) + letters
     return letters
-
-
-def _plain(text: str) -> str:
-    """存着的文字还原成原来的字"""
-
-    if "_x" in text:
-        text = ESCAPED.sub(lambda match: chr(int(match[1], 16)), text)
-    return text.replace("\r", "").replace("\n", BR)
-
-
-def _rich(item: Element, font: Element | None) -> str:
-    """一段文字, 里面每一截可以有自己的字体, 没写就用格的字体"""
-
-    text = ""
-    for part in item:
-        if part.tag == "t":
-            text += _styled(_plain(part.text or ""), font, font)
-        elif part.tag == "r":
-            own = part.find("rPr")
-            text += _styled(_plain(part.findtext("t", "")), font if own is None else own, font)
-    return text
-
-
-def _styled(text: str, font: Element | None, default: Element | None) -> str:
-    """按字体换符号、标删除线"""
-
-    if font is None or not text:
-        return text
-    text = symbols(value(font, "rFont") or value(font, "name") or "", text)
-    return strike_out(text) if switch(font, "strike") else text
