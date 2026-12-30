@@ -55,6 +55,9 @@ def _letters(n: int) -> str:
 def _chinese(n: int, digits: str, units: str) -> str:
     """中文数字, 连着的几个零只读一个, 十几读作“十几”而不是“一十几”"""
 
+    if n > 9999:
+        return str(n)
+
     zero = digits[0]
     text = ""
     for digit, unit in zip(f"{n:04}", [*units, ""], strict=True):

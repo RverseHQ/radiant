@@ -221,7 +221,7 @@ def _font(run: Element) -> str:
 
 
 def _is_covered(cell: Element) -> bool:
-    """是不是被上面的格合并掉了"""
+    """是不是被上面或左边的格合并掉了"""
 
-    merge = find(cell, "tcPr/vMerge")
-    return merge is not None and merge.get("val") != "restart"
+    merges = find(cell, "tcPr/vMerge"), find(cell, "tcPr/hMerge")
+    return any(merge is not None and merge.get("val") != "restart" for merge in merges)
