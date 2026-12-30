@@ -9,6 +9,9 @@ PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN)\b", re.IGNORECASE)
 """看得见但不存结果的老式域, 原样写出代码, 免得内容消失"""
 
+PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)", re.IGNORECASE)
+"""老式的注音: 抬高的读音叠在字上"""
+
 
 class Fields:
     """域: 先是一段代码, 后是 Word 算出的结果, 人只看得见结果。可以一层套一层"""
@@ -37,7 +40,7 @@ class Fields:
                 self.codes[-1] = ""
             case "end":
                 code = self.codes.pop()
-                return code.strip() if WITHOUT_RESULT.match(code) else ""
+                return PHONETIC.sub(r"\1\2", code.strip()) if WITHOUT_RESULT.match(code) else ""
             case None:
                 self.codes[-1] += mark.text or ""
         return ""
