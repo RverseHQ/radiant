@@ -1,5 +1,4 @@
 from collections import defaultdict
-from collections.abc import Iterator
 from functools import cache
 from xml.etree.ElementTree import Element
 
@@ -34,8 +33,8 @@ class Sheet:
 
     def __init__(self, book: Book, path: str) -> None:
         self.book = book
+        self.path = path
         self.root = book.package.parse(path)
-        self.linked = book.package.links(path).values()
         self.merges = [_area(merge.attrib["ref"]) for merge in self.root.iter("mergeCell")]
         self.hidden_rows: set[int] = set()
         self.hidden_columns: set[int] = set()
@@ -88,11 +87,11 @@ class Sheet:
         """批注在格里只有标记, 内容另写一行"""
 
         comments = {}
-        for comment in self.linked_items("comments", "comment"):
+        for comment in self.book.package.part("comments", self.path).iter("comment"):
             comments[_place(comment.attrib["ref"])] = "".join(rich(text) for text in comment.findall("text"))
 
         threads = defaultdict(list)
-        for comment in self.linked_items("threadedComment", "threadedComment"):
+        for comment in self.book.package.part("threadedComment", self.path):
             author = self.book.people.get(comment.get("personId"), "")
             threads[_place(comment.attrib["ref"])].append(f"{author}：{plain(comment.findtext('text', ''))}")
         comments |= {place: BR.join(lines) for place, lines in threads.items()}  # 上面读到的是给旧版 Excel 看的说明
@@ -111,14 +110,13 @@ class Sheet:
         """图片写在它左上角那一格, 文本框里的字不是哪一格的, 另写一行"""
 
         lines = []
-        for root in self.linked_parts("drawing"):
-            for area, content in read_drawings(root):
-                corner = self.corner(area)
-                shown = self.shown_place(corner) if corner else None
-                if shown and content == IMAGE:
-                    self.append(shown, IMAGE)
-                elif shown:
-                    lines.append(f"文本框 {_letters(shown[1])}{shown[0]}：{inline(content)}")
+        for area, content in read_drawings(self.book.package.part("drawing", self.path)):
+            corner = self.corner(area)
+            shown = self.shown_place(corner) if corner else None
+            if shown and content == IMAGE:
+                self.append(shown, IMAGE)
+            elif shown:
+                lines.append(f"文本框 {_letters(shown[1])}{shown[0]}：{inline(content)}")
         return lines
 
     def table(self) -> list[str]:
@@ -157,16 +155,6 @@ class Sheet:
         """接在一格的字后面"""
 
         self.cells[place] = self.cells.get(place, "") + text
-
-    def linked_parts(self, kind: str) -> Iterator[Element]:
-        """这张表引用的某一种部件"""
-
-        return (self.book.package.parse(path) for linked_kind, path in self.linked if linked_kind == kind)
-
-    def linked_items(self, kind: str, tag: str) -> Iterator[Element]:
-        """这张表引用的某一种部件里的每个元素"""
-
-        return (element for part in self.linked_parts(kind) for element in part.iter(tag))
 
 
 def _is_hidden(line: Element, size: str) -> bool:

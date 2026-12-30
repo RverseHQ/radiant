@@ -1,6 +1,4 @@
-import zlib
 from io import BytesIO
-from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
 from radiant import docx, xlsx
@@ -25,10 +23,10 @@ def read(data: bytes) -> str:
 
     try:
         package = Package(ZipFile(BytesIO(data)))
-        if package.root.tag not in READERS:
-            raise ReadError("不是 Word 或 Excel 文档")
-        return READERS[package.root.tag](package)
+        if package.root.tag in READERS:
+            return READERS[package.root.tag](package)
     except BadZipFile as e:
         raise ReadError("不是 docx、xlsx 或 PDF, 或文件不完整") from e
-    except (zlib.error, ParseError, ArithmeticError, LookupError, ValueError, RuntimeError, EOFError, StopIteration) as e:
+    except Exception as e:  # 坏在哪里都有可能, 异常也就什么都有
         raise ReadError(f"文件损坏: {e}") from e
+    raise ReadError("不是 Word 或 Excel 文档")

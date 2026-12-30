@@ -60,7 +60,8 @@ class Reader:
         for reference in settings.findall(tag):
             if not enabled[reference.attrib["type"]]:
                 continue
-            content = self.lines(self.package.linked_part(reference.attrib["id"]))
+            _, path = self.package.linked[reference.attrib["id"]]
+            content = self.lines(self.package.parse(path))
             content = [line for line in content if re.search(r"\w", line)]
             if content not in self.margins:
                 self.margins.append(content)

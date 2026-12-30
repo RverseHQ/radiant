@@ -15,6 +15,7 @@ class Package:
         main = next((path for kind, path in self.links("").values() if kind == "officeDocument"), "")
         self.root = self.parse(main)
         self.linked = self.links(main)
+        """主部件引用的其他部件"""
 
     def parse(self, path: str) -> Element:
         """解析一个部件并去掉命名空间, 这样过渡版和严格版 OOXML 读法相同"""
@@ -41,17 +42,12 @@ class Package:
             links[link.attrib["Id"]] = kind, target.lstrip("/")
         return links
 
-    def part(self, kind: str) -> Element:
-        """某一种部件, 文档没用到就是空的"""
+    def part(self, kind: str, owner: str = "") -> Element:
+        """某个部件引用的某一种部件, 没用到就是空的. 不写 owner 就是主部件引用的"""
 
-        paths = [path for linked_kind, path in self.linked.values() if linked_kind == kind]
+        links = self.links(owner) if owner else self.linked
+        paths = [path for linked_kind, path in links.values() if linked_kind == kind]
         return self.parse(paths[0]) if paths else Element(kind)
-
-    def linked_part(self, link_id: str) -> Element:
-        """正文按引用编号指到的部件"""
-
-        _, path = self.linked[link_id]
-        return self.parse(path)
 
 
 def find(element: Element, path: str) -> Element | None:
