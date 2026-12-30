@@ -35,9 +35,9 @@ class Table(Box):
 
     @property
     def is_page_number(self) -> bool:
-        """单独一行的数字才会是页码"""
+        """有的页码印在一个框里"""
 
-        return False
+        return len(self.cells) == 1 and all(line.is_page_number for line in self.lines)
 
     @property
     def lines(self) -> list[Line]:

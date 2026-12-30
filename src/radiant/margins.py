@@ -17,7 +17,7 @@ class Margins:
 
         top = self.count_margin(page)
         # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
-        below = takewhile(lambda item: isinstance(item, Line), reversed(page[top:]))
+        below = takewhile(lambda item: isinstance(item, Line) or item.is_page_number, reversed(page[top:]))
         bottom = len(page) - self.count_margin(list(below))
         if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文, 只有页码也照写
             return [], [line for line in page if not line.is_page_number] or page, []
