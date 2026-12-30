@@ -29,9 +29,9 @@ class Table(Box):
 
     @property
     def text(self) -> str:
-        """里面的字, 页眉表格里的“第 3 页”每页不同, 不算"""
+        """里面的字"""
 
-        return " | ".join(line.text for line in self.lines if not (line.is_page_number and "页" in line.text))
+        return " | ".join(line.text for line in self.lines)
 
     @property
     def is_page_number(self) -> bool:

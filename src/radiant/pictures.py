@@ -34,6 +34,6 @@ def _is_scan(picture: Box, characters: list[Character]) -> bool:
     covered = [
         c.style.invisible
         for c in characters
-        if picture.left < c.left < picture.right and picture.bottom < c.middle < picture.top and not c.text.isspace()
+        if picture.left < c.left < picture.right and picture.bottom < c.middle < picture.top
     ]
     return sum(covered) > len(covered) / 2

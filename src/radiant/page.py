@@ -96,14 +96,13 @@ def read_page(page: PdfPage) -> Page:
     for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
         box = Box(*drawing.get_bounds())
         is_image = drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE
-        if is_image and max(box.width, box.height) > THIN:  # 更小的图是点线上的点
-            images.append(_turn(box, upright))
-        elif min(box.width, box.height) < THIN:
-            rules.append(_turn(box, upright))
-            continue
-        else:
+        if not is_image:
             rules += [_turn(rule, upright) for rule in _rules(drawing)]
-        has_drawings = True
+        elif max(box.width, box.height) > THIN:
+            images.append(_turn(box, upright))
+        else:  # 点线上的点
+            rules.append(_turn(box, upright))
+        has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     return Page(
         [c for c in characters if c.style.angle == upright],
@@ -164,9 +163,7 @@ def _style(textpage: PdfTextPage, i: int) -> Style:
         size=round(pdfium.FPDFText_GetFontSize(textpage, i) * math.hypot(matrix.c, matrix.d), 1),
         font=font,
         # 字体没有粗体时, Word 靠描边加粗
-        bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE
-        or "Bold" in font
-        or pdfium.FPDFText_GetFontWeight(textpage, i) > 500,
+        bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE or "Bold" in font,
         angle=round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360,
         invisible=mode == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE,
     )
@@ -192,8 +189,6 @@ def _outlines(path: PdfObject) -> list[list[tuple[float, float]]]:
         if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
             outlines.append([])
         outlines[-1].append(matrix.on_point(x.value, y.value))
-        if pdfium.FPDFPathSegment_GetClose(segment):
-            outlines[-1].append(outlines[-1][0])
     return outlines
 
 

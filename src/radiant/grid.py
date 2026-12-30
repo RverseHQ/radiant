@@ -95,7 +95,7 @@ def _connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list
                 merged[1].extend(group[1])
             else:
                 apart.append(group)
-        groups = [*apart, merged] if merged[1] else apart
+        groups = [*apart, merged]
     return groups
 
 
@@ -121,9 +121,9 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
         if (row, column) in cells:
             continue
         right, low = column + 1, row + 1
-        while right < len(xs) - 1 and (row, right) not in fences and (row, right) not in cells:
+        while right < len(xs) - 1 and (row, right) not in fences:
             right += 1
-        while low < len(ys) - 1 and not any((low, c) in walls or (low, c) in cells for c in range(column, right)):
+        while low < len(ys) - 1 and not any((low, c) in walls for c in range(column, right)):
             low += 1
         cell = Cell(xs[column], ys[low], xs[right], ys[row], row, column)
         cells |= {(r, c): cell for r in range(row, low) for c in range(column, right)}
@@ -139,7 +139,7 @@ def _crossed(line: Box, positions: list[float], middles: list[float]) -> list[Pl
     """一条横线在第几条的位置, 经过哪几栏"""
 
     here = [i for i, position in enumerate(positions) if abs(line.bottom - position) < NEAR]
-    return [(i, k) for i in here for k, middle in enumerate(middles) if line.left - NEAR < middle < line.right + NEAR]
+    return [(i, k) for i in here for k, middle in enumerate(middles) if line.left < middle < line.right]
 
 
 def _middles(positions: list[float]) -> list[float]:
