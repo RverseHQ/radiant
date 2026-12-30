@@ -8,16 +8,12 @@ class ReadError(Exception):
 
 
 class Package:
-    """docx 是一个压缩包, 正文、样式、页眉等各是其中一个 XML 部件"""
+    """Office 文件是一个压缩包, 正文、样式、工作表等各是其中一个 XML 部件"""
 
     def __init__(self, archive: ZipFile) -> None:
         self.archive = archive
         main = next((path for kind, path in self.links("").values() if kind == "officeDocument"), "")
-        body = self.parse(main).find("body")
-        if body is None:
-            raise ReadError("不是 Word 文档")
-
-        self.body = body
+        self.root = self.parse(main)
         self.linked = self.links(main)
 
     def parse(self, path: str) -> Element:
@@ -34,10 +30,14 @@ class Package:
         """一个部件引用的其他部件: 引用编号 -> (种类, 路径)"""
 
         folder, name = posixpath.split(path)
+        rels = posixpath.join(folder, "_rels", f"{name}.rels")
+        if rels not in self.archive.NameToInfo:
+            return {}
+
         links = {}
-        for link in self.parse(posixpath.join(folder, "_rels", f"{name}.rels")):
+        for link in self.parse(rels):
             kind = link.attrib["Type"].rpartition("/")[2]
-            target = posixpath.join("/", folder, link.attrib["Target"])
+            target = posixpath.normpath(posixpath.join("/", folder, link.attrib["Target"]))
             links[link.attrib["Id"]] = kind, target.lstrip("/")
         return links
 

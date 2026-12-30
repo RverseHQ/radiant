@@ -1,38 +1,20 @@
 import re
-import zlib
 from collections.abc import Iterator
-from io import BytesIO
-from xml.etree.ElementTree import Element, ParseError
-from zipfile import BadZipFile, ZipFile
+from xml.etree.ElementTree import Element
 
 from radiant.fields import Fields
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
 from radiant.notes import Notes
 from radiant.numbering import Numbering
-from radiant.package import Package, ReadError, find, switch, value
+from radiant.package import Package, find, switch, value
 from radiant.styles import Styles
 from radiant.symbols import symbol, symbols
 
-OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-"""旧版 Office 文件和有密码的文件的开头"""
 
+def read(package: Package) -> str:
+    """把 docx 读成 Markdown, 内容和人在 Word 里看到的一致"""
 
-def read(data: bytes) -> str:
-    """把 docx 读成 Markdown, 内容和人在 Word 里看到的一致
-
-    读不了就抛 ReadError
-    """
-
-    if data.startswith(OLE):
-        locked = "EncryptedPackage".encode("utf-16-le") in data
-        raise ReadError("文件有密码" if locked else "是旧版 Office 格式, 不是 docx")
-
-    try:
-        return Reader(Package(ZipFile(BytesIO(data)))).read()
-    except BadZipFile as e:
-        raise ReadError("不是 docx 或 PDF, 或文件不完整") from e
-    except (zlib.error, ParseError, LookupError, ValueError, RecursionError) as e:
-        raise ReadError(f"文件损坏: {e}") from e
+    return Reader(package).read()
 
 
 class Reader:
@@ -40,6 +22,7 @@ class Reader:
 
     def __init__(self, package: Package) -> None:
         self.package = package
+        self.body = next(package.root.iter("body"))
         self.styles = Styles(package.part("styles"))
         self.numbering = Numbering(package.part("numbering"), self.styles)
         self.notes = Notes(package)
@@ -52,13 +35,13 @@ class Reader:
         """逐节读, 每节前后是它的页眉页脚"""
 
         document, section = [], []
-        for element in _blocks(self.package.body):
+        for element in _blocks(self.body):
             section += self.block(element)
             ending = find(element, "pPr/sectPr")  # 一节的设置写在它最后一段里
             if ending is not None:
                 document += self.with_margins(section, ending)
                 section = []
-        document += self.with_margins(section, self.package.body.find("sectPr"))
+        document += self.with_margins(section, self.body.find("sectPr"))
         return "\n\n".join(document + self.notes.at_end) + "\n"
 
     def with_margins(self, section: list[str], settings: Element | None) -> list[str]:
