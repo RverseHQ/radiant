@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from itertools import groupby
 
-from radiant.grid import Cell, Grid, read_grids
+from radiant.grid import Cell, read_grids
 from radiant.lines import Line, alone, read_lines
 from radiant.markdown import IMAGE
 from radiant.page import Box, Character, Page
@@ -86,23 +86,16 @@ def read_items(page: Page, number: int) -> list[Item]:
     for box in visible_pictures(page):
         contents.setdefault(cell_at((box.left + box.right) / 2, box.middle), []).append(alone(IMAGE, box, number))
     for i, grid in enumerate(grids, 1):  # 从里往外, 套在格里的先读好
-        table = _table(grid, contents, number)
-        if table:
-            contents.setdefault(cell_at((table.left + table.right) / 2, table.middle, i), []).append(table)
+        cells = {cell: _sorted(contents.get(cell, [])) for cell in grid.cells.values()}
+        table = Table(grid.xs[0], grid.ys[-1], grid.xs[-1], grid.ys[0], number, cells)
+        has_text = any(line.text != IMAGE for line in table.lines)  # 没有字的格子只是图形
+        inside = [table] if has_text else [item for items in cells.values() for item in items]
+        contents.setdefault(cell_at((table.left + table.right) / 2, table.middle, i), []).extend(inside)
 
     items = contents[None]
     if (page.has_drawings or is_unreadable) and all(isinstance(item, Line) and item.is_page_number for item in items):
         items.append(alone(IMAGE, Box(0, 0, 0, 0), number))
     return _sorted(items)
-
-
-def _table(grid: Grid, contents: dict[Cell | None, list[Item]], number: int) -> Table | None:
-    """格子加上里面的东西, 空的只是图形"""
-
-    cells = {cell: _sorted(contents.get(cell, [])) for cell in grid.cells.values()}
-    if not any(cells.values()):
-        return None
-    return Table(grid.xs[0], grid.ys[-1], grid.xs[-1], grid.ys[0], number, cells)
 
 
 def _sorted(items: list[Item]) -> list[Item]:

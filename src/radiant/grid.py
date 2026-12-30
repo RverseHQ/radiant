@@ -8,6 +8,9 @@ from radiant.page import Box
 NEAR = 4
 """两条线近到中间放不下字, 看上去就是同一条, 比如双线"""
 
+FLAWS = 1 / 20
+"""表格偶尔少画一段线, 流程图则到处围不成方格"""
+
 type Place = tuple[int, int]
 """第几行第几列"""
 
@@ -95,7 +98,7 @@ def _touches(across: Box, down: Box) -> bool:
 
 
 def _grid(across: list[Box], down: list[Box]) -> Grid | None:
-    """一组线围成的格子, 围出来的不全是方格就不是表格, 比如流程图"""
+    """一组线围成的格子, 围不成方格的就没有, 比如流程图"""
 
     # 最外面的边可以不画, 线到哪里表格就到哪里
     lines = across + down
@@ -111,19 +114,18 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
         if (row, column) in cells:
             continue
         right, low = column + 1, row + 1
-        while (row, right) in places and (row, right) not in fences:
+        while right < len(xs) - 1 and (row, right) not in fences and (row, right) not in cells:
             right += 1
-        while (low, column) in places and (low, column) not in walls:
+        while low < len(ys) - 1 and not any((low, c) in walls or (low, c) in cells for c in range(column, right)):
             low += 1
         cell = Cell(xs[column], ys[low], xs[right], ys[row], row, column)
         cells |= {(r, c): cell for r in range(row, low) for c in range(column, right)}
 
-    for (row, column), cell in cells.items():
-        if row and ((row, column) in walls) == (cells[row - 1, column] is cell):
-            return None
-        if column and ((row, column) in fences) == (cells[row, column - 1] is cell):
-            return None
-    return Grid(xs, ys, cells) if cells else None
+    # 相邻的两处之间, 有线就该是两格, 没线就该是同一格
+    above = [((r, c) in walls) != (cells[r - 1, c] is cell) for (r, c), cell in cells.items() if r]
+    beside = [((r, c) in fences) != (cells[r, c - 1] is cell) for (r, c), cell in cells.items() if c]
+    fits = above + beside
+    return Grid(xs, ys, cells) if cells and fits.count(False) <= len(fits) * FLAWS else None
 
 
 def _is_drawn(lines: list[Box], x: float, y: float) -> bool:

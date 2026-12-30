@@ -80,12 +80,12 @@ def _framed(run: list[Table], layouts: Layouts) -> list[Part]:
 
 
 def _strands(run: list[Table]) -> list[list[Part]]:
-    """每一格在各页上的部分。后一页开头只有一格有字, 又和前一页最后的格上下对齐, 那是没写完接着写"""
+    """每一格在各页上的部分。后一页开头顶多一格有字, 又和前一页最后的格上下对齐, 那是没写完接着写"""
 
     strands: list[list[Part]] = []
     for i, table in enumerate(run):
         above, top = _bottom_row(run[i - 1]) if i else [], _top_row(table)
-        is_next = _is_aligned(above, top) and sum(bool(table.cells[cell]) for cell in top) == 1
+        is_next = _is_aligned(above, top) and sum(bool(table.cells[cell]) for cell in top) <= 1
         for cell in table.cells:
             strand = next((s for s in strands if s[-1][1] is above[top.index(cell)]), None) if is_next and cell in top else None
             if strand:
@@ -129,7 +129,9 @@ def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) 
     if not _is_aligned(uppers, lowers):
         return False
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
-    return all(a and len(join([a, b], layouts)) < len(join([a], layouts)) + len(join([b], layouts)) for a, b in pairs)
+    return len(pairs) > 0 and all(
+        a and len(join([a, b], layouts)) < len(join([a], layouts)) + len(join([b], layouts)) for a, b in pairs
+    )
 
 
 def _header(table: Table) -> list[list[Cell]]:

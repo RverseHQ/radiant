@@ -32,7 +32,7 @@ def _is_next(last: Line, line: Line, starts_page: bool) -> bool:
     """两行在同一格里或者正好跨页, 字一样大, 又不是表格或目录的一行"""
 
     is_beside = last.cell == line.cell if last.page == line.page else starts_page
-    is_row = line.is_alone or last.is_contents or last.gaps + line.gaps > 1
+    is_row = line.is_alone or last.is_contents or not line.cell and last.gaps + line.gaps > 1
     return is_beside and not is_row and abs(last.style.size - line.style.size) < 1
 
 
