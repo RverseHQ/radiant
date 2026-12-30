@@ -52,7 +52,7 @@ def _continues(paragraph: list[Line], line: Line, layout: Layout) -> bool:
     is_wrapped = starts_at(layout.left) and first.left > line.left + size / 2 and last.text[-1] not in SENTENCE_END
     if line.is_labeled and not is_wrapped:
         return False
-    if _is_same_title(last, line):
+    if last.page == line.page and _is_same_title(last, line):
         return True
 
     room = layout.right - last.right - (size * 2 if is_wrapped else 0)

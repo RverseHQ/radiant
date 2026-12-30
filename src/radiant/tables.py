@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from itertools import groupby
 
-from radiant.grid import Cell, read_grids
+from radiant.grid import Cell, Grid, read_grids
 from radiant.lines import Line, alone, read_lines
 from radiant.markdown import IMAGE
 from radiant.page import Box, Character, Page
@@ -70,32 +70,35 @@ def read_items(page: Page, number: int) -> list[Item]:
     """第几页从上到下的各行、图片和表格, 只有图和认不出字的页是一张图片"""
 
     is_unreadable = is_garbled(page)
-    grids = sorted(read_grids(page.rules), key=lambda grid: (grid.xs[-1] - grid.xs[0]) * (grid.ys[0] - grid.ys[-1]))
-
-    def cell_at(x: float, y: float, outside: int = 0) -> Cell | None:
-        """最里面的那一格, outside 是只看外面的几个表格"""
-
-        return next((cell for grid in grids[outside:] if (cell := grid.cell_at(x, y))), None)
+    grids = sorted(read_grids(page.rules), key=lambda grid: grid.box.width * grid.box.height)
 
     characters: dict[Cell | None, list[Character]] = {}
     for c in [] if is_unreadable else page.characters:
-        characters.setdefault(cell_at((c.left + c.right) / 2, c.middle), []).append(c)
-    contents: dict[Cell | None, list[Item]] = {None: []}
-    for cell, inside in characters.items():
-        contents[cell] = [*read_lines(inside, number, cell)]
-    for box in visible_pictures(page):
-        contents.setdefault(cell_at((box.left + box.right) / 2, box.middle), []).append(alone(IMAGE, box, number))
-    for i, grid in enumerate(grids, 1):  # 从里往外, 套在格里的先读好
-        cells = {cell: _sorted(contents.get(cell, [])) for cell in grid.cells.values()}
-        table = Table(grid.xs[0], grid.ys[-1], grid.xs[-1], grid.ys[0], number, cells)
-        has_text = any(line.text != IMAGE for line in table.lines)  # 没有字的格子只是图形
-        inside = [table] if has_text else [item for items in cells.values() for item in items]
-        contents.setdefault(cell_at((table.left + table.right) / 2, table.middle, i), []).extend(inside)
+        characters.setdefault(_innermost(grids, c), []).append(c)
+    contents: dict[Cell | None, list[Item]] = {cell: [*read_lines(row, number, cell)] for cell, row in characters.items()}
+    for picture in visible_pictures(page):
+        contents.setdefault(_innermost(grids, picture), []).append(alone(IMAGE, picture, number))
 
-    items = contents[None]
-    if (page.has_drawings or is_unreadable) and all(isinstance(item, Line) and item.is_page_number for item in items):
+    for i, grid in enumerate(grids, 1):  # 从小到大, 套在格里的先读好
+        box = grid.box
+        cells = {cell: _sorted(contents.get(cell, [])) for cell in grid.cells.values()}
+        table = Table(box.left, box.bottom, box.right, box.top, number, cells)
+        has_text = any(line.text != IMAGE for line in table.lines)  # 没有字的格子只是图形
+        found = [table] if has_text else [item for items in cells.values() for item in items]
+        contents.setdefault(_innermost(grids[i:], box), []).extend(found)
+
+    items = contents.get(None, [])
+    is_drawn = page.has_drawings or is_unreadable or len(page.rules) > 0 and not items
+    if is_drawn and all(item.is_page_number for item in items):
         items.append(alone(IMAGE, Box(0, 0, 0, 0), number))
     return _sorted(items)
+
+
+def _innermost(grids: list[Grid], box: Box) -> Cell | None:
+    """正中落在哪一格里, 一层套一层时是最里面的, 不在表格里就没有"""
+
+    x, y = (box.left + box.right) / 2, box.middle
+    return next((cell for grid in grids if (cell := grid.cell_at(x, y))), None)
 
 
 def _sorted(items: list[Item]) -> list[Item]:

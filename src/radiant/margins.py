@@ -1,3 +1,6 @@
+from itertools import takewhile
+
+from radiant.lines import Line
 from radiant.markdown import IMAGE
 from radiant.tables import Item
 
@@ -13,7 +16,9 @@ class Margins:
         """页眉、正文、页脚, 前面写过的页眉页脚不再写"""
 
         top = self.count_margin(page)
-        bottom = len(page) - self.count_margin(page[top:][::-1])
+        # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
+        below = takewhile(lambda item: isinstance(item, Line), reversed(page[top:]))
+        bottom = len(page) - self.count_margin(list(below))
         if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文, 只有页码也照写
             return [], [line for line in page if not line.is_page_number] or page, []
         return self.unwritten(page[:top]), page[top:bottom], self.unwritten(page[bottom:])

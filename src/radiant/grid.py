@@ -33,6 +33,12 @@ class Grid:
     cells: dict[Place, Cell]
     """相邻的线之间是哪一格, 合并的格占好几处"""
 
+    @property
+    def box(self) -> Box:
+        """整个占的地方"""
+
+        return Box(self.xs[0], self.ys[-1], self.xs[-1], self.ys[0])
+
     def cell_at(self, x: float, y: float) -> Cell | None:
         """这个位置在哪一格里"""
 

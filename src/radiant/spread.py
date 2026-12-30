@@ -26,20 +26,20 @@ def stitch(pages: list[list[Item]], layouts: Layouts) -> None:
         header = _header(first)
         above = first
         for table in rest:
-            is_same = _is_near(_edges(table), _edges(first))
+            is_same = _is_near(_columns(table), _columns(first))
             is_printed = is_same and _texts(table, table.rows[: len(header)]) == _texts(first, header)
-            rows = table.rows[len(header) if is_printed else 0 :]
+            if is_same and not is_printed:
+                table.header = {cell: first.cells[cell] for row in header for cell in row}
+
+            rows = table.rows[len(header) :] if is_printed else table.rows
             if rows and _is_split(above, table, rows[0], layouts):
                 for upper, lower in zip(_bottom_row(above), rows[0], strict=True):
                     above.cells[upper] += table.cells[lower]
                 table.drop_row(rows[0])
-                rows = rows[1:]
-            if not rows:
-                table.cells = {}
-                continue
+                if len(rows) == 1:  # 这一页只有那半行
+                    table.cells = {}
+                    continue
             above = table
-            if is_same and not is_printed:
-                table.header = {cell: first.cells[cell] for row in header for cell in row}
     for page in pages:
         page[:] = [item for item in page if not isinstance(item, Table) or item.cells]
 
@@ -123,15 +123,23 @@ def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
 
 
 def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -> bool:
-    """一行是不是被分页拆成了两半: 后一半有字的格都接着前一半的话"""
+    """一行是不是被分页拆成了两半: 后一半行头空着, 只有一格有字, 或者有字的格都接着前一半的话"""
 
     uppers = _bottom_row(above)
     if not _is_aligned(uppers, lowers):
         return False
+
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
-    return len(pairs) > 0 and all(
-        a and len(join([a, b], layouts)) < len(join([a], layouts)) + len(join([b], layouts)) for a, b in pairs
-    )
+    is_merged = len({cell.row for cell in uppers}) > 1  # 竖着合并的行头, 下面几行本来就空着
+    if len(pairs) == 1 and above.cells[uppers[0]] and not below.cells[lowers[0]] and not is_merged:
+        return True
+    return len(pairs) > 0 and all(a and _continues(a, b, layouts) for a, b in pairs)
+
+
+def _continues(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
+    """下面开头的话是接着上面说的"""
+
+    return len(join([above, below], layouts)) < len(join([above], layouts)) + len(join([below], layouts))
 
 
 def _header(table: Table) -> list[list[Cell]]:
@@ -152,7 +160,7 @@ def _texts(table: Table, rows: list[list[Cell]]) -> list[list[str]]:
     return [["".join(line.text for line in lines_in(table.cells[cell])) for cell in row] for row in rows]
 
 
-def _edges(table: Table) -> list[float]:
+def _columns(table: Table) -> list[float]:
     """各栏的左边"""
 
     return sorted({cell.left for cell in table.cells})
