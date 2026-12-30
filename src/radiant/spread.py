@@ -48,18 +48,15 @@ def _runs(pages: list[list[Item]]) -> list[list[Table]]:
     """各张表格在每一页上的部分, 前一页最后和后一页最前的两张左右对齐, 就是同一张"""
 
     runs: list[list[Table]] = []
-    last: Item | None = None
-    for page in pages:
+    for above, page in pairwise([[], *pages]):
         for i, item in enumerate(page):
-            if isinstance(item, Table):
-                is_next = i == 0 and isinstance(last, Table) and _is_near([last.left, last.right], [item.left, item.right])
-                if is_next:
-                    runs[-1].append(item)
-                else:
-                    runs.append([item])
-            last = item
-        if not page:
-            last = None
+            if not isinstance(item, Table):
+                continue
+            last = above[-1] if above and i == 0 else None
+            if isinstance(last, Table) and _is_near([last.left, last.right], [item.left, item.right]):
+                runs[-1].append(item)
+            else:
+                runs.append([item])
     return runs
 
 
@@ -70,13 +67,17 @@ def _framed(run: list[Table], layouts: Layouts) -> list[Part]:
     """
 
     strands = _strands(run)
-    sizes = [sum(len(line.text) for table, cell in strand for line in lines_in(table.cells[cell])) for strand in strands]
-    longest = max(range(len(strands)), key=lambda i: sizes[i])
-    strand = strands[longest]
-    if sizes[longest] * 2 <= sum(sizes) or not all(_is_open(table, cell) for table, cell in strand):
+    longest = max(strands, key=_size)
+    if _size(longest) * 2 <= sum(_size(strand) for strand in strands) or not all(_is_open(*part) for part in longest):
         return []
-    paragraphs = join([table.cells[cell] for table, cell in strand], layouts)
-    return strand if len(paragraphs) > 1 or len(strands) == 1 else []
+    paragraphs = join([table.cells[cell] for table, cell in longest], layouts)
+    return longest if len(paragraphs) > 1 or len(strands) == 1 else []
+
+
+def _size(strand: list[Part]) -> int:
+    """一共多少字"""
+
+    return sum(len(line.text) for table, cell in strand for line in lines_in(table.cells[cell]))
 
 
 def _strands(run: list[Table]) -> list[list[Part]]:
@@ -187,4 +188,6 @@ def _is_aligned(above: list[Cell], below: list[Cell]) -> bool:
 
 
 def _is_near(some: list[float], others: list[float]) -> bool:
+    """两组位置一一对得上"""
+
     return len(some) == len(others) and all(abs(a - b) < NEAR for a, b in zip(some, others, strict=True))
