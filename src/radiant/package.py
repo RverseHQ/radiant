@@ -1,6 +1,24 @@
 import posixpath
+from typing import Protocol
 from xml.etree.ElementTree import Element, fromstring
 from zipfile import ZipFile
+
+
+class Parts(Protocol):
+    """一份文档的各个部件, 不管原来存成什么格式"""
+
+    root: Element
+    """主部件"""
+    linked: dict[str, tuple[str, str]]
+    """主部件引用的其他部件: 引用编号 -> (种类, 路径)"""
+
+    def part(self, kind: str) -> Element:
+        """主部件引用的某一种部件, 没用到就是空的"""
+        ...
+
+    def parse(self, path: str) -> Element:
+        """某个路径上的部件"""
+        ...
 
 
 class Package:

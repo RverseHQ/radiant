@@ -7,11 +7,11 @@ from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
 from radiant.docx.styles import Styles
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
-from radiant.package import Package, find, switch, value
+from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
 
 
-def read(package: Package) -> str:
+def read(package: Parts) -> str:
     """把 docx 读成 Markdown, 内容和人在 Word 里看到的一致"""
 
     return Reader(package).read()
@@ -20,7 +20,7 @@ def read(package: Package) -> str:
 class Reader:
     """从头到尾读一份文档"""
 
-    def __init__(self, package: Package) -> None:
+    def __init__(self, package: Parts) -> None:
         self.package = package
         self.body = next(package.root.iter("body"))
         self.styles = Styles(package.part("styles"))

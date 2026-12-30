@@ -3,13 +3,13 @@ from xml.etree.ElementTree import Element
 
 from radiant.docx.numerals import roman
 from radiant.markdown import NOTE
-from radiant.package import Package
+from radiant.package import Parts
 
 
 class Notes:
     """脚注、尾注和批注: 正文里只有标记, 内容另写一行"""
 
-    def __init__(self, package: Package) -> None:
+    def __init__(self, package: Parts) -> None:
         kinds = {"footnoteReference": "footnotes", "endnoteReference": "endnotes", "commentReference": "comments"}
         self.contents = {tag: {note.get("id"): note for note in package.part(kind)} for tag, kind in kinds.items()}
         self.counts: Counter[str] = Counter()
