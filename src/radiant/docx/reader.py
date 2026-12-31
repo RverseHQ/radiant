@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from xml.etree.ElementTree import Element
 
 from radiant.docx.autonumbers import AutoNumbers
-from radiant.docx.fields import Fields, without_unfinished
+from radiant.docx.fields import PAGE, Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
 from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
@@ -177,6 +177,8 @@ def _runs(parent: Element, deleted: bool = False) -> Iterator[tuple[Element, boo
             case "r":
                 yield element, deleted
             case "pPr":
+                pass
+            case "fldSimple" if PAGE.match(element.get("instr", "")):
                 pass
             case "del" | "moveFrom":
                 yield from _runs(element, deleted=True)
