@@ -84,9 +84,9 @@ class Text:
         self.characters = self.read_characters()
 
     def read_characters(self) -> str:
-        """全部的字"""
+        """全部的字。别的软件会留下换行符, Word 显示成空格"""
 
-        return "".join(map(self.decode, self.pieces))
+        return "".join(map(self.decode, self.pieces)).replace("\n", " ")
 
     def place(self, name: str) -> tuple[int, int]:
         """一张表的起点和长度, 文件头里从 154 起挨个写着"""
