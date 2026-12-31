@@ -1,0 +1,1 @@
+4 skóre a před 7 lety

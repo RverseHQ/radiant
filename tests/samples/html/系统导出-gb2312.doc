@@ -1,0 +1,21 @@
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<title>不显示的标题</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>table{border-collapse:collapse} td{border:1px solid #000}</style>
+</head>
+<body>
+<h1 align="center">采购合同审批表</h1>
+<p>申请人：李喆&nbsp;&nbsp;部门：
+   设备部</p>
+<table border="1" width="100%">
+<tr><td rowspan="2">合同</td><td colspan="2">名称：水泵采购合同</td></tr>
+<tr><td>金额：￥12,000.00</td><td>税率：13%</td></tr>
+<tr><td>意见</td><td colspan="2">同意<br/>请于 3 月 1 日前签订<p>张三</p></td></tr>
+</table>
+<div style="display:none">导出时间 2024-01-01</div>
+<p><del>付款方式：预付</del><ins>付款方式：货到付款</ins></p>
+<ol><li>附件一</li><li>附件二</li></ol>
+</body>
+</html>

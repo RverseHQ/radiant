@@ -11,9 +11,19 @@ dependencies = [
     "pypdfium2>=5.16.1",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
+
+[tool.pytest]
+testpaths = ["tests"]
+# 样本是中文名, 不关掉就显示成 \uXXXX
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 
 [tool.ruff]
 line-length = 128

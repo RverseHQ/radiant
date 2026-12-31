@@ -1,0 +1,2 @@
+# 样本和期望逐字节比, 不能换行尾
+tests/samples/** -text
