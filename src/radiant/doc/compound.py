@@ -8,7 +8,7 @@ FREE = 0xFFFFFFFA
 
 
 def streams(data: bytes) -> dict[str, bytes]:
-    """旧版 Office 文件像一个小磁盘, 这里取出根目录下的各个文件, 不进子目录"""
+    """旧版 Office 文件像一个小磁盘, 这里取出根目录下的各个文件, 不进子目录. 名字不分大小写, 一律用小写"""
 
     sector, small_sector = 1 << data[30], 1 << data[32]
     directory, _, small_limit, small_fat, _, more_fat, _ = numbers(data[48:76])
@@ -42,7 +42,7 @@ def streams(data: bytes) -> dict[str, bytes]:
         else:
             content = read(chain(fat, start))
         name = entry[: number(entry[64:66])].decode("utf-16-le").rstrip("\0")
-        files[name] = content[:size]
+        files[name.lower()] = content[:size]
     return files
 
 

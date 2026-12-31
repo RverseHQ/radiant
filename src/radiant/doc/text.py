@@ -70,20 +70,20 @@ class Text:
 
     def __init__(self, data: bytes) -> None:
         files = streams(data)
-        if "EncryptedPackage" in files:
+        if "encryptedpackage" in files:
             raise EncryptedError("文件有密码")
-        if "WordDocument" not in files:
+        if "worddocument" not in files:
             raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
 
-        self.main = files["WordDocument"]
+        self.main = files["worddocument"]
         if number(self.main[2:4]) < WORD_97:
             raise UnsupportedError("是 Word 95 或更早的格式")
         flags = self.main[11]
         if flags & 1:
             raise EncryptedError("文件有密码")
 
-        self.tables = files["1Table" if flags & 2 else "0Table"]
-        self.data = files.get("Data", b"")
+        self.tables = files["1table" if flags & 2 else "0table"]
+        self.data = files.get("data", b"")
         self.starts = dict(zip(STORIES, accumulate(struct.unpack_from("<7I", self.main, 76), initial=0)))
         """各部分从哪里开始"""
         self.pieces = list(self.read_pieces())
