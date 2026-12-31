@@ -32,9 +32,10 @@ SYMBOLS = {
     },
     "Wingdings 2": {"¢": "■", "£": "☐", "R": "☑", "Q": "☒", "S": "☒", "T": "☒", "P": "✓", "O": "✗"},
     "Webdings": {"a": "✓", "r": "✗", "c": "☐"},
+    "WP TypographicSymbols": dict(zip("&'=>@ABC", "¶§’‘”“–—", strict=True)),
     "Symbol": {chr(code): shape for code, shape in zip(SYMBOL_CODES, SYMBOL_SHAPES, strict=True)},
 }
-"""符号字体把普通字符画成图形, 这里是常见的图形"""
+"""符号字体把普通字符画成图形, 这里是常见的图形。最后一种是 WordPerfect 转来的文件里的标点"""
 
 
 def symbol(font: str, code: int) -> str:
