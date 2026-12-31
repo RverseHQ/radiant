@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator
+from typing import NamedTuple
 from xml.etree.ElementTree import Element
 
 from radiant.docx.autonumbers import AutoNumbers
@@ -11,6 +12,19 @@ from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
 from radiant.markdown import BR, IMAGE, capitals, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
+
+NO_SETTINGS = Element("pPr")
+"""什么都没写的段落设置"""
+
+
+class Kind(NamedTuple):
+    """段落的设置决定的几件事"""
+
+    style: str | None
+    member: tuple[str | None, int] | None
+    """属于哪个列表的哪一级"""
+    mark: str
+    """标题前面的 #, 不是标题就没有"""
 
 
 def read(package: Parts) -> str:
@@ -31,6 +45,8 @@ class Reader:
         self.autonumbers = AutoNumbers(self.styles)
         self.fields = Fields(self.autonumbers)
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
+        self.kinds: dict[Element, Kind] = {}
+        """.doc 里相同的段落共用一份设置, 也就只用看一次"""
         self.margins: dict[tuple[str, str], str] = {}
         """每一种页眉页脚现在是哪个部件, 一节没有另设的就和上一节相同"""
         self.written: list[list[str]] = []
@@ -42,7 +58,8 @@ class Reader:
         document, section = [], []
         for element in _blocks(self.body):
             section += self.block(element)
-            ending = find(element, "pPr/sectPr")  # 一节的设置写在它最后一段里
+            about = element.find("pPr")
+            ending = None if about is None else about.find("sectPr")  # 一节的设置写在它最后一段里
             if ending is not None:
                 document += self.with_margins(section, ending)
                 section = []
@@ -130,42 +147,43 @@ class Reader:
     def paragraph(self, paragraph: Element, in_body: bool) -> list[str]:
         """一段一行, 段里的文本框跟在后面"""
 
-        style = self.styles.of(paragraph)
-        label = self.numbering.label(paragraph, style)
+        about = paragraph.find("pPr")
+        if about is None:
+            about = NO_SETTINGS
+        if about not in self.kinds:
+            self.kinds[about] = self.kind(about)
+        style, member, mark = self.kinds[about]
+
+        label = self.numbering.label(*member, about, style) if member else ""
+        self.autonumbers.start(about, style)
         text, boxes = self.text(paragraph, style)
-        if label and not text and self.is_hidden(paragraph, style):
-            label = ""
+        if label and not text and "vanish" in self.styles.look(about.find("rPr"), style).switches:
+            label = ""  # 段落标记藏起来, 又没有看得见的字, 整段连编号都不显示
         line = inline(label + text)
         if not line:
             return boxes
 
         if in_body:
             line = line if label else escape_start(line)
-            line = self.heading_mark(paragraph, style) + line
+            line = mark + line
         return [line, *boxes]
 
-    def is_hidden(self, paragraph: Element, style: str | None) -> bool:
-        """段落标记是不是藏起来的, 里面又没有看得见的字的话, 整段连编号都不显示"""
+    def kind(self, about: Element) -> Kind:
+        """看段落的设置"""
 
-        mark = paragraph.find("pPr")
-        return mark is not None and "vanish" in self.styles.switches(mark, style)
-
-    def heading_mark(self, paragraph: Element, style: str | None) -> str:
-        """标题前面的 #, 不是标题就没有"""
-
+        style = self.styles.of(about)
+        level = self.styles.level(about, style)
         if value(self.styles.inherit(style, "name")) == "Title":
-            return "# "  # “标题”样式可以没有大纲级别, 但看上去就是文档的大标题
-
-        level = self.styles.level(paragraph, style)
-        return "#" * min(level + 1, 6) + " " if level < BODY else ""
+            level = 0  # “标题”样式可以没有大纲级别, 但看上去就是文档的大标题
+        mark = "#" * min(level + 1, 6) + " " if level < BODY else ""
+        return Kind(style, self.numbering.member(about, style), mark)
 
     def text(self, paragraph: Element, style: str | None) -> tuple[str, list[str]]:
         """段落里看得见的字, 和不在行内的文本框"""
 
-        self.autonumbers.start(paragraph, style)
         text, boxes = "", []
         for run, deleted in _runs(paragraph):
-            switches = self.styles.switches(run, style)
+            switches, font = self.styles.look(_settings(run), style)
             hidden = "vanish" in switches
             struck = deleted or not STRIKES.isdisjoint(switches)
             for element in _contents(run):
@@ -180,7 +198,7 @@ class Reader:
                     case "footnoteReference" | "endnoteReference" | "commentReference":
                         text += self.notes.add(element, self.one_line(self.notes.content(element)))
                     case _:
-                        shown = _character(element, self.styles.font(run, style))
+                        shown = _character(element, font)
                         if not CAPITALS.isdisjoint(switches):
                             shown = capitals(shown)
                 text += strike_out(shown) if struck else shown
@@ -260,6 +278,13 @@ def _character(element: Element, font: str) -> str:
         case "imagedata" if element.get("id"):  # 旧式图片, 没有编号的只是形状的填充
             return IMAGE
     return ""
+
+
+def _settings(run: Element) -> Element | None:
+    """run 的设置, 公式的有两份, 后一份才是平常的"""
+
+    looks = run.findall("rPr")
+    return looks[-1] if looks else None
 
 
 def _continues(merge: Element | None) -> bool:

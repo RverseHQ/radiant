@@ -31,23 +31,26 @@ class Numbering:
         self.new = Tally()
         """修订后的编号, 新增的段只占这里的"""
 
-    def label(self, paragraph: Element, style: str | None) -> str:
+    def member(self, about: Element, style: str | None) -> tuple[str | None, int] | None:
+        """段落属于哪个列表的哪一级, about 是段落的设置"""
+
+        own = about.find("numPr")
+        list_id = value(own, "numId")
+        depth = value(own, "ilvl") or value(self.styles.inherit(style, "pPr/numPr/ilvl"))
+        if list_id is None and self.is_owned(style):
+            list_id = value(self.styles.inherit(style, "pPr/numPr/numId"))
+        return (list_id, int(depth or 0)) if list_id in self.lists else None
+
+    def label(self, list_id: str | None, depth: int, about: Element, style: str | None) -> str:
         """段落的编号, 带上它和正文之间的空格。修订改变了编号时, 旧的划掉, 新的跟在后面"""
 
-        list_id = value(self.styles.find(paragraph, "pPr/numPr/numId", style))
-        if list_id not in self.lists:
-            return ""
-        if find(paragraph, "pPr/numPr/numId") is None and not self.is_owned(style):
-            return ""
-
-        depth = int(value(self.styles.find(paragraph, "pPr/numPr/ilvl", style)) or 0)
-        revisions = {mark.tag for mark in paragraph.iterfind("pPr/rPr/*")}
+        revisions = {mark.tag for mark in about.iterfind("rPr/*")}
         old = "" if revisions & {"ins", "moveTo"} else self.next(self.old, list_id, depth)
         new = "" if revisions & {"del", "moveFrom"} else self.next(self.new, list_id, depth)
         if old != new:
             return strike_out(old) + new
 
-        look = self.look(paragraph, style, self.level(list_id, depth))
+        look = self.look(about, style, self.level(list_id, depth))
         if "vanish" in look:
             return ""
         if "caps" in look:
@@ -83,11 +86,10 @@ class Numbering:
         place = self.place(style)
         return place is not None and self.owners[place] in self.styles.lineage(style)
 
-    def look(self, paragraph: Element, style: str | None, level: Element | None) -> set[str]:
+    def look(self, about: Element, style: str | None, level: Element | None) -> set[str]:
         """编号打开了哪些开关。它的样子跟着段落标记走, 除非这一级的格式另有规定, 藏起来的段落标记不影响编号"""
 
-        mark = paragraph.find("pPr")  # 段落标记的设置写在这里面
-        look = set() if mark is None else self.styles.switches(mark, style) - {"vanish"}
+        look = self.styles.look(about.find("rPr"), style).switches - {"vanish"}
         for setting in () if level is None else level.iterfind("rPr/*"):
             look = look | {setting.tag} if switch(setting) else look - {setting.tag}
         return look

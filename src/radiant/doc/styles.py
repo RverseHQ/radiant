@@ -34,8 +34,7 @@ def paragraph_settings(settings: Settings) -> Element:
 def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: str) -> Element:
     """一段字的设置写成 rPr, style 是所在段落的样式, 或样式继承的样式"""
 
-    run = Element("r")
-    element = SubElement(run, "rPr")
+    element = Element("rPr")
     if "rStyle" in settings:
         SubElement(element, "rStyle", val=str(settings["rStyle"]))
     if settings.get("font", len(fonts)) < len(fonts):
@@ -44,7 +43,7 @@ def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: st
         if name in settings:
             is_on = settings[name]
             if is_on == OPPOSITE_TO_STYLE:
-                is_on = name not in styles.switches(run, style)
+                is_on = name not in styles.switches({setting.tag: setting for setting in element}, style)
             SubElement(element, name, val=str(int(is_on)))
     return element
 

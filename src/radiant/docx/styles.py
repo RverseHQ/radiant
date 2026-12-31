@@ -1,4 +1,5 @@
 import re
+from typing import NamedTuple
 from xml.etree.ElementTree import Element
 
 from radiant.package import find, switch, value
@@ -19,6 +20,15 @@ BODY = 9
 """正文的大纲级别, 0 到 8 是标题"""
 
 
+class Look(NamedTuple):
+    """一段字的样子"""
+
+    switches: set[str]
+    """打开了的开关设置"""
+    font: str
+    """西文字体, 符号字体设在这里"""
+
+
 class Styles:
     """样式表。同一个设置, 直接写的优先, 其次是样式, 再次是样式继承的样式"""
 
@@ -37,6 +47,8 @@ class Styles:
         """内置的标题样式的大纲级别"""
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
+        self.looks: dict[tuple[Element | None, str | None], Look] = {}
+        """.doc 里样子相同的字共用一份设置, 也就只用看一次"""
         self.switched: dict[tuple[str | None, str | None], set[str]] = {}
         """run 的样式和段落的样式一起打开了哪些开关"""
 
@@ -48,10 +60,10 @@ class Styles:
             self.inherited[style, path] = next((setting for setting in found if setting is not None), None)
         return self.inherited[style, path]
 
-    def of(self, paragraph: Element) -> str | None:
-        """段落的样式"""
+    def of(self, about: Element) -> str | None:
+        """段落的样式, about 是段落的设置"""
 
-        style = value(paragraph, "pPr/pStyle")
+        style = value(about.find("pStyle"))
         return style if style in self.styles else self.default
 
     def lineage(self, style: str | None) -> list[str | None]:
@@ -63,10 +75,10 @@ class Styles:
             style = value(self.styles[style], "basedOn")
         return line
 
-    def level(self, paragraph: Element, style: str | None) -> int:
+    def level(self, about: Element, style: str | None) -> int:
         """段落的大纲级别。用内置标题样式的段落, 自己另写的不算"""
 
-        own = value(paragraph, "pPr/outlineLvl")
+        own = value(about.find("outlineLvl"))
         if own and style not in self.headings:
             return int(own)
 
@@ -76,29 +88,26 @@ class Styles:
                 return int(level)
         return BODY
 
-    def find(self, element: Element, path: str, *styles: str | None) -> Element | None:
-        """段落或 run 的设置, 没有直接写就依次看各个样式"""
+    def look(self, settings: Element | None, style: str | None) -> Look:
+        """一段字的样子, settings 是它自己的设置, style 是所在段落的样式"""
 
-        found = find(element, path)
-        for style in styles:
-            if found is None:
-                found = self.inherit(style, path)
-        return found
+        if (settings, style) not in self.looks:
+            own = {} if settings is None else {setting.tag: setting for setting in settings}
+            self.looks[settings, style] = Look(self.switches(own, style), self.font(own, style))
+        return self.looks[settings, style]
 
-    def font(self, run: Element, style: str | None) -> str:
-        """run 的西文字体, 符号字体设在这里, style 是所在段落的样式"""
+    def font(self, own: dict[str, Element], style: str | None) -> str:
+        """西文字体, 自己写明的优先, 其次是文字的样式和段落的样式"""
 
-        fonts = find(run, "rPr/rFonts")
+        fonts = own.get("rFonts")
         if fonts is None or not fonts.get("ascii"):
-            layers = value(run, "rPr/rStyle"), style
-            found = (self.inherit(layer, "rPr/rFonts") for layer in layers)
+            found = (self.inherit(layer, "rPr/rFonts") for layer in (value(own.get("rStyle")), style))
             fonts = next((setting for setting in found if setting is not None), None)
         return "" if fonts is None else fonts.get("ascii", "")
 
-    def switches(self, run: Element, style: str | None) -> set[str]:
-        """run 打开了哪些开关设置, style 是所在段落的样式"""
+    def switches(self, own: dict[str, Element], style: str | None) -> set[str]:
+        """打开了哪些开关设置, 自己写明的优先"""
 
-        own = {setting.tag: setting for look in run.findall("rPr") for setting in look}  # 公式的 run 有两个 rPr
         styles = value(own.get("rStyle")), style
         if styles not in self.switched:
             on = self.switched_by_default & SWITCHES

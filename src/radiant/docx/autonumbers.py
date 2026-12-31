@@ -32,16 +32,16 @@ class AutoNumbers:
         self.body = 0
         """最近的标题下的正文数到几"""
 
-    def start(self, paragraph: Element, style: str | None) -> None:
+    def start(self, about: Element, style: str | None) -> None:
         """开始读一段, 一段里放几个域也只数一次"""
 
-        self.paragraph, self.style = paragraph, style
+        self.about, self.style = about, style
         self.is_counted = False
 
     def number(self, kind: str | None, separator: str | None) -> str:
         """现在这一段的编号"""
 
-        level = self.styles.level(self.paragraph, self.style)
+        level = self.styles.level(self.about, self.style)
         if not self.is_counted:
             self.count(level)
             self.is_counted = True
