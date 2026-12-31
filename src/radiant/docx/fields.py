@@ -11,14 +11,15 @@ PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 IGNORES_RESULT = re.compile(r"\s*(?:PAGE|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN|FORMCHECKBOX)\b", re.IGNORECASE)
 """这些域存了结果 Word 也不看"""
 
+
 EQUATION = re.compile(r"\s*EQ\b", re.IGNORECASE)
 """老式公式, 原样写出代码, 免得内容消失"""
 
 SYMBOL = re.compile(r'\s*SYMBOL\s+(?:0x([0-9a-f]+)|(\d+))(?:.*?\\f\s*"?([^"\\]*\w))?', re.IGNORECASE)
 """一个图形, 早年的项目符号就是这样写的: 十六进制或十进制的编码, 和字体"""
 
-BUTTON = re.compile(r"\s*(?:MACROBUTTON|GOTOBUTTON)\s+\S+\s*(.*)", re.IGNORECASE | re.DOTALL)
-"""点一下就运行宏或跳转的字, 写在代码的最后"""
+BUTTON = re.compile(r"\s*(?:MACROBUTTON|GOTOBUTTON)\s+\S+\s*(?:\\\*\s*\w+\s*)*(.*)", re.IGNORECASE | re.DOTALL)
+"""点一下就运行宏或跳转的字, 写在代码的最后, 前面可能有 \\* MERGEFORMAT 这种开关"""
 
 PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)", re.IGNORECASE)
 """老式的注音: 抬高的读音叠在字上"""
@@ -31,11 +32,24 @@ class Fields:
         self.numbers = numbers
         self.codes: list[str] = []
         """还没结束的各层域的代码, 读到看得见的结果时清空"""
+        self.in_result: list[bool] = []
+        """各层域是不是已经读到结果"""
 
     def is_hiding(self) -> bool:
         """现在读到的字是不是看不见"""
 
         return any(self.codes)
+
+    def keep(self, shown: str) -> str:
+        """还在读外层的代码时, 里层显示出来的字也只是代码的一部分, 比如按钮上的公式编号"""
+
+        if not self.is_hiding():
+            return shown
+
+        outer = max(n for n, code in enumerate(self.codes) if code)
+        if not self.in_result[outer]:
+            self.codes[outer] += shown
+        return ""
 
     def read(self, mark: Element) -> str:
         """读域的一个标记或一段代码, 返回不靠结果也看得见的字"""
@@ -43,15 +57,21 @@ class Fields:
         match mark.get("fldCharType"):
             case "begin":
                 self.codes.append("")
+                self.in_result.append(False)
                 return _form(mark)
             case None if not self.codes:  # 不在域里的代码就是普通文字
                 return mark.text or ""
             case _ if not self.codes:
                 return ""
-            case "separate" if not IGNORES_RESULT.match(self.codes[-1]):
-                self.codes[-1] = ""
+            case "separate":
+                self.in_result[-1] = True
+                if not IGNORES_RESULT.match(self.codes[-1]):
+                    self.codes[-1] = ""
             case "end":
+                self.in_result.pop()
                 return self.without_result(self.codes.pop())
+            case None if self.in_result[-1]:  # 套在别的代码里的域, 结果也写成代码
+                return mark.text or ""
             case None:
                 self.codes[-1] += mark.text or ""
         return ""

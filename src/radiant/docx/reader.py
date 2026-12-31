@@ -217,7 +217,11 @@ class Reader:
                 match element.tag:
                     case "fldChar" | "instrText" | "delInstrText":
                         shown = self.fields.read(element)
-                    case _ if hidden or self.fields.is_hiding():
+                    case _ if hidden:
+                        pass
+                    case "txbxContent" | "footnoteReference" | "endnoteReference" | "commentReference" if (
+                        self.fields.is_hiding()
+                    ):
                         pass
                     case "txbxContent":
                         boxes += self.lines(element)
@@ -229,6 +233,8 @@ class Reader:
                             shown = capitals(shown)
                 if is_raised and shown:
                     shown = raise_up(shown)
+                if self.fields.codes:
+                    shown = self.fields.keep(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
 
