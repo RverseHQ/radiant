@@ -9,7 +9,7 @@ TITLE = 62
 """内置样式“标题”的编号, 文件里存的名字随 Word 的语言变"""
 
 HEADINGS = range(1, 10)
-"""“标题 1”到“标题 9”在样式表里的位置, 大纲级别由样式定, 段落另设的不算"""
+"""“标题 1”到“标题 9”在样式表里的位置, 也就是大纲级别, 样式和段落另设的都不算"""
 
 PARAGRAPH, CHARACTER = 1, 2
 """两种样式, 其余的是表格和列表样式"""
@@ -85,7 +85,10 @@ def read_style(name: str, data: bytes, head: int, fonts: list[str], styles: Styl
         at += 2 + len(content) + len(content) % 2
 
     if kind == PARAGRAPH and contents:
-        add_paragraph_settings(element, read_settings(contents.pop(0)[2:]))  # 前两个字节是样式自己
+        settings = read_settings(contents.pop(0)[2:])  # 前两个字节是样式自己
+        if int(name) in HEADINGS:
+            settings["outlineLvl"] = int(name) - 1
+        add_paragraph_settings(element, settings)
     if kind in (PARAGRAPH, CHARACTER) and contents:
         add_run_settings(element, read_settings(contents[0]), fonts, styles, base)
     return element
