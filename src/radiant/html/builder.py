@@ -3,8 +3,7 @@ from dataclasses import replace
 from html.parser import HTMLParser
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.story import add_form
-from radiant.docx.word2003 import FORM_HEAD
+from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, names, plain, read_settings
 from radiant.html.lists import Lists
 from radiant.html.look import STRUCK
@@ -136,7 +135,7 @@ class Builder(HTMLParser):
         """标签之间的字"""
 
         if self.top.tag == "w:data" and self.writer.fields:
-            add_form(self.writer.fields[-1], FORM_HEAD + bytes.fromhex(data))
+            read_form(self.writer.fields[-1], bytes.fromhex(data))
         if not self.top.unseen:
             self.writer.add_data(data)
 
