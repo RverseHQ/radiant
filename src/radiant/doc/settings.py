@@ -100,10 +100,7 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
     """读一串设置, 后写的盖掉先写的, elsewhere 是数据流"""
 
     found: Settings = {}
-    for code, value in split(data, elsewhere):
-        name = NAMES.get(code)
-        if not name:
-            continue
+    for name, value in split(data, elsewhere):
         for cleared in CLEARED.get(name, ()):
             found.pop(cleared, None)
         found[name] = value if name in RAW else number(value)
@@ -121,8 +118,8 @@ def lengthen(change: int) -> bytes:
     return struct.pack("<HB", code, change >> 8) if code else b""
 
 
-def split(data: bytes, elsewhere: bytes) -> Iterator[tuple[int, bytes]]:
-    """依次给出每个设置的代码和值"""
+def split(data: bytes, elsewhere: bytes) -> Iterator[tuple[str, bytes]]:
+    """依次给出每个要看的设置的名字和值"""
 
     at = 0
     while at + 2 < len(data):
@@ -135,9 +132,9 @@ def split(data: bytes, elsewhere: bytes) -> Iterator[tuple[int, bytes]]:
         elif not size:
             size = data[at]
             at += 1
-        value = data[at : at + size]
+        start = at
         at += size
-        if code in ELSEWHERE:
-            yield from split(block(elsewhere, number(value)), elsewhere)
-        else:
-            yield code, value
+        if code in NAMES:
+            yield NAMES[code], data[start:at]
+        elif code in ELSEWHERE:
+            yield from split(block(elsewhere, number(data[start:at])), elsewhere)

@@ -2,7 +2,7 @@ import struct
 from bisect import bisect_right
 from collections.abc import Iterator
 from itertools import accumulate, pairwise
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from radiant.doc.binary import block, number, split_places
 from radiant.doc.drawings import drawings
@@ -154,18 +154,23 @@ class Text:
         text = data.decode("utf-16-le", "surrogatepass")  # 一个字可能正好拆在两段里
         return text if len(text) == size else "".join(map(chr, struct.unpack(f"<{size}H", data)))
 
-    def read_pages(self, name: str) -> Iterator[tuple[int, bytes]]:
-        """按页存放的设置: 从文件的哪里开始, 是什么"""
+    def read_pages(self, name: str) -> tuple[list[int], list[bytes]]:
+        """按页存放的设置: 各从文件的哪里开始, 是什么"""
 
+        offsets, contents = [], []
         is_paragraph = name == "paragraphs"
         width = self.PARAGRAPH_ENTRY if is_paragraph else 1
         for page_number in self.page_numbers(name):
             page = self.main[page_number * PAGE : (page_number + 1) * PAGE]
             count = page[-1]
-            starts = struct.unpack_from(f"<{count}I", page)
-            for start, half in zip(starts, page[count * 4 + 4 :: width]):
+            places = page[count * 4 + 4 :: width][:count]
+            known = {}  # 相同的设置一页里只存一份, 大家指着它
+            for half in {*places}:
                 content = page[half * 2 :] if half else NO_SETTINGS
-                yield start, self.read_paragraph(content) if is_paragraph else self.read_look(content[1 : 1 + content[0]])
+                known[half] = self.read_paragraph(content) if is_paragraph else self.read_look(content[1 : 1 + content[0]])
+            offsets += struct.unpack_from(f"<{count}I", page)[: len(places)]
+            contents += map(known.__getitem__, places)
+        return offsets, contents
 
     def read_look(self, data: bytes) -> bytes:
         """一段字的设置"""
@@ -191,17 +196,21 @@ class Text:
     def stretches(self, name: str) -> Iterator[tuple[int, int, Settings]]:
         """依次给出设置相同的每一段字从哪里到哪里, 是什么设置。name 是按字还是按段落"""
 
-        offsets, contents = zip(*self.read_pages(name), (1 << 32, b""))
+        offsets, contents = self.read_pages(name)
+        offsets.append(1 << 32)
+        alike: dict[tuple[tuple[str, Any], ...], Settings] = {}
+        """读出来相同的设置用同一个, 后面不用再比内容"""
         known: dict[bytes, Settings] = {}
         for piece in self.pieces:
             n = max(bisect_right(offsets, piece.offset) - 1, 0)
             start = piece.start
             while start < piece.end:
                 end = min(piece.start + (offsets[n + 1] - piece.offset) // piece.width, piece.end)
-                data = contents[n] + piece.changes
-                if data not in known:
-                    known[data] = read_settings(data, self.data)
                 if start < end:
+                    data = contents[n] + piece.changes
+                    if data not in known:
+                        settings = read_settings(data, self.data)
+                        known[data] = alike.setdefault((*settings.items(),), settings)
                     yield start, end, known[data]
                     start = end
                 n += 1

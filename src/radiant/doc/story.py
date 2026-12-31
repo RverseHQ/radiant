@@ -40,7 +40,7 @@ class Stories:
         self.looks: list[Settings] = []
         """每一段样子相同的字从哪里开始, 是什么样子"""
         for start, _, settings in text.stretches("characters"):
-            if not self.looks or settings != self.looks[-1]:
+            if not self.looks or settings is not self.looks[-1]:
                 self.starts.append(start)
                 self.looks.append(settings)
         self.anchors: dict[int, list[Element]] = {}

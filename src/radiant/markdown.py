@@ -12,7 +12,7 @@ INLINE_MARKUP = re.compile(
 )
 """原文里会被读成行内标记的字。每一种都以固定的字开头, re 才能直接跳到那里, 快四倍"""
 
-LINE_MARKUP = re.compile(r"^(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|-(?=-+$))")
+LINE_MARKUP = re.compile(r"(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|-(?=-+$))")
 """原文里在行首会被读成标题、引用、列表或分隔线的字"""
 
 
@@ -44,7 +44,8 @@ def inline(text: str) -> str:
 def escape_start(line: str) -> str:
     """转义行首的标记"""
 
-    return LINE_MARKUP.sub(_escape, line)
+    markup = LINE_MARKUP.match(line)
+    return _escape(markup) + line[markup.end() :] if markup else line
 
 
 def write_table(rows: list[list[str]]) -> str:
