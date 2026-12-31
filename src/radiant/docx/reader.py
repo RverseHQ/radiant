@@ -173,7 +173,7 @@ class Reader:
             about = NO_SETTINGS
         style, member, mark = self.kind(about)
 
-        label = self.numbering.label(*member, about, style) if member else ""
+        label = self.numbering.label(*member, about, style) if member and not _is_break(paragraph, about) else ""
         self.autonumbers.start(about, style)
         text, boxes = self.text(paragraph, style)
         if label and not text and "vanish" in self.styles.look(about.find("rPr"), style).switches:
@@ -285,6 +285,12 @@ def _contents(parent: Element) -> Iterator[Element]:
                 yield element
                 if len(element):
                     yield from _contents(element)
+
+
+def _is_break(paragraph: Element, about: Element) -> bool:
+    """只有一个分节符的段落, 看上去不是一段, 没有编号, 也不占数"""
+
+    return about.find("sectPr") is not None and next(paragraph.iter("r"), None) is None
 
 
 def _is_unseen(drawing: Element) -> bool:
