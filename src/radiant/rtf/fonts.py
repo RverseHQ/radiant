@@ -22,6 +22,18 @@ CODECS = {
 }
 """字体的字符集用什么编码, 没列的不说明编码"""
 
+SUFFIXES = {
+    "Baltic": "cp1257",
+    "CE": "cp1250",
+    "Cyr": "cp1251",
+    "Greek": "cp1253",
+    "Tur": "cp1254",
+    "(Hebrew)": "cp1255",
+    "(Arabic)": "cp1256",
+    "(Vietnamese)": "cp1258",
+}
+"""Windows 给同一种字体的各种文字起的名字, 比字符集优先"""
+
 ANSI, SYMBOL = 0, 2
 """西文字体, 和符号字体的字符集, 后一种一个字节是一个图形"""
 
@@ -69,7 +81,9 @@ def read_fonts(group: Group, default: str) -> dict[int, Font]:
             case Word("cpg", n):
                 own = own or codec(n or 0)
             case bytes() if number not in fonts:
+                name = item.decode(own or CHINESE, "replace").strip(" ;")
+                own = SUFFIXES.get(name.rpartition(" ")[2], own)
                 # 名字是汉字的, 没写字符集也是中文字体
                 guess = default if item.isascii() or charset == ANSI else CHINESE
-                fonts[number] = Font(item.decode(own or guess, "replace").strip(" ;"), own or guess, charset == SYMBOL)
+                fonts[number] = Font(name, own or guess, charset == SYMBOL)
     return fonts

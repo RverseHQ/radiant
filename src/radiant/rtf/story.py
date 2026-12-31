@@ -165,10 +165,10 @@ class Story:
                 SubElement(self.package.section, "titlePg")
             case "facingp":
                 SubElement(self.package.parts["settings"], "evenAndOddHeaders")
-            case "ansicpg":
+            case "ansicpg" if number:
                 self.package.codec = codec(number)
             case "mac" | "pc" | "pca":
-                self.package.western = OLD_CODECS[name]
+                self.package.codec = self.package.western = OLD_CODECS[name]
             case "deff":
                 self.package.font = number
             case "ftnbj" | "ftntj":

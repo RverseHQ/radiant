@@ -68,9 +68,9 @@ class Package:
 
     @property
     def document_codec(self) -> str:
-        """和字体无关的字的编码"""
+        """和字体无关的字的编码。连字体表都没有时 Word 按系统的编码读, 这里当成中文系统"""
 
-        return self.codec or self.western
+        return self.codec or (WESTERN if self.fonts else CHINESE)
 
     def add_fonts(self, group: Group) -> None:
         """字体表。文件头没说明编码, 又有中文字体, 就是中文文件"""
