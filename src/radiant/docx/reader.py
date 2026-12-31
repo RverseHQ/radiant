@@ -60,7 +60,7 @@ class Reader:
         enabled = {"default": True, "first": switch(settings, "titlePg"), "even": self.even_pages}
         lines = []
         for reference in settings.findall(tag):
-            if not enabled[reference.attrib["type"]]:
+            if not enabled.get(reference.get("type", ""), True):  # 没写或写错种类的, Word 当成平常的
                 continue
             _, path = self.package.linked[reference.attrib["id"]]
             content = self.lines(without_unfinished(self.package.parse(path)))

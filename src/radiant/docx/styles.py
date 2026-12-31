@@ -29,6 +29,7 @@ class Styles:
             return None
 
         if (style, path) not in self.inherited:
+            self.inherited[style, path] = None  # 有的文件里继承绕了圈, 转回来就当没有
             found = find(self.styles[style], path)
             if found is None:
                 found = self.inherit(value(self.styles[style], "basedOn"), path)
