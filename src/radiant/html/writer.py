@@ -136,7 +136,7 @@ class Writer:
                 SubElement(run, "sym", font=look.font, char=f"{ord(character):X}")
             return
 
-        is_code = self.fields and "done" not in self.fields[-1].attrib
+        is_code = any("done" not in begin.attrib for begin in self.fields)
         first, *rest = text.split("\t")
         SubElement(run, "instrText" if is_code else "t").text = first
         for part in rest:
