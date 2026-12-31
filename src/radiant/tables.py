@@ -114,13 +114,15 @@ class Table:
         edges = [*settings.edges[:1]]
         beside = ""  # 左边的格怎么合并的
         for n, (cell, (across, down)) in enumerate(zip(self.cells, [*settings.merges, *[NOT_MERGED] * len(self.cells)])):
-            right = settings.edges[n + 1 : n + 2]  # 坏文件里边可能不够
+            right = settings.edges[n + 1 : n + 2]
             if across == "continue" and beside:  # 并进了左边的格, 中间那条边也就没有了
                 edges[-1:] = right or edges[-1:]
                 continue
             beside = across
             edges += right
             about = SubElement(cell, "tcPr")
+            if not right:  # 比定义的多出来, 不占列
+                SubElement(about, "gridSpan", val="0")
             if down:
                 SubElement(about, "vMerge", val=down)
             row.append(cell)
