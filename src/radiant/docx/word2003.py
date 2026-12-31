@@ -37,7 +37,7 @@ CONTENTS = {
 }
 """内容直接写在引用它的地方的元素, 和内容后来归到哪个部件"""
 
-HEAD = b"\0\0\0\0\6\0"
+FORM_HEAD = b"\0\0\0\0\6\0"
 """表单域的数据在 .doc 里前面还有这么多, 说明自己有多长"""
 
 
@@ -83,7 +83,7 @@ class Package:
             case "imagedata":
                 element.set("id", element.get("src", ""))
             case "fldChar" if element.find("fldData") is not None:  # 表单域的数据和 .doc 里的一样
-                add_form(element, HEAD + b64decode(element.findtext("fldData") or ""))
+                add_form(element, FORM_HEAD + b64decode(element.findtext("fldData") or ""))
         element.tag = RENAMED.get(element.tag, element.tag)
         for old, new in RENAMED_ATTRIBUTES.items():
             if old in element.attrib:

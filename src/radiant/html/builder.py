@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.story import add_form
+from radiant.docx.word2003 import FORM_HEAD
 from radiant.html.css import Settings, Sheet, names, plain, read_settings
 from radiant.html.lists import Lists
 from radiant.html.look import STRUCK
@@ -45,9 +46,6 @@ NOTES = {"footnote": "footnotes", "endnote": "endnotes", "comment": "comments"}
 
 FIELD_MARKS = {"field-begin": "begin", "field-separator": "separate", "field-end": "end"}
 """Word 用没有内容的 span 标出域"""
-
-FORM_HEAD = b"\0\0\0\0\6\0"
-"""表单域的数据在 .doc 里前面还有这么多, 说明自己有多长"""
 
 COLUMNS = 63
 """Word 的表格最多这么多列"""
@@ -241,9 +239,8 @@ class Builder(HTMLParser):
         """有编号的一项, 编号写在里面的第一段前面"""
 
         self.writer.write_label()
-        if not self.top.look.hidden:
-            self.writer.label = label
-            self.top.finish = self.writer.write_label
+        self.writer.label = label
+        self.top.finish = self.writer.write_label
 
     def start_part(self, name: str, settings: Settings) -> None:
         """Word 用 div 标出的注、页眉页脚、图文框和节"""
