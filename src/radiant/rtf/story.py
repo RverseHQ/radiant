@@ -346,7 +346,7 @@ class Story:
         if self.old_list is None:
             self.package.numbering.old = None
         name = self.layout.get("ls", self.old_list)
-        if name:
+        if name is not None:
             numbered = SubElement(about, "numPr")
             SubElement(numbered, "numId", val=str(name))
             SubElement(numbered, "ilvl", val=str(self.layout.get("ilvl", 0)))
