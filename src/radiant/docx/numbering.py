@@ -25,6 +25,7 @@ class Numbering:
         self.styles = styles
         self.lists = {item.get("numId"): item for item in root.findall("num")}
         self.series = {item.get("abstractNumId"): item for item in root.findall("abstractNum")}
+        self.owners = self.find_owners()
         self.old = Tally()
         """修订前的编号, 删掉的段只占这里的"""
         self.new = Tally()
@@ -35,6 +36,8 @@ class Numbering:
 
         list_id = value(self.styles.find(paragraph, "pPr/numPr/numId", style))
         if list_id not in self.lists:
+            return ""
+        if find(paragraph, "pPr/numPr/numId") is None and not self.is_owned(style):
             return ""
 
         depth = int(value(self.styles.find(paragraph, "pPr/numPr/ilvl", style)) or 0)
@@ -50,6 +53,35 @@ class Numbering:
         if "caps" in look:
             new = capitals(new)
         return strike_out(new) if STRIKES & look else new
+
+    def find_owners(self) -> dict[tuple[str | None, int], str | None]:
+        """样式带来的编号, 系列里的一级只归一个样式: 这一级写明的那个, 没写就是样式表里最先用它的"""
+
+        owners = {}
+        for name in self.styles.styles:
+            place = self.place(name)
+            if place:
+                owners.setdefault(place, name)
+        for series_id, series in self.series.items():
+            for level in series.findall("lvl"):
+                name = value(level, "pStyle")
+                if self.place(name):
+                    owners[series_id, int(level.get("ilvl", 0))] = name
+        return owners
+
+    def place(self, style: str | None) -> tuple[str | None, int] | None:
+        """样式用的是哪个系列的哪一级"""
+
+        list_id = value(self.styles.inherit(style, "pPr/numPr/numId"))
+        if list_id not in self.lists:
+            return None
+        return value(self.lists[list_id], "abstractNumId"), int(value(self.styles.inherit(style, "pPr/numPr/ilvl")) or 0)
+
+    def is_owned(self, style: str | None) -> bool:
+        """样式带来的编号归不归它, 或它继承的样式"""
+
+        place = self.place(style)
+        return place is not None and self.owners[place] in self.styles.lineage(style)
 
     def look(self, paragraph: Element, style: str | None, level: Element | None) -> set[str]:
         """编号打开了哪些开关。它的样子跟着段落标记走, 除非这一级的格式另有规定, 藏起来的段落标记不影响编号"""

@@ -27,6 +27,10 @@ FORMATS = {
 """编号格式, 没列的都当阿拉伯数字"""
 
 
+NO_STYLE = 0xFFF
+"""这一级没有指定的样式"""
+
+
 def read_numbering(text: Text) -> Element:
     """编号的系列, 和引用系列的列表"""
 
@@ -41,6 +45,9 @@ def read_numbering(text: Text) -> Element:
         is_flat = head[26] & 1
         for depth in range(1 if is_flat else 9):
             at = add_level(item, levels, at, depth)
+            owner = number(head[8 + depth * 2 :][:2])
+            if owner != NO_STYLE:
+                SubElement(item[-1], "pStyle", val=str(owner))
 
     count = number(lists[:4])
     at = 4 + count * 16

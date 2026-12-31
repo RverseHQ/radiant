@@ -50,6 +50,15 @@ class Styles:
         style = value(paragraph, "pPr/pStyle")
         return style if style in self.styles else self.default
 
+    def lineage(self, style: str | None) -> list[str | None]:
+        """样式自己, 和它一层层继承的样式"""
+
+        line = []
+        while style in self.styles and style not in line:
+            line.append(style)
+            style = value(self.styles[style], "basedOn")
+        return line
+
     def find(self, element: Element, path: str, *styles: str | None) -> Element | None:
         """段落或 run 的设置, 没有直接写就依次看各个样式"""
 
