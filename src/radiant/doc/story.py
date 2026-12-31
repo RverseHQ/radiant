@@ -3,7 +3,7 @@ from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.binary import number
+from radiant.doc.binary import block, number
 from radiant.doc.drawings import is_picture
 from radiant.doc.settings import Settings
 from radiant.doc.styles import add_paragraph_settings, add_run_settings
@@ -26,8 +26,11 @@ FIELD_MARKS = {"\x13": "begin", "\x14": "separate", "\x15": "end"}
 FORM = b"\xff\xff\xff\xff"
 """表单域的数据这样开头, 不是的话就是超链接的"""
 
-CHECKBOX, UNTOUCHED = 1, 25
-"""表单域的种类, 和没勾过也没去掉过的状态"""
+CHECKBOX, DROPDOWN = 1, 2
+"""两种没有结果的表单域, 另一种是填字的"""
+
+UNTOUCHED = 25
+"""没动过的状态, 看默认的"""
 
 
 class Stories:
@@ -116,7 +119,7 @@ class Stories:
             data = self.text.data[at : at + number(self.text.data[at : at + 4])]  # 开头是整块的长度
             if look.get("is_field_data"):
                 if self.fields:
-                    add_checkbox(self.fields[-1], data)
+                    add_form(self.fields[-1], data)
             elif look.get("is_object") or is_picture(data):  # 对象的图和它自己存在一起
                 SubElement(run, "pic")
         elif text == SYMBOL_MARK and "symbol" in look:
@@ -136,17 +139,30 @@ class Stories:
             self.fields.append(mark)
 
 
-def add_checkbox(begin: Element, data: bytes) -> None:
-    """域附带的数据里只有老式复选框要看: 勾没勾, 没动过就看默认的"""
+def add_form(begin: Element, data: bytes) -> None:
+    """域附带的数据里只看老式复选框勾没勾, 下拉框选了哪个"""
 
     form = data[number(data[4:6]) :]
     flags = number(form[4:6])
-    if form[:4] != FORM or flags & 3 != CHECKBOX:
+    kind = flags & 3
+    if form[:4] != FORM or kind not in (CHECKBOX, DROPDOWN):
         return
 
-    name = number(form[10:12]) * 2
-    box = SubElement(SubElement(begin, "ffData"), "checkBox")
-    SubElement(box, "default", val=str(number(form[14 + name : 16 + name])))
+    at = 14 + number(form[10:12]) * 2  # 前面是域的名字
+    box = SubElement(SubElement(begin, "ffData"), "checkBox" if kind == CHECKBOX else "ddList")
+    SubElement(box, "default", val=str(number(form[at : at + 2])))
     state = flags >> 2 & 0x1F
     if state != UNTOUCHED:
-        SubElement(box, "checked", val=str(state))
+        SubElement(box, "checked" if kind == CHECKBOX else "result", val=str(state))
+    if kind == CHECKBOX:
+        return
+
+    at += 2
+    for _ in range(5):  # 格式, 帮助和宏的名字
+        at += 4 + number(form[at : at + 2]) * 2
+    count = number(form[at + 2 : at + 4])
+    at += 6
+    for _ in range(count):
+        entry = block(form, at, unit=2)
+        at += 2 + len(entry)
+        SubElement(box, "listEntry", val=entry.decode("utf-16-le", "replace"))

@@ -2,13 +2,13 @@ import re
 from xml.etree.ElementTree import Element
 
 from radiant.docx.autonumbers import AUTONUMBER, AutoNumbers
-from radiant.package import find, switch
+from radiant.package import find, switch, value
 from radiant.symbols import SYMBOLS, symbol
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
 
-WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN)\b", re.IGNORECASE)
+WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON)\b", re.IGNORECASE)
 """看得见但不存结果的老式域, 原样写出代码, 免得内容消失"""
 
 SYMBOL = re.compile(r'\s*SYMBOL\s+(\d+)\s.*?\\f\s*"?([^"\\]*\w)', re.IGNORECASE)
@@ -37,7 +37,7 @@ class Fields:
         match mark.get("fldCharType"):
             case "begin":
                 self.codes.append("")
-                return _checkbox(mark)
+                return _form(mark)
             case None if not self.codes:  # 不在域里的代码就是普通文字
                 return mark.text or ""
             case _ if not self.codes:
@@ -73,12 +73,18 @@ def without_unfinished(parent: Element) -> Element:
     return parent
 
 
-def _checkbox(begin: Element) -> str:
-    """老式复选框没有结果, 勾没勾写在域的开头"""
+def _form(begin: Element) -> str:
+    """老式的复选框和下拉框没有结果, 勾没勾, 选了哪个写在域的开头"""
 
     box = find(begin, "ffData/checkBox")
-    if box is None:
+    if box is not None:
+        state = "default" if box.find("checked") is None else "checked"
+        return "☒" if switch(box, state) else "☐"
+
+    choices = find(begin, "ffData/ddList")
+    if choices is None:
         return ""
 
-    state = "default" if box.find("checked") is None else "checked"
-    return "☒" if switch(box, state) else "☐"
+    chosen = int(value(choices, "result") or value(choices, "default") or 0)
+    entries = [entry.get("val", "") for entry in choices.findall("listEntry")]
+    return entries[chosen] if chosen < len(entries) else ""
