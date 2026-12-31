@@ -9,8 +9,8 @@ GROUP, SHAPE = 0xF003, 0xF004
 IDENTITY, OPTIONS, TEXTBOX, EXTENT = 0xF00A, 0xF00B, 0xF00D, 0xF00F
 """形状里的四种记录: 编号, 样子, 文本框, 在一组里的位置"""
 
-PICTURES = 0x104, 0x105, 0xC0
-"""样子里指明图片、图片的文件名和艺术字的几项"""
+PICTURES = 0x104, 0x106, 0xC0
+"""样子里指明图片, 链接到的图片文件, 和艺术字的几项。0x105 是图片的名字, 光有名字没有图"""
 
 VISIBILITY, HIDDEN = 0x3BF, 0x20002
 """样子里说明藏不藏的一项, 和藏起来时的两位"""
