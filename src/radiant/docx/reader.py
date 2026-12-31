@@ -6,8 +6,8 @@ from radiant.docx.autonumbers import AutoNumbers
 from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
-from radiant.docx.styles import BODY, STRIKES, Styles
-from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
+from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
+from radiant.markdown import BR, IMAGE, capitals, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
 
@@ -110,7 +110,7 @@ class Reader:
     def paragraph(self, paragraph: Element, in_body: bool) -> list[str]:
         """一段一行, 段里的文本框跟在后面"""
 
-        style = value(paragraph, "pPr/pStyle")
+        style = self.styles.of(paragraph)
         label = self.numbering.label(paragraph, style)
         text, boxes = self.text(paragraph, style)
         line = inline(label + text)
@@ -153,6 +153,8 @@ class Reader:
                         text += self.notes.add(element, self.one_line(self.notes.content(element)))
                     case _:
                         shown = _character(element, run)
+                        if not CAPITALS.isdisjoint(switches):
+                            shown = capitals(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
 

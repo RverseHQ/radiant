@@ -5,11 +5,14 @@ from radiant.package import find, switch, value
 STRIKES = {"strike", "dstrike"}
 """单删除线和双删除线"""
 
+CAPITALS = {"caps", "smallCaps"}
+"""全部大写, 和小写写成小一号的大写"""
+
+SWITCHES = {"vanish", *CAPITALS, *STRIKES}
+"""影响读出什么的开关设置"""
+
 BODY = 9
 """正文的大纲级别, 0 到 8 是标题"""
-
-SWITCHES = {"vanish", *STRIKES}
-"""影响读出什么的开关设置"""
 
 
 class Styles:
@@ -17,6 +20,11 @@ class Styles:
 
     def __init__(self, root: Element) -> None:
         self.styles = {style.get("styleId"): style for style in root.findall("style")}
+        defaults = [style for style in root.findall("style[@type='paragraph']") if style.get("default") in ("1", "true")]
+        self.default = defaults[0].get("styleId") if defaults else None
+        """没写样式的段落用的样式"""
+        self.switched_by_default = {setting.tag for setting in root.iterfind("docDefaults/rPrDefault/rPr/*") if switch(setting)}
+        """整份文档默认打开的开关"""
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
         self.switched: dict[tuple[str | None, str | None], set[str]] = {}
@@ -36,6 +44,12 @@ class Styles:
             self.inherited[style, path] = found
         return self.inherited[style, path]
 
+    def of(self, paragraph: Element) -> str | None:
+        """段落的样式"""
+
+        style = value(paragraph, "pPr/pStyle")
+        return style if style in self.styles else self.default
+
     def find(self, element: Element, path: str, *styles: str | None) -> Element | None:
         """段落或 run 的设置, 没有直接写就依次看各个样式"""
 
@@ -50,18 +64,21 @@ class Styles:
 
         return int(value(self.find(paragraph, "pPr/outlineLvl", style)) or BODY)
 
-    def is_struck(self, run: Element, style: str | None) -> bool:
-        """有单删除线或双删除线"""
-
-        return not STRIKES.isdisjoint(self.switches(run, style))
-
     def switches(self, run: Element, style: str | None) -> set[str]:
         """run 打开了哪些开关设置, style 是所在段落的样式"""
 
         own = {setting.tag: setting for look in run.findall("rPr") for setting in look}  # 公式的 run 有两个 rPr
         styles = value(own.get("rStyle")), style
         if styles not in self.switched:
-            nothing = Element("r")
-            self.switched[styles] = {name for name in SWITCHES if switch(self.find(nothing, f"rPr/{name}", *styles))}
+            on = self.switched_by_default & SWITCHES
+            for layer in styles:  # 文字的样式和段落的样式都改了默认的, 就又改回来
+                on = on ^ {name for name in SWITCHES if self.flips(layer, name)}
+            self.switched[styles] = on
         written = SWITCHES & own.keys()
         return self.switched[styles] - written | {name for name in written if switch(own[name])}
+
+    def flips(self, style: str | None, name: str) -> bool:
+        """样式里的开关是不是和整份文档默认的相反"""
+
+        setting = self.inherit(style, f"rPr/{name}")
+        return setting is not None and switch(setting) != (name in self.switched_by_default)

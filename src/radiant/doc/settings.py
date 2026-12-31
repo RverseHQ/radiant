@@ -13,8 +13,10 @@ NAMES = {
     0x0806: "is_field_data",
     0x080A: "is_object",
     0x0837: "strike",
-    0x0855: "is_special",
+    0x083A: "smallCaps",
+    0x083B: "caps",
     0x083C: "vanish",
+    0x0855: "is_special",
     0x2A33: "plain",
     0x2A53: "dstrike",
     0x4A30: "rStyle",
@@ -56,6 +58,8 @@ SHORT = {
     0x4B: 0x080A,
     0x53: 0x2A33,
     0x57: 0x0837,
+    0x5A: 0x083A,
+    0x5B: 0x083B,
     0x5C: 0x083C,
     0x73: 0x2A53,
     0x75: 0x0855,
@@ -69,7 +73,7 @@ RAW = "cells", "old_number", "old_outline"
 STYLE = b"\x00\x46"
 """段落样式的代码"""
 
-SWITCHES = "strike", "dstrike", "vanish"
+SWITCHES = "strike", "dstrike", "vanish", "caps", "smallCaps"
 """样式里也能设的开关"""
 
 SAME_AS_STYLE, OPPOSITE_TO_STYLE = 0x80, 0x81

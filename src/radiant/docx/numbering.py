@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.docx.numerals import numeral
-from radiant.docx.styles import Styles
-from radiant.markdown import strike_out
-from radiant.package import find, value
+from radiant.docx.styles import STRIKES, Styles
+from radiant.markdown import capitals, strike_out
+from radiant.package import find, switch, value
 
 
 @dataclass
@@ -44,10 +44,21 @@ class Numbering:
         if old != new:
             return strike_out(old) + new
 
-        # 编号的样子跟着段落标记走, 段落标记的设置写在 pPr 里
-        mark = paragraph.find("pPr")
-        is_struck = mark is not None and self.styles.is_struck(mark, style)
-        return strike_out(new) if is_struck else new
+        look = self.look(paragraph, style, self.level(list_id, depth))
+        if "vanish" in look:
+            return ""
+        if "caps" in look:
+            new = capitals(new)
+        return strike_out(new) if STRIKES & look else new
+
+    def look(self, paragraph: Element, style: str | None, level: Element | None) -> set[str]:
+        """编号打开了哪些开关。它的样子跟着段落标记走, 除非这一级的格式另有规定, 藏起来的段落标记不影响编号"""
+
+        mark = paragraph.find("pPr")  # 段落标记的设置写在这里面
+        look = set() if mark is None else self.styles.switches(mark, style) - {"vanish"}
+        for setting in () if level is None else level.iterfind("rPr/*"):
+            look = look | {setting.tag} if switch(setting) else look - {setting.tag}
+        return look
 
     def next(self, tally: Tally, list_id: str | None, depth: int) -> str:
         """数下一个, 写成编号"""

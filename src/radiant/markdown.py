@@ -22,6 +22,12 @@ def strike_out(text: str) -> str:
     return STRIKE + text + STRIKE_END
 
 
+def capitals(text: str) -> str:
+    """全部大写的样子, Word 不动 ß, Python 会改成 SS"""
+
+    return "ß".join(part.upper() for part in text.split("ß"))
+
+
 def inline(text: str) -> str:
     """带占位符的原文写成 Markdown, 去掉首尾的空白"""
 
