@@ -20,6 +20,9 @@ SLIVER = 6
 NO_SETTINGS = Element("pPr")
 """什么都没写的段落设置"""
 
+GBK_SPACE = "\ue5e5"
+"""GBK 里的另一个全角空格, 没有对应的 Unicode, Windows 把它放在私用区"""
+
 
 class Kind(NamedTuple):
     """段落的设置决定的几件事"""
@@ -278,7 +281,7 @@ def _character(element: Element, font: str) -> str:
 
     match element.tag:
         case "t" | "delText":
-            return symbols(font, (element.text or "").replace("\n", " "))
+            return symbols(font, (element.text or "").replace("\n", " ").replace(GBK_SPACE, "\u3000"))
         case "sym":
             return symbol(element.get("font", ""), int(element.attrib["char"], 16))
         case "symEx":  # 表情, 旁边备用的写法才是普通的字
