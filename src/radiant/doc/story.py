@@ -1,13 +1,14 @@
 import re
 import struct
 from bisect import bisect_left, bisect_right
+from copy import copy
 from itertools import pairwise
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import number
 from radiant.doc.drawings import is_picture
 from radiant.doc.settings import Settings
-from radiant.doc.styles import add_paragraph_settings, add_run_settings
+from radiant.doc.styles import paragraph_settings, run_settings
 from radiant.doc.text import Text
 from radiant.docx.styles import Styles
 from radiant.forms import read_form
@@ -46,6 +47,8 @@ class Stories:
         """某个位置上的注和图形, 放在那里的字前面"""
         self.sections: dict[int, Element] = {}
         """每一节到哪里为止, 和这一节的设置"""
+        self.known: dict[tuple[int, int | str], Element] = {}
+        """写好的设置, 一份文档里只有几种, 大家共用"""
         self.fields: list[Element] = []
         """还没结束的各层域最近的一个标记, 是开头就还在读代码"""
 
@@ -84,20 +87,18 @@ class Stories:
 
         element = Element("p")
         style = str(settings.get("pStyle", 0))
-        about = add_paragraph_settings(element, settings)
         look = self.looks[bisect_right(self.starts, mark) - 1]
-        own = add_run_settings(about, look, self.fonts, self.styles, style)
-        for name, tag in (("added", "ins"), ("deleted", "del")):
-            if look.get(name):
-                SubElement(own, tag)
+        about = self.paragraph_settings(settings, look, style)
         if mark + 1 in self.sections:
+            about = copy(about)
             about.append(self.sections[mark + 1])
+        element.append(about)
 
         first, last = bisect_right(self.starts, start), bisect_left(self.starts, mark)
         edges = sorted({start, *self.starts[first:last], mark})
         for look, (left, right) in zip(self.looks[first - 1 : last], pairwise(edges)):
             run = SubElement(SubElement(element, "del") if look.get("deleted") else element, "r")
-            add_run_settings(run, look, self.fonts, self.styles, style)
+            run.append(self.run_settings(look, style))
             run.extend(self.anchors.get(left, ()))
             special = CONTROLS_AND_SYMBOLS if "symbol" in look else CONTROLS
             for text in special.split(self.text.characters[left:right]):
@@ -106,6 +107,25 @@ class Stories:
         if mark in self.anchors:
             SubElement(element, "r").extend(self.anchors[mark])
         return element
+
+    def paragraph_settings(self, settings: Settings, look: Settings, style: str) -> Element:
+        """段落的设置, look 是段落标记的样子"""
+
+        if (id(settings), id(look)) not in self.known:
+            element = self.known[id(settings), id(look)] = paragraph_settings(settings)
+            own = run_settings(look, self.fonts, self.styles, style)
+            for name, tag in (("added", "ins"), ("deleted", "del")):
+                if look.get(name):
+                    SubElement(own, tag)
+            element.append(own)
+        return self.known[id(settings), id(look)]
+
+    def run_settings(self, look: Settings, style: str) -> Element:
+        """一段字的设置"""
+
+        if (id(look), style) not in self.known:
+            self.known[id(look), style] = run_settings(look, self.fonts, self.styles, style)
+        return self.known[id(look), style]
 
     def add_text(self, run: Element, text: str, look: Settings) -> None:
         """一串普通的字, 或一个特殊的字"""

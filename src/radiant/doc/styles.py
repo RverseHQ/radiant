@@ -14,26 +14,28 @@ PARAGRAPH, CHARACTER = 1, 2
 """两种样式, 其余的是表格和列表样式"""
 
 
-def add_paragraph_settings(parent: Element, settings: Settings) -> Element:
+def paragraph_settings(settings: Settings) -> Element:
     """段落的设置写成 pPr"""
 
-    element = SubElement(parent, "pPr")
-    numbered = SubElement(element, "numPr")
-    for name, owner in (("pStyle", element), ("ilvl", numbered)):
+    element = Element("pPr")
+    for name in ("pStyle", "outlineLvl"):
         if name in settings:
-            SubElement(owner, name, val=str(settings[name]))
-    if "outlineLvl" in settings:
-        SubElement(element, "outlineLvl", val=str(settings["outlineLvl"]))
-    if "numId" in settings:
-        n = settings["numId"]
-        SubElement(numbered, "numId", val=str(min(n, 0x10000 - n)))  # 负数也是这个列表, 只是缩进不跟着它
+            SubElement(element, name, val=str(settings[name]))
+    if "ilvl" in settings or "numId" in settings:
+        numbered = SubElement(element, "numPr")
+        if "ilvl" in settings:
+            SubElement(numbered, "ilvl", val=str(settings["ilvl"]))
+        if "numId" in settings:
+            n = settings["numId"]
+            SubElement(numbered, "numId", val=str(min(n, 0x10000 - n)))  # 负数也是这个列表, 只是缩进不跟着它
     return element
 
 
-def add_run_settings(parent: Element, settings: Settings, fonts: list[str], styles: Styles, style: str) -> Element:
+def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: str) -> Element:
     """一段字的设置写成 rPr, style 是所在段落的样式, 或样式继承的样式"""
 
-    element = SubElement(parent, "rPr")
+    run = Element("r")
+    element = SubElement(run, "rPr")
     if "rStyle" in settings:
         SubElement(element, "rStyle", val=str(settings["rStyle"]))
     if settings.get("font", len(fonts)) < len(fonts):
@@ -42,7 +44,7 @@ def add_run_settings(parent: Element, settings: Settings, fonts: list[str], styl
         if name in settings:
             is_on = settings[name]
             if is_on == OPPOSITE_TO_STYLE:
-                is_on = name not in styles.switches(parent, style)
+                is_on = name not in styles.switches(run, style)
             SubElement(element, name, val=str(int(is_on)))
     return element
 
@@ -88,9 +90,9 @@ def read_style(name: str, data: bytes, head: int, fonts: list[str], styles: Styl
         at += 2 + len(content) + len(content) % 2
 
     if kind == PARAGRAPH and contents:
-        add_paragraph_settings(element, read_settings(contents.pop(0)[2:]))  # 前两个字节是样式自己
+        element.append(paragraph_settings(read_settings(contents.pop(0)[2:])))  # 前两个字节是样式自己
     if kind in (PARAGRAPH, CHARACTER) and contents:
-        add_run_settings(element, read_settings(contents[0]), fonts, styles, base)
+        element.append(run_settings(read_settings(contents[0]), fonts, styles, base))
     return element
 
 
