@@ -85,8 +85,9 @@ class Text95(Text):
         data = super().table(name)
         match name:
             case "pieces" if not data:  # 没有快速保存过, 全文就是一段
-                start, *sizes = struct.unpack_from("<I24x8I", self.main, 24)
-                return bytes([2]).ljust(self.PIECES_HEAD, b"\0") + struct.pack("<2IHIH", 0, sum(sizes), 0, start, 0)
+                start, stop, *sizes = struct.unpack_from("<2I20x8I", self.main, 24)
+                size = min(sum(sizes), (stop - start) // self.locate(start)[1])  # Word 1 会多算几个字
+                return bytes([2]).ljust(self.PIECES_HEAD, b"\0") + struct.pack("<2IHIH", 0, size, 0, start, 0)
             case "styles":
                 head = struct.pack("<3H", 4, len(self.old_styles), STYLE_HEAD)
                 return head + b"".join(map(modern_style, self.old_styles))
