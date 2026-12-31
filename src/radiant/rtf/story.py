@@ -123,11 +123,12 @@ class Story:
         elif name in CHARACTERS:
             self.add_text(CHARACTERS[name])
         else:
-            self.read_command(name, number or 0)
+            self.read_command(name, number)
 
-    def read_command(self, name: str, number: int) -> None:
+    def read_command(self, name: str, parameter: int | None) -> None:
         """其余的控制字"""
 
+        number = parameter or 0
         match name:
             case "f":
                 self.look["font"] = self.look["western_font"] = number
@@ -175,7 +176,7 @@ class Story:
             case "fet" if number:
                 self.package.has_footnotes = True
             case _:
-                self.row.read(name, number)
+                self.row.read(name, parameter)
 
     def read_group(self, group: Group) -> None:
         """更里面的一组"""
