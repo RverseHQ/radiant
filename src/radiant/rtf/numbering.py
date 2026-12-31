@@ -1,25 +1,8 @@
 from collections.abc import Mapping
 from xml.etree.ElementTree import Element, SubElement
 
+from radiant.doc.numbering import FORMATS
 from radiant.rtf.groups import Group, children, numbers, plain
-
-FORMATS = {
-    1: "upperRoman",
-    2: "lowerRoman",
-    3: "upperLetter",
-    4: "lowerLetter",
-    11: "japaneseCounting",
-    18: "decimalEnclosedCircle",
-    23: "bullet",
-    27: "decimalEnclosedParen",
-    28: "decimalEnclosedCircleChinese",
-    30: "ideographTraditional",
-    37: "chineseCounting",
-    38: "chineseLegalSimplified",
-    39: "chineseCountingThousand",
-    255: "none",
-}
-"""编号格式, 没列的都当阿拉伯数字"""
 
 OLD_FORMATS = {
     "pnlvlblt": "bullet",
