@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field
-from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import Element, SubElement
 
 from radiant.docx.numerals import numeral
 from radiant.docx.styles import Styles
@@ -93,7 +93,9 @@ class Numbering:
         if override is not None:
             return override
 
-        series = self.series[value(self.lists[list_id], "abstractNumId")]
+        series = self.series.get(value(self.lists[list_id], "abstractNumId"))
+        if series is None:
+            return _plain(depth)
         list_style = value(series, "numStyleLink")
         if list_style:
             return self.level(value(self.styles.inherit(list_style, "pPr/numPr/numId")), depth)
@@ -105,3 +107,12 @@ class Numbering:
         override = find(self.lists[list_id], f"lvlOverride[@ilvl='{depth}']")
         start = value(override, "lvl/start") or value(override, "startOverride") or value(self.level(list_id, depth), "start")
         return int(start or 0)
+
+
+def _plain(depth: int) -> Element:
+    """系列没有定义时 Word 用的格式: 每级都是 1. 2. 3."""
+
+    level = Element("lvl")
+    SubElement(level, "start", val="1")
+    SubElement(level, "lvlText", val=f"%{depth + 1}.")
+    return level
