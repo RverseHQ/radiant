@@ -16,7 +16,7 @@ CAPITALS = {"caps", "smallCaps"}
 SWITCHES = {"vanish", *CAPITALS, *STRIKES}
 """影响读出什么的开关设置"""
 
-NOTICED = {"rStyle", "rFonts", *SWITCHES}
+NOTICED = {"rStyle", "rFonts", "vertAlign", *SWITCHES}
 """一段字的设置里要看的几样"""
 
 BODY = 9
@@ -30,6 +30,8 @@ class Look(NamedTuple):
     """打开了的开关设置"""
     font: str
     """西文字体, 符号字体设在这里"""
+    is_raised: bool
+    """是上标"""
 
 
 class Styles:
@@ -98,7 +100,7 @@ class Styles:
         key = style, *[(setting.tag, setting.get("val"), setting.get("ascii")) for setting in noticed]
         if key not in self.looks:
             own = {setting.tag: setting for setting in noticed}
-            self.looks[key] = Look(self.switches(own, style), self.font(own, style))
+            self.looks[key] = Look(self.switches(own, style), self.font(own, style), self.is_raised(own, style))
         return self.looks[key]
 
     def font(self, own: dict[str, Element], style: str | None) -> str:
@@ -109,6 +111,13 @@ class Styles:
             found = (self.inherit(layer, "rPr/rFonts") for layer in (value(own.get("rStyle")), style))
             fonts = next((setting for setting in found if setting is not None), None)
         return "" if fonts is None else fonts.get("ascii", "")
+
+    def is_raised(self, own: dict[str, Element], style: str | None) -> bool:
+        """是不是上标, 自己写明的优先, 其次是文字的样式和段落的样式"""
+
+        layers = value(own.get("rStyle")), style
+        settings = own.get("vertAlign"), *(self.inherit(layer, "rPr/vertAlign") for layer in layers)
+        return value(next((setting for setting in settings if setting is not None), None)) == "superscript"
 
     def switches(self, own: dict[str, Element], style: str | None) -> set[str]:
         """打开了哪些开关设置, 自己写明的优先"""

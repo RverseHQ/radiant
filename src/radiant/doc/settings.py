@@ -18,6 +18,7 @@ NAMES = {
     0x083C: "vanish",
     0x0855: "is_special",
     0x2A33: "plain",
+    0x2A48: "vertAlign",
     0x2A53: "dstrike",
     0x4A30: "rStyle",
     0x4A4F: "font",
@@ -61,6 +62,7 @@ SHORT = {
     0x5A: 0x083A,
     0x5B: 0x083B,
     0x5C: 0x083C,
+    0x68: 0x2A48,
     0x73: 0x2A53,
     0x75: 0x0855,
     0x78: 0x2640,
@@ -81,8 +83,8 @@ SAME_AS_STYLE, OPPOSITE_TO_STYLE = 0x80, 0x81
 
 CLEARED = {
     "pStyle": ("outlineLvl", "numId", "ilvl"),
-    "rStyle": ("font", *SWITCHES),
-    "plain": ("rStyle", "font", *SWITCHES),
+    "rStyle": ("font", "vertAlign", *SWITCHES),
+    "plain": ("rStyle", "font", "vertAlign", *SWITCHES),
 }
 """换段落样式或文字样式, 或者清除文字格式时, 前面写的这些作废"""
 

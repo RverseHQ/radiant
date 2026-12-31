@@ -55,6 +55,8 @@ class Text:
         match name:
             case _ if name in SWITCHES:
                 self.look[SWITCHES[name]] = 1 if number is None else number
+            case "super" | "sub" | "nosupersub":
+                self.look["raised"] = name == "super" and number != 0
             case "striked":
                 self.look["dstrike"] = number or 0
             case _ if name in REVISIONS:
@@ -148,6 +150,8 @@ class Text:
         for name in ("dstrike", *SWITCHES.values()):
             if self.look.get(name):
                 SubElement(about, name)
+        if self.look.get("raised"):
+            SubElement(about, "vertAlign", val="superscript")
         return about
 
     @property

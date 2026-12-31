@@ -17,6 +17,8 @@ class Look:
 
     hidden: bool = False
     struck: bool = False
+    raised: bool = False
+    """是上标"""
     capitals: str = ""
     font: str = ""
     is_symbol: bool = False
@@ -43,6 +45,9 @@ class Look:
                 changes["hidden"] = True
             case "screen":  # 只在网页里隐藏
                 changes["hidden"] = self.hidden
+
+        if tag in ("sup", "sub") or "vertical-align" in settings:
+            changes["raised"] = settings.get("vertical-align", tag).lower() in ("sup", "super")
 
         for setting in ("text-transform", "font-variant"):
             if setting in settings:
@@ -75,6 +80,8 @@ class Look:
             SubElement(about, "vanish")
         if self.struck or self.revision == "del":  # 修订删掉的字, 里面再说不要删除线也没用
             SubElement(about, "strike")
+        if self.raised:
+            SubElement(about, "vertAlign", val="superscript")
         if self.capitals:
             SubElement(about, self.capitals)
         if self.font:

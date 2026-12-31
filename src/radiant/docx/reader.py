@@ -9,6 +9,7 @@ from radiant.docx.fields import PAGE, Fields, without_unfinished
 from radiant.docx.formulas import spelled_out
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
+from radiant.docx.powers import powers, raise_up
 from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
 from radiant.markdown import BR, IMAGE, capitals, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
@@ -175,7 +176,7 @@ class Reader:
         text, boxes = self.text(paragraph, style)
         if label and not text and "vanish" in self.styles.look(about.find("rPr"), style).switches:
             label = ""  # 段落标记藏起来, 又没有看得见的字, 整段连编号都不显示
-        line = inline(label + PRIVATE.sub(standard, text))
+        line = inline(label + powers(PRIVATE.sub(standard, text)))
         if not line:
             return boxes
 
@@ -208,7 +209,7 @@ class Reader:
 
         text, boxes = "", []
         for run, deleted in _runs(paragraph):
-            switches, font = self.styles.look(_settings(run), style)
+            switches, font, is_raised = self.styles.look(_settings(run), style)
             hidden = "vanish" in switches
             struck = deleted or not STRIKES.isdisjoint(switches)
             for element in _contents(run):
@@ -226,6 +227,8 @@ class Reader:
                         shown = _character(element, font)
                         if not CAPITALS.isdisjoint(switches):
                             shown = capitals(shown)
+                if is_raised and shown:
+                    shown = raise_up(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
 

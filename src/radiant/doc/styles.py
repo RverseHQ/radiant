@@ -10,6 +10,9 @@ TITLE = 62
 HEADINGS = range(1, 10)
 """“标题 1”到“标题 9”在样式表里的位置"""
 
+SUPERSCRIPT = 1
+"""上标, 平常的字是 0, 下标是 2"""
+
 PARAGRAPH, CHARACTER = 1, 2
 """两种样式, 其余的是表格和列表样式"""
 
@@ -39,6 +42,8 @@ def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: st
         SubElement(element, "rStyle", val=str(settings["rStyle"]))
     if settings.get("font", len(fonts)) < len(fonts):
         SubElement(element, "rFonts", ascii=fonts[settings["font"]])
+    if "vertAlign" in settings:
+        SubElement(element, "vertAlign", val="superscript" if settings["vertAlign"] == SUPERSCRIPT else "")
     for name in SWITCHES:
         if name in settings:
             is_on = settings[name]
