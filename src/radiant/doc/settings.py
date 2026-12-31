@@ -5,7 +5,7 @@ from typing import Any
 from radiant.doc.binary import block, number
 
 type Settings = dict[str, Any]
-"""一串设置, 值是数, 只有 cells 是字节"""
+"""一串设置, 值是数, 只有 RAW 里的是字节"""
 
 NAMES = {
     0x0800: "deleted",
@@ -34,6 +34,10 @@ NAMES = {
     0x6649: "depth",
     0x664A: "deeper",
     0x300A: "titlePg",
+    0x3014: "margin_kinds",
+    0x260B: "old_level",
+    0xC63E: "old_number",
+    0xD202: "old_outline",
     0x3615: "fits_content",
     0x563A: "table_style",
     0x940E: "x",
@@ -58,6 +62,9 @@ SHORT = {
     0x78: 0x2640,
 }
 """快速保存时只改了一个设置, 就用七位的短代码写, 这里是对应的完整代码"""
+
+RAW = "cells", "old_number", "old_outline"
+"""这几个设置的值不是一个数"""
 
 STYLE = b"\x00\x46"
 """段落样式的代码"""
@@ -95,7 +102,7 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
             continue
         for cleared in CLEARED.get(name, ()):
             found.pop(cleared, None)
-        found[name] = value if name == "cells" else number(value)
+        found[name] = value if name in RAW else number(value)
         if name == "deeper":  # 比原来深几层, 离开表格是负数
             found["depth"] = found.get("depth", found.get("in_table", 0)) + found.pop(name)
         if found.get(name) == SAME_AS_STYLE and name in (*SWITCHES, "deleted", "added"):

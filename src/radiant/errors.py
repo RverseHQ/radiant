@@ -7,7 +7,7 @@ class EncryptedError(ReadError):
 
 
 class UnsupportedError(ReadError):
-    """不是支持的格式, 包括 Word 95 和 .xls"""
+    """不是支持的格式, 包括 Word 2 和 .xls"""
 
 
 class DamagedError(ReadError):

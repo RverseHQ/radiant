@@ -5,9 +5,8 @@ from itertools import accumulate, pairwise
 from typing import NamedTuple
 
 from radiant.doc.binary import block, number, split_places
-from radiant.doc.compound import streams
+from radiant.doc.drawings import drawings
 from radiant.doc.settings import STYLE, Settings, lengthen, read_settings
-from radiant.errors import EncryptedError, UnsupportedError
 
 STORIES = "body", "footnotes", "margins", "macros", "comments", "endnotes", "boxes", "margin_boxes"
 """全文依次分成这几部分: 正文, 脚注, 页眉页脚, 宏, 批注, 尾注, 文本框, 页眉页脚里的文本框"""
@@ -44,9 +43,6 @@ TABLES = {
 }
 """除了字, 其余的内容都是一张张表。这里是每张表在文件头里排第几, 如果列的是位置, 每个位置附带几个字节"""
 
-WORD_97 = 0xC1
-"""从这个版本起才是现在的格式"""
-
 PAGE = 512
 """字和段落的设置按这么大一页存放"""
 
@@ -71,26 +67,24 @@ class Piece(NamedTuple):
 class Text:
     """文件里全部的字连成一串, 和描述它们的各张表"""
 
-    def __init__(self, data: bytes) -> None:
-        files = streams(data)
-        if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
-            raise EncryptedError("文件有密码")
-        if "worddocument" not in files:
-            raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
+    SIZES_AT = 76
+    """文件头里从哪里起写着各部分有多少个字"""
+    PARAGRAPH_ENTRY = 13
+    """一页里每个段落占几个字节, 第一个是设置在哪里, 其余的没用"""
 
+    def __init__(self, files: dict[str, bytes]) -> None:
         self.main = files["worddocument"]
-        if number(self.main[2:4]) < WORD_97:
-            raise UnsupportedError("是 Word 95 或更早的格式")
-        flags = self.main[11]
-        if flags & 1:
-            raise EncryptedError("文件有密码")
-
-        self.tables = files["1table" if flags & 2 else "0table"]
+        self.tables = files["1table" if self.main[11] & 2 else "0table"]
         self.data = files.get("data", b"")
-        self.starts = dict(zip(STORIES, accumulate(struct.unpack_from("<7I", self.main, 76), initial=0)))
+        self.starts = dict(zip(STORIES, accumulate(struct.unpack_from("<7I", self.main, self.SIZES_AT), initial=0)))
         """各部分从哪里开始"""
         self.pieces = list(self.read_pieces())
-        self.characters = "".join(map(self.decode, self.pieces))
+        self.characters = self.read_characters()
+
+    def read_characters(self) -> str:
+        """全部的字"""
+
+        return "".join(map(self.decode, self.pieces))
 
     def place(self, name: str) -> tuple[int, int]:
         """一张表的起点和长度, 文件头里从 154 起挨个写着"""
@@ -114,6 +108,11 @@ class Text:
         begin, guard = self.starts[name], name in GUARDED
         return [(begin + start, begin + end - guard) for start, end in pairwise(self.places(name)[0])]
 
+    def drawings(self) -> dict[int, list[int]]:
+        """全部图形的编号, 和里面的图片与文本框"""
+
+        return drawings(self.table("drawings"))
+
     def read_pieces(self) -> Iterator[Piece]:
         """分段表, 前面是各段引用的设置"""
 
@@ -121,16 +120,27 @@ class Text:
         changes = []
         at = 0
         while data[at] == 1:
-            changes.append(block(data, at + 1))
-            at += 3 + len(changes[-1])
+            change = block(data, at + 1)
+            changes.append(self.translate(change))
+            at += 3 + len(change)
 
         starts, details = split_places(data[at + 5 :], TABLES["pieces"][1])
         for (start, end), detail in zip(pairwise(starts), details):
             offset, change = struct.unpack_from("<IH", detail, 2)
-            is_narrow = offset & 0x40000000
-            offset &= 0x3FFFFFFF
-            offset, width = (offset // 2, 1) if is_narrow else (offset, 2)
+            offset, width = self.locate(offset)
             yield Piece(start, end, offset, width, changes[change >> 1] if change & 1 else lengthen(change))
+
+    def locate(self, offset: int) -> tuple[int, int]:
+        """一段字真正的位置, 和一个字占几个字节"""
+
+        is_narrow = offset & 0x40000000
+        offset &= 0x3FFFFFFF
+        return (offset // 2, 1) if is_narrow else (offset, 2)
+
+    def translate(self, settings: bytes) -> bytes:
+        """文件里的一串设置, 换成现在的写法"""
+
+        return settings
 
     def decode(self, piece: Piece) -> str:
         """一段字。生僻字占两个位置, 先拆着放, 位置才对得上"""
@@ -146,15 +156,30 @@ class Text:
         """按页存放的设置: 从文件的哪里开始, 是什么"""
 
         is_paragraph = name == "paragraphs"
-        width = 13 if is_paragraph else 1  # 每段还附带 12 个没用的字节
-        for page_number in self.places(name)[1]:
-            at = (number(page_number) & 0x3FFFFF) * PAGE  # 只有低 22 位是页号
-            page = self.main[at : at + PAGE]
+        width = self.PARAGRAPH_ENTRY if is_paragraph else 1
+        for page_number in self.page_numbers(name):
+            page = self.main[page_number * PAGE : (page_number + 1) * PAGE]
             count = page[-1]
             starts = struct.unpack_from(f"<{count}I", page)
             for start, half in zip(starts, page[count * 4 + 4 :: width]):
                 content = page[half * 2 :] if half else NO_SETTINGS
-                yield start, read_paragraph(content) if is_paragraph else content[1 : 1 + content[0]]
+                yield start, self.read_paragraph(content) if is_paragraph else self.translate(content[1 : 1 + content[0]])
+
+    def page_numbers(self, name: str) -> list[int]:
+        """按字或按段落的设置存在哪几页, 只有低 22 位是页号"""
+
+        return [number(page) & 0x3FFFFF for page in self.places(name)[1]]
+
+    def read_paragraph(self, data: bytes) -> bytes:
+        """一个段落的样式和设置。长度按双字节计, 内容是奇数个字节时算上长度自己, 是偶数时前面多一个 0"""
+
+        return STYLE + (data[1 : data[0] * 2] if data[0] else data[2 : 2 + data[1] * 2])
+
+    def read_section(self, end: int, about: bytes) -> Settings:
+        """一节的设置, about 里写着位置。快速保存时改的写在这一节结尾所在的那段字上"""
+
+        change = next((piece.changes for piece in self.pieces if piece.start < end <= piece.end), b"")
+        return read_settings(self.translate(block(self.main, number(about[2:6]))) + change)
 
     def stretches(self, name: str) -> Iterator[tuple[int, int, Settings]]:
         """依次给出设置相同的每一段字从哪里到哪里, 是什么设置。name 是按字还是按段落"""
@@ -173,9 +198,3 @@ class Text:
                     yield start, end, known[data]
                     start = end
                 n += 1
-
-
-def read_paragraph(data: bytes) -> bytes:
-    """一个段落的样式和设置。长度按双字节计, 内容是奇数个字节时算上长度自己, 是偶数时前面多一个 0"""
-
-    return STYLE + (data[1 : data[0] * 2] if data[0] else data[2 : 2 + data[1] * 2])

@@ -1,15 +1,18 @@
 from itertools import batched
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.binary import block, number
-from radiant.doc.drawings import PICTURE, drawings
+from radiant.doc.binary import number
+from radiant.doc.compound import streams
+from radiant.doc.drawings import PICTURE
 from radiant.doc.notes import MARKS, read_notes
 from radiant.doc.numbering import read_numbering
-from radiant.doc.settings import read_settings
+from radiant.doc.numbering95 import Lists
 from radiant.doc.story import Stories
 from radiant.doc.styles import read_fonts, read_styles
 from radiant.doc.text import Text
+from radiant.doc.word95 import Text95
 from radiant.docx.styles import Styles
+from radiant.errors import EncryptedError, UnsupportedError
 
 MARGINS = (
     ("headerReference", "even"),
@@ -21,18 +24,27 @@ MARGINS = (
 )
 """每一节的页眉页脚依次是这六种"""
 
+WORD_97 = 0xC1
+"""从这个版本起是现在的格式"""
+
 
 class Package:
     """把 .doc 翻译成 docx 的各个部件, 只写读法会看的元素"""
 
     def __init__(self, data: bytes) -> None:
-        self.text = Text(data)
+        self.text = open_text(data)
         fonts = read_fonts(self.text.table("fonts"))
         styles = read_styles(self.text.table("styles"), fonts)
         self.stories = Stories(self.text, fonts, Styles(styles))
+        if isinstance(self.text, Text95):
+            lists = Lists(self.text)
+            self.stories.paragraphs = lists.number(self.stories.paragraphs)
+            numbering = lists.root
+        else:
+            numbering = read_numbering(self.text)
         self.add_drawings()
         self.parts = {kind: read_notes(kind, self.text, self.stories) for kind in MARKS}
-        self.parts |= {"styles": styles, "numbering": read_numbering(self.text), "settings": self.settings()}
+        self.parts |= {"styles": styles, "numbering": numbering, "settings": self.settings()}
 
         self.linked: dict[str, tuple[str, str]] = {}
         self.margins: dict[str, tuple[int, int]] = {}
@@ -61,7 +73,7 @@ class Package:
     def add_drawings(self) -> None:
         """把正文和页眉页脚里的图形放到锚点上, 连同文本框里的字"""
 
-        found = drawings(self.text.table("drawings"))
+        found = self.text.drawings()
         for story, marks, texts in (("body", "drawing_marks", "boxes"), ("margins", "margin_drawing_marks", "margin_boxes")):
             boxes = self.text.ranges(texts)
             for mark, about in zip(*self.text.places(marks)):
@@ -76,13 +88,12 @@ class Package:
     def add_sections(self) -> None:
         """每一节的设置和页眉页脚, 页眉页脚空着就是和上一节相同"""
 
-        main = self.text.main
         ends, details = self.text.places("sections")
         margins = [*batched(self.text.ranges("margins")[6:], 6)]  # 前六个是注上面的分隔线
         margins += [()] * len(details)
         for n, (end, about, places) in enumerate(zip(ends[1:], details, margins)):
+            settings = self.text.read_section(end, about)
             section = self.stories.sections[min(end, self.text.starts["footnotes"])] = Element("sectPr")
-            settings = read_settings(block(main, number(about[2:6])))
             SubElement(section, "titlePg", val=str(settings.get("titlePg", 0)))
             for (tag, kind), (start, stop) in zip(MARGINS, places):
                 if start < stop:
@@ -90,3 +101,18 @@ class Package:
                     self.linked[path] = tag, path
                     self.margins[path] = start, stop
                     SubElement(section, tag, type=kind, id=path)
+
+
+def open_text(data: bytes) -> Text:
+    """按版本选读法"""
+
+    files = streams(data)
+    if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
+        raise EncryptedError("文件有密码")
+    if "worddocument" not in files:
+        raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
+
+    main = files["worddocument"]
+    if main[11] & 1:
+        raise EncryptedError("文件有密码")
+    return Text(files) if number(main[2:4]) >= WORD_97 else Text95(files)
