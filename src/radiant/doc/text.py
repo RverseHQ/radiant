@@ -12,6 +12,9 @@ from radiant.errors import EncryptedError, UnsupportedError
 STORIES = "body", "footnotes", "margins", "macros", "comments", "endnotes", "boxes", "margin_boxes"
 """全文依次分成这几部分: 正文, 脚注, 页眉页脚, 宏, 批注, 尾注, 文本框, 页眉页脚里的文本框"""
 
+GUARDED = "margins", "boxes", "margin_boxes"
+"""这几部分的每一条后面都多一个空段落, Word 不显示"""
+
 TABLES = {
     "styles": (1, 0),
     "footnote_marks": (2, 2),
@@ -106,10 +109,10 @@ class Text:
         return split_places(self.table(name), TABLES[name][1])
 
     def ranges(self, name: str) -> list[tuple[int, int]]:
-        """某一部分里的每一条, 比如每条脚注, 从哪里到哪里"""
+        """某一部分里的每一条, 比如每条脚注, 从哪里到哪里, 不算看不见的收尾段落"""
 
-        begin = self.starts[name]
-        return [(begin + start, begin + end) for start, end in pairwise(self.places(name)[0])]
+        begin, guard = self.starts[name], name in GUARDED
+        return [(begin + start, begin + end - guard) for start, end in pairwise(self.places(name)[0])]
 
     def read_pieces(self) -> Iterator[Piece]:
         """分段表, 前面是各段引用的设置"""
