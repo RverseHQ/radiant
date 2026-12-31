@@ -1,4 +1,5 @@
 import re
+from bisect import bisect_left
 from collections.abc import Iterator
 from typing import NamedTuple
 from xml.etree.ElementTree import Element
@@ -12,6 +13,9 @@ from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
 from radiant.markdown import BR, IMAGE, capitals, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
+
+SLIVER = 6
+"""比这还窄的列看不见, 单位是二十分之一磅"""
 
 NO_SETTINGS = Element("pPr")
 """什么都没写的段落设置"""
@@ -126,18 +130,23 @@ class Reader:
         """表格各行, 合并的格只在左上角写一次, 其余留空"""
 
         rows = []
+        slivers = _slivers(table)
         merged: set[tuple[int, int]] = set()  # 上一行里上下合并的格, 从第几列起占几列
         for row in _blocks(table):
-            cells = [""] * int(value(row, "trPr/gridBefore") or 0)
+            column = int(value(row, "trPr/gridBefore") or 0)
+            cells = [""] * (column - bisect_left(slivers, column))
             above, merged = merged, set()
             beside = False  # 左边的格是不是左右合并的
             for cell in _blocks(row):
-                place = len(cells), int(value(cell, "tcPr/gridSpan") or 1)
+                place = column, int(value(cell, "tcPr/gridSpan") or 1)
+                column += place[1]
                 down, across = find(cell, "tcPr/vMerge"), find(cell, "tcPr/hMerge")
                 # 说是并进了别的格, 那边却没有能并的, 就还看得见
                 covered = (_continues(down) and place in above) or (_continues(across) and beside)
-                cells.append("" if covered else self.one_line(cell))
-                cells += [""] * (place[1] - 1)
+                text = "" if covered else self.one_line(cell)
+                if text:  # 占的列再窄, 字也不能丢
+                    cells.append(text)
+                cells += [""] * (column - bisect_left(slivers, column) - len(cells))
                 beside = across is not None
                 if down is not None:
                     merged.add(place)
@@ -292,6 +301,14 @@ def _settings(run: Element) -> Element | None:
 
     looks = run.findall("rPr")
     return looks[-1] if looks else None
+
+
+def _slivers(table: Element) -> list[int]:
+    """窄得看不见的列。Word 把 .doc 另存成 docx 时, 会把合并掉的格压成这样"""
+
+    grid = table.find("tblGrid")
+    columns = [] if grid is None else grid.findall("gridCol")
+    return [n for n, column in enumerate(columns) if int(column.get("w", SLIVER)) < SLIVER]
 
 
 def _continues(merge: Element | None) -> bool:
