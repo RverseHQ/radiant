@@ -21,9 +21,6 @@ SPECIAL = 1 << 9
 MARK = re.compile("[\r\x07][\n\x07]")
 """段落和格子的结尾, 那时占两个字"""
 
-WORD_2 = 45
-"""从这个版本起, 字体才写着字符集"""
-
 
 class Text2(Text95):
     """Word 1 和 2 存的文件, 比 Word 95 的更短更少, 样式只看是不是标题"""
@@ -74,10 +71,7 @@ class Text2(Text95):
     def fonts(self) -> list[bytes]:
         """各个字体, 写成 Word 95 的样子"""
 
-        fonts = strings(Text.table(self, "fonts")[2:])
-        if number(self.main[2:4]) < WORD_2:
-            return [bytes(5) + font[1:] for font in fonts]
-        return [bytes(3) + font[1:2] + bytes(1) + font[2:] for font in fonts]
+        return [bytes(3) + font[1:2] + bytes(1) + font[2:] for font in strings(Text.table(self, "fonts")[2:])]
 
     @cached_property
     def old_styles(self) -> list[tuple[bytes, list[bytes]]]:
