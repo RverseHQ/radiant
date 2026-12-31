@@ -16,6 +16,8 @@ FORMATS = {
     "alpha-upper": "upperLetter",
     "roman-lower": "lowerRoman",
     "roman-upper": "upperRoman",
+    "arabic-leading-zero": "decimalZero",
+    "num-in-dash": "numberInDash",
 }
 """网页的编号格式, 和 Word 写在网页里的格式中与 docx 名字不同的几种"""
 

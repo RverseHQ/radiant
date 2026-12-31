@@ -6,6 +6,9 @@ from radiant.html.css import Settings, plain
 STRUCK = {"s", "strike", "del"}
 """带删除线的标签"""
 
+CAPITALS = {"uppercase": "caps", "small-caps": "smallCaps"}
+"""CSS 里两种大写的写法, 其他的写法是照原样"""
+
 
 @dataclass(frozen=True)
 class Look:
@@ -13,6 +16,7 @@ class Look:
 
     hidden: bool = False
     struck: bool = False
+    capitals: str = ""
     font: str = ""
     is_symbol: bool = False
     """是符号字体里的图形, 不是字"""
@@ -39,6 +43,10 @@ class Look:
             case "screen":  # 只在网页里隐藏
                 changes["hidden"] = self.hidden
 
+        for setting in ("text-transform", "font-variant"):
+            if setting in settings:
+                changes["capitals"] = CAPITALS.get(settings[setting].lower(), "")
+
         font = settings.get("mso-ascii-font-family") or settings.get("font-family") or attributes.get("face")
         if settings.get("mso-char-type") == "symbol":
             changes["is_symbol"] = True
@@ -62,6 +70,8 @@ class Look:
             SubElement(about, "vanish")
         if self.struck:
             SubElement(about, "strike")
+        if self.capitals:
+            SubElement(about, self.capitals)
         if self.font:
             SubElement(about, "rFonts", ascii=self.font)
 

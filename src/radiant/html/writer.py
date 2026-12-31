@@ -33,6 +33,8 @@ class Open:
     """连着的空白怎么办: 空的是合成一个, pre 照原样, run 是 Word 写成硬空格的普通空格"""
     shape: Element | None = None
     """所在的图形"""
+    formula: dict[str, str] | None = None
+    """所在的公式里带括号或求和号的部分, 和它的设置"""
     in_note: bool = False
     is_frame: bool = False
     """是不是图文框"""
