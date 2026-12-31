@@ -33,8 +33,8 @@ class Package:
         self.fonts: dict[int, Font] = {}
         self.font = 0
         """没有说明字体的字用的"""
-        self.headings: dict[int, int] = {}
-        """标题样式是第几级, 从 0 开始"""
+        self.headings = {n: n - 1 for n in range(1, 10)}
+        """标题样式是第几级, 从 0 开始。没有样式表时 Word 用自带的, 前九个就是标题"""
         self.numbering = Numbering()
         self.parts = {kind: Element(kind) for kind in ("footnotes", "endnotes", "comments", "styles", "settings")}
         self.parts["numbering"] = self.numbering.root
@@ -83,6 +83,7 @@ class Package:
     def add_styles(self, group: Group) -> None:
         """样式表。段落和文字的设置都直接写在正文里, 所以只要知道哪些样式是标题"""
 
+        self.headings = {}
         for style in group:
             if isinstance(style, Group) and (heading := HEADING.match(self.plain(style).strip(" ;"))):
                 self.headings[numbers(style).get("s", -1)] = int(heading[1] or 1) - 1
