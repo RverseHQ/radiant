@@ -24,7 +24,7 @@ class Styles:
 
     def __init__(self, root: Element) -> None:
         self.styles = {style.get("styleId"): style for style in root.findall("style")}
-        defaults = [style for style in root.findall("style[@type='paragraph']") if style.get("default") in ("1", "true")]
+        defaults = [style for style in root.findall("style[@type='paragraph']") if style.get("default") in ("1", "true", "on")]
         self.default = defaults[0].get("styleId") if defaults else None
         """没写样式的段落用的样式"""
         self.switched_by_default = {setting.tag for setting in root.iterfind("docDefaults/rPrDefault/rPr/*") if switch(setting)}

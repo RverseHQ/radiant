@@ -1,9 +1,13 @@
+import re
+from codecs import BOM_UTF8, BOM_UTF16_BE, BOM_UTF16_LE
 from io import BytesIO
+from xml.etree.ElementTree import Element
 from zipfile import BadZipFile, ZipFile
 
 from radiant import doc, docx, rtf, xlsx
+from radiant.docx import word2003
 from radiant.errors import DamagedError, UnsupportedError
-from radiant.package import Package
+from radiant.package import Package, parse_xml
 
 OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"\xdb\xa5", b"\x9b\xa5"
 """旧版 Office 文件和有密码的文件的开头, 后两个是 Word 2 和 Word 1"""
@@ -16,6 +20,14 @@ ZIP = b"PK"
 
 MAC = b"\xfe\x37"
 """Mac 版 Word 4 和 5 文件的开头, 里面的数都是高位在前"""
+
+HEAD = 1 << 16
+"""看这么多就能认出是什么"""
+
+XML = re.compile(rb"\s*(?:<[?!][^>]*>\s*)*<(?:[\w.-]+:)?(package|wordDocument)\b")
+"""写成一个 XML 文件的 Word 文档的开头: 前者把各部件原样拼在一起, 后者是 Word 2003 的格式"""
+
+CHINESE_XML = re.compile(rb"""<\?xml[^>]*encoding=["'](?:gbk|gb2312|gb18030)["'][^>]*>""", re.IGNORECASE)
 
 READERS = {"document": docx.read, "workbook": xlsx.read}
 """主部件的根元素说明是哪种文件"""
@@ -32,14 +44,38 @@ def read(data: bytes) -> str:
     if data.startswith(MAC):
         raise UnsupportedError("是 Mac 版 Word 5 或更早的格式")
 
+    head = data[:HEAD].removeprefix(BOM_UTF8).lstrip(BOM_UTF16_LE + BOM_UTF16_BE).replace(b"\0", b"")  # 双字节的字, 一半是 0
+    if kind := XML.match(head):
+        root = parse_xml(readable(data))
+        return docx.read(word2003.Package(root)) if kind[1] == b"wordDocument" else read_package(flat_package(root))
+
     try:
         archive = ZipFile(BytesIO(data))
     except BadZipFile as e:
         if data.startswith(ZIP):
             raise DamagedError("文件损坏或不完整") from e
         raise UnsupportedError("不是 Office 文件或 PDF") from e
+    return read_package(Package(archive.NameToInfo, lambda path: parse_xml(archive.read(path))))
 
-    package = Package(archive)
+
+def read_package(package: Package) -> str:
+    """由很多部件拼成的文件"""
+
     if package.root.tag not in READERS:
         raise UnsupportedError("不是 Word 或 Excel 文档")
     return READERS[package.root.tag](package)
+
+
+def readable(data: bytes) -> bytes:
+    """标准库的 XML 解析器不认识中文编码, 先换成 UTF-8"""
+
+    declared = CHINESE_XML.match(data)
+    return data[declared.end() :].decode("gb18030", "replace").encode() if declared else data
+
+
+def flat_package(root: Element) -> Package:
+    """各部件依次写在一个 XML 里, 图片等不是 XML 的部件用不到"""
+
+    parts = {part.attrib["name"].lstrip("/"): part.find("xmlData") for part in root}
+    contents = {path: content[0] for path, content in parts.items() if content is not None}
+    return Package(contents, contents.__getitem__)

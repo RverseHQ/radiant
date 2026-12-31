@@ -1,8 +1,8 @@
 import posixpath
+from collections.abc import Callable, Container
 from typing import Protocol
 from xml.etree.ElementTree import Element, TreeBuilder
 from xml.parsers.expat import ParserCreate
-from zipfile import ZipFile
 
 from radiant.errors import UnsupportedError
 
@@ -28,10 +28,11 @@ class Parts(Protocol):
 
 
 class Package:
-    """Office 文件是一个压缩包, 正文、样式、工作表等各是其中一个 XML 部件"""
+    """Office 文件由很多 XML 部件拼成, 正文、样式、工作表等各是一个"""
 
-    def __init__(self, archive: ZipFile) -> None:
-        self.archive = archive
+    def __init__(self, paths: Container[str], load: Callable[[str], Element]) -> None:
+        self.paths = paths
+        self.load = load
         main = next((path for kind, path in self.links("").values() if kind == "officeDocument"), "")
         if not main:
             raise UnsupportedError("不是 Word 或 Excel 文档")
@@ -43,16 +44,16 @@ class Package:
         """主部件引用的其他部件"""
 
     def parse(self, path: str) -> Element:
-        """解析一个部件并去掉命名空间, 这样过渡版和严格版 OOXML 读法相同"""
+        """某个路径上的部件"""
 
-        return _parse(self.archive.read(path))
+        return self.load(path)
 
     def links(self, path: str) -> dict[str, tuple[str, str]]:
         """一个部件引用的其他部件: 引用编号 -> (种类, 路径)"""
 
         folder, name = posixpath.split(path)
         rels = posixpath.join(folder, "_rels", f"{name}.rels")
-        if rels not in self.archive.NameToInfo:
+        if rels not in self.paths:
             return {}
 
         links = {}
@@ -70,8 +71,8 @@ class Package:
         return self.parse(paths[0]) if paths else Element(kind)
 
 
-def _parse(data: bytes) -> Element:
-    """解析时就去掉前缀, 比建好树再逐个改名快一倍"""
+def parse_xml(data: bytes) -> Element:
+    """解析并去掉命名空间, 这样过渡版和严格版 OOXML 读法相同. 解析时就去掉比建好树再逐个改名快一倍"""
 
     names = LOCAL_NAMES.copy()  # expat 写名字前先查这个表, 没有的就原样添进去
     known = len(names)
@@ -87,7 +88,7 @@ def _parse(data: bytes) -> Element:
 
     # 有没见过的名字, 记下来重读一遍. 声明命名空间的 xmlns:r 不能变成 r, 那是单元格的位置
     LOCAL_NAMES.update({name: name if name.startswith("xmlns") else name.rpartition(":")[2] for name in names})
-    return _parse(data)
+    return parse_xml(data)
 
 
 def find(element: Element, path: str) -> Element | None:
@@ -115,4 +116,4 @@ def switch(element: Element | None, path: str = "") -> bool:
     """开关设置, 只写元素不写 val 就是打开"""
 
     found = find(element, path) if element is not None and path else element
-    return found is not None and found.get("val") not in ("0", "false")
+    return found is not None and found.get("val") not in ("0", "false", "off")
