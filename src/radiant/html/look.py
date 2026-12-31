@@ -1,0 +1,70 @@
+from dataclasses import dataclass, replace
+from xml.etree.ElementTree import Element, SubElement
+
+from radiant.html.css import Settings, plain
+
+STRUCK = {"s", "strike", "del"}
+"""带删除线的标签"""
+
+
+@dataclass(frozen=True)
+class Look:
+    """字的样子"""
+
+    hidden: bool = False
+    struck: bool = False
+    font: str = ""
+    is_symbol: bool = False
+    """是符号字体里的图形, 不是字"""
+    revision: str = ""
+    """修订: ins 是新增的, del 是删掉的"""
+
+    def inside(self, tag: str, attributes: dict[str, str], settings: Settings) -> Look:
+        """里面一层标签的样子"""
+
+        changes: dict[str, object] = {}
+        decoration = settings.get("text-decoration", "").lower()
+        if tag in STRUCK or "line-through" in decoration:
+            changes["struck"] = True
+        elif decoration.startswith("none"):
+            changes["struck"] = False
+        if tag in ("ins", "del"):
+            changes["revision"] = tag
+
+        if "display" in settings:
+            changes["hidden"] = settings["display"].lower().startswith("none")
+        match settings.get("mso-hide"):
+            case "all":
+                changes["hidden"] = True
+            case "screen":  # 只在网页里隐藏
+                changes["hidden"] = self.hidden
+
+        font = settings.get("mso-ascii-font-family") or settings.get("font-family") or attributes.get("face")
+        if settings.get("mso-char-type") == "symbol":
+            changes["is_symbol"] = True
+            font = settings.get("mso-symbol-font-family")
+        if font:
+            changes["font"] = plain(font.split(",")[0].strip())
+        return replace(self, **changes) if changes else self
+
+    def write(self, parent: Element) -> None:
+        """写成 rPr, 代替已经写过的"""
+
+        for before in parent.findall("rPr"):
+            parent.remove(before)
+        if self == PLAIN:
+            return
+
+        about = SubElement(parent, "rPr")
+        if self.revision:
+            SubElement(about, self.revision)
+        if self.hidden:
+            SubElement(about, "vanish")
+        if self.struck:
+            SubElement(about, "strike")
+        if self.font:
+            SubElement(about, "rFonts", ascii=self.font)
+
+
+PLAIN = Look()
+"""普通的字"""
