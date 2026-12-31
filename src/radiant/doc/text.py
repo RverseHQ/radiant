@@ -73,7 +73,7 @@ class Text:
 
     def __init__(self, data: bytes) -> None:
         files = streams(data)
-        if "encryptedpackage" in files:
+        if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
             raise EncryptedError("文件有密码")
         if "worddocument" not in files:
             raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
