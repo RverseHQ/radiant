@@ -1,0 +1,119 @@
+import re
+from typing import NamedTuple
+
+TOKEN = re.compile(
+    rb"\{(?=[\r\n]*(\\\*)?[\r\n]*(?:\\([a-zA-Z]+))?)"  # 组的开头, 往后看一眼有没有星号和它的名字
+    rb"|(\})"
+    rb"|((?:\\[a-zA-Z]+(?:-?\d+)? ?[\r\n]*)+)"
+    rb"|((?:[^\\{}]|\\'[0-9a-fA-F]{2}|\\[\\{}])+)"
+    rb"|\\([^a-zA-Z])",
+    re.DOTALL,
+)
+"""一个记号: 组的开头或结尾, 连着的几个控制字, 文字, 或反斜杠带一个符号"""
+
+WORD = re.compile(rb"\\([a-zA-Z]+)(-?\d+)?")
+"""一个控制字和它的参数"""
+
+ESCAPES = re.compile(rb"(?:\\'[0-9a-fA-F]{2})+|\\[\\{}]|[\r\n]+")
+"""文字里的转义: 写成十六进制的字节, 花括号和反斜杠。换行只是为了好看"""
+
+ESCAPED = re.compile(rb"\\[\\{}]")
+"""不是组的边界的花括号, 和让人误会的反斜杠"""
+
+BINARY = re.compile(rb"\\bin(\d+) ?")
+"""后面跟着这么多字节的原始数据"""
+
+SKIPPED = {
+    *("pict", "colortbl", "info", "filetbl", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "xe", "tc", "tcn"),
+    *("rxe", "txe", "fldtype", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn", "private", "fontemb", "objdata"),
+}
+"""里面没有人看得见的字的组, 图片只看有没有"""
+
+STARRED = {
+    *("cs", "ds", "ts", "listtable", "list", "listoverridetable", "nesttableprops", "fldinst", "formfield"),
+    *("annotation", "atnauthor", "shppict", "shpinst", "ud", "pn", "footnote", "do", "dptxbxtext", "shptxt", "fldrslt"),
+    *("moMath", "moMathPara"),
+}
+"""带星号的组是后来的版本加的, 看不懂就该整组跳过。这些看得懂"""
+
+
+class Word(NamedTuple):
+    """一个控制字"""
+
+    name: str
+    number: int | None
+
+
+class Group(list["Word | bytes | Group"]):
+    """一对花括号里的东西, 依次是控制字, 文字和更里面的组"""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        """第一个控制字, 它说明这一组是什么"""
+
+
+def parse(data: bytes) -> Group:
+    """把 RTF 按花括号读成一层套一层的组"""
+
+    data = without_binary(data)
+    outside = Group("")
+    groups = [outside]
+    known: dict[bytes, list[Word]] = {}
+    tokens = TOKEN.finditer(data)
+    while token := next(tokens, None):
+        inside = groups[-1]
+        match token.lastindex:
+            case 3:
+                groups.pop()
+                if len(groups) == 1:  # 整份文档的括号合上了, 后面的不算
+                    break
+            case 4:
+                if token[4] not in known:
+                    known[token[4]] = [Word(name.decode(), int(n) if n else None) for name, n in WORD.findall(token[4])]
+                inside += known[token[4]]
+            case 5:
+                inside.append(ESCAPES.sub(unescape, token[5]))
+            case 6:
+                inside.append(Word(token[6].decode("latin-1"), None))
+            case _:
+                group = Group((token[2] or b"").decode())
+                inside.append(group)
+                if group.name in SKIPPED or token[1] and group.name not in STARRED:
+                    tokens = TOKEN.finditer(data, end_of_group(data, token.end()))
+                else:
+                    groups.append(group)
+    return outside
+
+
+def unescape(match: re.Match[bytes]) -> bytes:
+    """转义写回原来的字节"""
+
+    text = match[0]
+    if text.startswith(b"\\'"):
+        return bytes.fromhex(text.replace(b"\\'", b"").decode())
+    return text[1:] if text.startswith(b"\\") else b""
+
+
+def end_of_group(data: bytes, at: int) -> int:
+    """现在所在的组到哪里结束。图片动辄几兆, 直接找花括号比切词快几十倍"""
+
+    depth = 1
+    while depth:
+        end = data.find(b"}", at)
+        if end < 0:
+            return len(data)
+        inside = ESCAPED.sub(b"", data[at:end])
+        depth += inside.count(b"{") - (not inside.endswith(b"\\"))
+        at = end + 1
+    return at
+
+
+def without_binary(data: bytes) -> bytes:
+    """去掉直接写进来的原始数据, 里面什么字节都有, 会被误认成花括号"""
+
+    pieces = []
+    at = 0
+    while found := BINARY.search(data, at):
+        pieces.append(data[at : found.start()])
+        at = found.end() + int(found[1])
+    return b"".join(pieces) + data[at:]

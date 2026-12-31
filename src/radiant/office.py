@@ -1,12 +1,15 @@
 from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
-from radiant import doc, docx, xlsx
+from radiant import doc, docx, rtf, xlsx
 from radiant.errors import DamagedError, UnsupportedError
 from radiant.package import Package
 
 OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"\xdb\xa5", b"\x9b\xa5"
 """旧版 Office 文件和有密码的文件的开头, 后两个是 Word 2 和 Word 1"""
+
+RTF = b"{\\rt"
+"""RTF 的开头"""
 
 ZIP = b"PK"
 """压缩包的开头, 新版 Office 文件都是压缩包"""
@@ -19,10 +22,12 @@ READERS = {"document": docx.read, "workbook": xlsx.read}
 
 
 def read(data: bytes) -> str:
-    """把 docx、doc 或 xlsx 读成 Markdown"""
+    """把 docx、doc、rtf 或 xlsx 读成 Markdown"""
 
     if data.startswith(OLD):
         return doc.read(data)
+    if data.lstrip().startswith(RTF):
+        return rtf.read(data)
 
     if data.startswith(MAC):
         raise UnsupportedError("是 Mac 版 Word 5 或更早的格式")
