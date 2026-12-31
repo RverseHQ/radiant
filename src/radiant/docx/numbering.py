@@ -65,7 +65,9 @@ class Numbering:
         for place in re.findall("%([1-9])", text):  # “第%1条”里的 %1 是第一级的编号
             upper = int(place) - 1
             n = counts.setdefault(upper, self.start(list_id, upper))
-            format = "decimal" if all_decimal else value(self.level(list_id, upper), "numFmt")
+            format = value(self.level(list_id, upper), "numFmt")
+            if all_decimal and format != "decimalZero":
+                format = "decimal"
             text = text.replace(f"%{place}", numeral(n, format))
         return f"{text} " if text and value(level, "suff") != "nothing" else text
 

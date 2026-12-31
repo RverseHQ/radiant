@@ -9,8 +9,11 @@ FORMATS = {
     2: "lowerRoman",
     3: "upperLetter",
     4: "lowerLetter",
+    5: "ordinal",
     11: "japaneseCounting",
+    14: "decimalFullWidth",
     18: "decimalEnclosedCircle",
+    22: "decimalZero",
     23: "bullet",
     27: "decimalEnclosedParen",
     28: "decimalEnclosedCircleChinese",
@@ -18,6 +21,7 @@ FORMATS = {
     37: "chineseCounting",
     38: "chineseLegalSimplified",
     39: "chineseCountingThousand",
+    57: "numberInDash",
     255: "none",
 }
 """编号格式, 没列的都当阿拉伯数字"""
