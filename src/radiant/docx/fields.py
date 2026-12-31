@@ -8,6 +8,9 @@ from radiant.symbols import symbol
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
 
+IGNORES_RESULT = re.compile(r"\s*(?:PAGE|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN|FORMCHECKBOX)\b", re.IGNORECASE)
+"""这些域存了结果 Word 也不看"""
+
 EQUATION = re.compile(r"\s*EQ\b", re.IGNORECASE)
 """老式公式, 原样写出代码, 免得内容消失"""
 
@@ -45,7 +48,7 @@ class Fields:
                 return mark.text or ""
             case _ if not self.codes:
                 return ""
-            case "separate" if not PAGE.match(self.codes[-1]):
+            case "separate" if not IGNORES_RESULT.match(self.codes[-1]):
                 self.codes[-1] = ""
             case "end":
                 return self.without_result(self.codes.pop())
