@@ -114,6 +114,8 @@ class Reader:
         style = self.styles.of(paragraph)
         label = self.numbering.label(paragraph, style)
         text, boxes = self.text(paragraph, style)
+        if label and not text and self.is_hidden(paragraph, style):
+            label = ""
         line = inline(label + text)
         if not line:
             return boxes
@@ -122,6 +124,12 @@ class Reader:
             line = line if label else escape_start(line)
             line = self.heading_mark(paragraph, style) + line
         return [line, *boxes]
+
+    def is_hidden(self, paragraph: Element, style: str | None) -> bool:
+        """段落标记是不是藏起来的, 里面又没有看得见的字的话, 整段连编号都不显示"""
+
+        mark = paragraph.find("pPr")
+        return mark is not None and "vanish" in self.styles.switches(mark, style)
 
     def heading_mark(self, paragraph: Element, style: str | None) -> str:
         """标题前面的 #, 不是标题就没有"""
