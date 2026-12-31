@@ -41,8 +41,8 @@ class Numbering:
 
     def __init__(self) -> None:
         self.root = Element("numbering")
-        self.old: dict[tuple[str, str, str], str] = {}
-        """连着的老式编号段落用过的列表, 样子相同的接着数"""
+        self.old: tuple[tuple[str, str, str], str] | None = None
+        """上一段老式编号的样子和列表, 样子没变就接着数"""
 
     def add_series(self, table: Group, codec: str) -> None:
         """编号的系列"""
@@ -88,12 +88,16 @@ class Numbering:
         before, after = ("".join(plain(item, codec) for item in children(group, name)) for name in ("pntxtb", "pntxta"))
         format = next((format for word, format in OLD_FORMATS.items() if word in about), "decimal")
         look = format, before, after
-        if look not in self.old:
-            name = self.old[look] = f"old {len(self.root)}"
-            self.add_list(name, name)
-            series = SubElement(self.root, "abstractNum", abstractNumId=name)
-            add_level(series, 0, {"start": about.get("pnstart", 0), "numFmt": format, "lvlText": f"{before}%1{after}"})
-        return self.old[look]
+        if self.old and self.old[0] == look:
+            return self.old[1]
+
+        name = f"old {len(self.root)}"
+        self.add_list(name, name)
+        series = SubElement(self.root, "abstractNum", abstractNumId=name)
+        add_level(series, 0, {"start": about.get("pnstart", 0), "numFmt": format, "lvlText": f"{before}%1{after}"})
+        if format != "bullet":  # 中间夹着项目符号不影响数数
+            self.old = look, name
+        return name
 
 
 def add_level(parent: Element, depth: int, details: Mapping[str, object]) -> None:

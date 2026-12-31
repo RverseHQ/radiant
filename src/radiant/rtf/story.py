@@ -14,8 +14,11 @@ if TYPE_CHECKING:
 type Settings = dict[str, int]
 """一串设置"""
 
-LOOKS = {"strike": "strike", "v": "vanish", "deleted": "deleted", "revised": "added"}
+LOOKS = {"strike": "strike", "v": "vanish"}
 """影响读出什么的文字设置, 不写参数就是打开"""
+
+REVISIONS = {"deleted": "del", "revised": "ins"}
+"""修订标记。Word 不理 \\deleted0, 要出了组或遇到 \\plain 才结束"""
 
 LAYOUTS = {"s", "outlinelevel", "ls", "ilvl", "itap"}
 """影响读出什么的段落设置"""
@@ -158,6 +161,8 @@ class Story:
 
         if name in LOOKS:
             self.look[LOOKS[name]] = 1 if number is None else number
+        elif name in REVISIONS:
+            self.look[name] = 1
         elif name in LAYOUTS:
             self.layout[name] = number or 0
         elif name in ELEMENTS:
@@ -343,7 +348,7 @@ class Story:
         if half:  # 另一半没有来, 就当它是西文
             self.add_text(half.decode(WESTERN, "replace"))
         if self.run is None or self.look != self.run_look:
-            parent = SubElement(self.paragraph, "del") if self.look.get("deleted") else self.paragraph
+            parent = SubElement(self.paragraph, "del") if "deleted" in self.look else self.paragraph
             self.run = SubElement(parent, "r")
             self.run_look = self.look.copy()
             about = self.add_look(self.run)
@@ -387,15 +392,15 @@ class Story:
         if level is not None:
             SubElement(about, "outlineLvl", val=str(level))
         if self.old_list is None:
-            self.package.numbering.old.clear()
+            self.package.numbering.old = None
         name = self.layout.get("ls", self.old_list)
         if name:
             numbered = SubElement(about, "numPr")
             SubElement(numbered, "numId", val=str(name))
             SubElement(numbered, "ilvl", val=str(self.layout.get("ilvl", 0)))
         own = self.add_look(about)
-        for name, tag in (("added", "ins"), ("deleted", "del")):
-            if self.look.get(name):
+        for name, tag in REVISIONS.items():
+            if name in self.look:
                 SubElement(own, tag)
         if section is not None:
             about.append(section)
