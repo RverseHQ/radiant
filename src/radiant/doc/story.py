@@ -107,7 +107,7 @@ class Stories:
     def add_text(self, run: Element, text: str, look: Settings) -> None:
         """一串普通的字, 或一个特殊的字"""
 
-        if text in FIELD_MARKS:
+        if text in FIELD_MARKS and look.get("is_special"):
             self.add_field_mark(run, FIELD_MARKS[text])
         elif text in SPECIAL:
             SubElement(run, SPECIAL[text])

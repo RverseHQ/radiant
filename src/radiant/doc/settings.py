@@ -12,6 +12,7 @@ NAMES = {
     0x0806: "is_field_data",
     0x080A: "is_object",
     0x0837: "strike",
+    0x0855: "is_special",
     0x083C: "vanish",
     0x2A53: "dstrike",
     0x4A30: "rStyle",
