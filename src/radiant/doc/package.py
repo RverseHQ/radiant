@@ -3,7 +3,7 @@ from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import number
 from radiant.doc.compound import streams
-from radiant.doc.drawings import PICTURE
+from radiant.doc.drawings import PICTURE, is_dot
 from radiant.doc.notes import MARKS, read_notes
 from radiant.doc.numbering import read_numbering
 from radiant.doc.numbering95 import Lists
@@ -81,6 +81,8 @@ class Package:
         for story, marks, texts in (("body", "drawing_marks", "boxes"), ("margins", "margin_drawing_marks", "margin_boxes")):
             boxes = self.text.ranges(texts)
             for mark, about in zip(*self.text.places(marks)):
+                if len(about) >= 20 and is_dot(about[4:20]):  # Word 95 没有写大小
+                    continue
                 drawing = Element("drawing")
                 self.stories.anchor(self.text.starts[story] + mark, drawing)
                 for thing in found.get(number(about[:4]), ()):

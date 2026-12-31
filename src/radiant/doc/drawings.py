@@ -6,11 +6,14 @@ from radiant.doc.binary import number
 GROUP, SHAPE = 0xF003, 0xF004
 """一组形状, 一个形状"""
 
-IDENTITY, OPTIONS, TEXTBOX = 0xF00A, 0xF00B, 0xF00D
-"""形状里的三种记录: 编号, 样子, 文本框"""
+IDENTITY, OPTIONS, TEXTBOX, EXTENT = 0xF00A, 0xF00B, 0xF00D, 0xF00F
+"""形状里的四种记录: 编号, 样子, 文本框, 在一组里的位置"""
 
 PICTURES = 0x104, 0x105, 0xC0
 """样子里指明图片、图片的文件名和艺术字的几项"""
+
+VISIBILITY, HIDDEN = 0x3BF, 0x20002
+"""样子里说明藏不藏的一项, 和藏起来时的两位"""
 
 PICTURE = 0
 """图形里的图片或艺术字, 文本框从 1 开始编号"""
@@ -29,30 +32,42 @@ def records(data: bytes) -> Iterator[tuple[int, int, bytes]]:
         at += 8 + size
 
 
-def shapes(data: bytes) -> Iterator[tuple[int, list[int]]]:
-    """里面的一个个或一组组形状: 编号, 看得见的图片和文本框"""
+def is_dot(place: bytes) -> bool:
+    """小得只是一个点, 看不见, 电子印章用这种文本框存数据。place 依次是左上右下"""
+
+    left, top, right, bottom = struct.unpack_from("<4i", place)
+    return right - left <= 1 and bottom - top <= 1
+
+
+def shapes(data: bytes) -> Iterator[tuple[int, list[int] | None]]:
+    """里面的一个个或一组组形状: 编号, 里面的图片和文本框, 看不见的是 None"""
 
     for kind, _, content in records(data):
-        if kind == GROUP:  # 一组的编号写在它的第一个形状上
+        if kind == GROUP:  # 一组的编号和藏没藏写在它的第一个形状上
             members = list(shapes(content))
-            yield members[0][0], [thing for _, things in members for thing in things]
+            name, own = members[0]
+            yield name, None if own is None else [thing for _, things in members for thing in things or ()]
         elif kind == SHAPE:
             yield shape(content)
 
 
-def shape(data: bytes) -> tuple[int, list[int]]:
+def shape(data: bytes) -> tuple[int, list[int] | None]:
     """一个形状"""
 
-    name, things = 0, []
+    name, things, is_seen = 0, [], True
     for kind, count, content in records(data):
         if kind == IDENTITY:
             name = number(content[:4])
+        elif kind == EXTENT:
+            is_seen = is_seen and not is_dot(content)
         elif kind == OPTIONS:
-            if any(number(content[n * 6 : n * 6 + 2]) & 0x3FFF in PICTURES for n in range(count)):
+            look = dict(struct.unpack_from("<HI", content, n * 6) for n in range(count))
+            if any(code & 0x3FFF in PICTURES for code in look):
                 things.append(PICTURE)
+            is_seen = is_seen and look.get(VISIBILITY, 0) & HIDDEN != HIDDEN
         elif kind == TEXTBOX and not number(content[:2]):  # 不是 0 的是接着上一个框往下写
             things.append(number(content[2:4]))
-    return name, things
+    return name, things if is_seen else None
 
 
 def drawings(data: bytes) -> dict[int, list[int]]:
@@ -64,7 +79,7 @@ def drawings(data: bytes) -> dict[int, list[int]]:
         size = number(data[at + 5 : at + 9])
         for kind, _, content in records(data[at + 9 : at + 9 + size]):
             if kind == GROUP:
-                found |= shapes(content)
+                found |= {name: things or [] for name, things in shapes(content)}
         at += 9 + size
     return found
 

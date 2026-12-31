@@ -17,6 +17,12 @@ from radiant.symbols import symbol, symbols
 SLIVER = 6
 """比这还窄的列看不见, 单位是二十分之一磅"""
 
+DOT = {"0", "1", ".05pt"}
+"""旧式图形的长宽都是这样, 就只是一个点。不带单位的是所在那一组的坐标"""
+
+POINT = 12700
+"""新式图形的长宽按这个单位算是一磅"""
+
 NO_SETTINGS = Element("pPr")
 """什么都没写的段落设置"""
 
@@ -266,6 +272,8 @@ def _contents(parent: Element) -> Iterator[Element]:
         match element.tag:
             case "rPr" | "shapetype":
                 pass
+            case "shape" | "rect" | "roundrect" | "group" | "anchor" | "inline" if _is_unseen(element):
+                pass
             case "AlternateContent":  # 同一样东西的新旧两种写法, 只读第一种
                 yield from _contents(element[0])
             case "txbxContent":
@@ -274,6 +282,17 @@ def _contents(parent: Element) -> Iterator[Element]:
                 yield element
                 if len(element):
                     yield from _contents(element)
+
+
+def _is_unseen(drawing: Element) -> bool:
+    """图形藏起来了, 或小得只是一个点。电子印章和水印用这种图形存数据"""
+
+    extent, about = drawing.find("extent"), drawing.find("docPr")
+    if extent is not None and about is not None:  # 新的写法, 大小的单位是 12700 分之一磅
+        return about.get("hidden") in ("1", "true") or max(int(extent.get("cx", 0)), int(extent.get("cy", 0))) < POINT
+
+    look = dict(setting.split(":", 1) for setting in drawing.get("style", "").split(";") if ":" in setting)
+    return look.get("visibility") == "hidden" or DOT >= {look.get("width"), look.get("height")}
 
 
 def _character(element: Element, font: str) -> str:
