@@ -24,6 +24,12 @@ SPECIAL = {"\t": "tab", "\v": "br", "\f": "br", "\r": "br", "\x0e": "br", "\x1e"
 DATA_MARK, SYMBOL_MARK = "\x01", "("
 """图片或域附带的数据, 符号字体里的一个图形, 真正的内容写在设置里"""
 
+COMMENT_MARK = "\x05"
+"""批注的标记"""
+
+PLAIN: Settings = {}
+"""什么都没设的样子"""
+
 FIELD_MARKS = {"\x13": "begin", "\x14": "separate", "\x15": "end"}
 
 
@@ -98,7 +104,11 @@ class Stories:
 
         first, last = bisect_right(self.starts, start), bisect_left(self.starts, mark)
         edges = sorted({start, *self.starts[first:last], mark})
+        before = PLAIN
         for look, (left, right) in zip(self.looks[first - 1 : last], pairwise(edges)):
+            if self.text.characters[left] == COMMENT_MARK:  # 标记自己常常是隐藏的, 批注显不显示看它前面的字
+                look = before
+            before = look
             run = SubElement(SubElement(element, "del") if look.get("deleted") else element, "r")
             run.append(self.run_settings(look, style))
             run.extend(self.anchors.get(left, ()))
