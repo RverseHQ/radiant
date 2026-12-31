@@ -3,7 +3,7 @@ import re
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError
 
-from radiant.errors import ReadError
+from radiant.errors import EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
@@ -19,19 +19,20 @@ BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 
 
 def read(data: bytes) -> str:
-    """把 PDF 读成 Markdown, 内容和人打开时看到的一致
+    """把 PDF 读成 Markdown, 内容和人打开时看到的一致"""
 
-    读不了就抛 ReadError
-    """
+    try:
+        sheets = PdfDocument(data)
+    except PdfiumError as e:
+        if e.err_code == pdfium.FPDF_ERR_PASSWORD:
+            raise EncryptedError("文件有密码") from e
+        raise
 
     items, tilted = [], []
-    try:
-        for number, sheet in enumerate(PdfDocument(data), 1):
-            page = read_page(sheet)
-            items.append(read_items(page, number))
-            tilted.append(read_tilted(page, number))
-    except PdfiumError as e:
-        raise ReadError("文件有密码" if e.err_code == pdfium.FPDF_ERR_PASSWORD else f"文件损坏: {e}") from e
+    for number, sheet in enumerate(sheets, 1):
+        page = read_page(sheet)
+        items.append(read_items(page, number))
+        tilted.append(read_tilted(page, number))
 
     margins = Margins(items)
     parts = [margins.split(page) for page in items]

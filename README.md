@@ -19,7 +19,11 @@ import radiant
 text = radiant.read(open("合同.docx", "rb").read())
 ```
 
-没有选项，需要 Python 3.14，只依赖 `pypdfium2`。读不了就抛 `radiant.ReadError`，消息说明原因。
+没有选项，需要 Python 3.14，只依赖 `pypdfium2`。读不了就抛 `radiant.ReadError`，消息说明原因，分三种：
+
+- `EncryptedError`：有密码
+- `UnsupportedError`：不是支持的格式
+- `DamagedError`：是支持的格式，但内容读不通
 
 ## 读出来的样子
 

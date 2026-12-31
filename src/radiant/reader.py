@@ -1,11 +1,20 @@
 from radiant import office, pdf
+from radiant.errors import DamagedError, ReadError
 
 
 def read(data: bytes) -> str:
     """把 Word、xlsx 或 PDF 读成 Markdown, 内容和人打开时看到的一致
 
-    读不了就抛 ReadError
+    只会抛 ReadError, 分三种
+    - EncryptedError: 有密码
+    - UnsupportedError: 不是支持的格式
+    - DamagedError: 内容读不通
     """
 
     is_pdf = b"%PDF-" in data[:1024]  # 有的 PDF 前面多了几个字节
-    return pdf.read(data) if is_pdf else office.read(data)
+    try:
+        return pdf.read(data) if is_pdf else office.read(data)
+    except ReadError:
+        raise
+    except Exception as e:  # 坏在哪里都有可能, 异常也就什么都有
+        raise DamagedError(f"文件损坏: {e}") from e

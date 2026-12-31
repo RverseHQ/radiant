@@ -7,7 +7,7 @@ from typing import NamedTuple
 from radiant.doc.binary import block, number, split_places
 from radiant.doc.compound import streams
 from radiant.doc.settings import STYLE, Settings, read_settings
-from radiant.errors import ReadError
+from radiant.errors import EncryptedError, UnsupportedError
 
 STORIES = "body", "footnotes", "margins", "macros", "comments", "endnotes", "boxes", "margin_boxes"
 """全文依次分成这几部分: 正文, 脚注, 页眉页脚, 宏, 批注, 尾注, 文本框, 页眉页脚里的文本框"""
@@ -70,15 +70,17 @@ class Text:
 
     def __init__(self, data: bytes) -> None:
         files = streams(data)
+        if "EncryptedPackage" in files:
+            raise EncryptedError("文件有密码")
         if "WordDocument" not in files:
-            raise ReadError("文件有密码" if "EncryptedPackage" in files else "是旧版 Office 格式, 不是 Word 文档")
+            raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
 
         self.main = files["WordDocument"]
         if number(self.main[2:4]) < WORD_97:
-            raise ReadError("是 Word 95 或更早的格式")
+            raise UnsupportedError("是 Word 95 或更早的格式")
         flags = self.main[11]
         if flags & 1:
-            raise ReadError("文件有密码")
+            raise EncryptedError("文件有密码")
 
         self.tables = files["1Table" if flags & 2 else "0Table"]
         self.data = files.get("Data", b"")

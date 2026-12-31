@@ -4,6 +4,8 @@ from xml.etree.ElementTree import Element, TreeBuilder
 from xml.parsers.expat import ParserCreate
 from zipfile import ZipFile
 
+from radiant.errors import UnsupportedError
+
 LOCAL_NAMES: dict[str, str] = {}
 """带命名空间前缀的名字 -> 去掉前缀的, 见过的都记着"""
 
@@ -31,6 +33,11 @@ class Package:
     def __init__(self, archive: ZipFile) -> None:
         self.archive = archive
         main = next((path for kind, path in self.links("").values() if kind == "officeDocument"), "")
+        if not main:
+            raise UnsupportedError("不是 Word 或 Excel 文档")
+        if main.endswith(".bin"):
+            raise UnsupportedError("是 .xlsb 格式")
+
         self.root = self.parse(main)
         self.linked = self.links(main)
         """主部件引用的其他部件"""
