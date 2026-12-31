@@ -68,7 +68,7 @@ class Look:
             SubElement(about, self.revision)
         if self.hidden:
             SubElement(about, "vanish")
-        if self.struck:
+        if self.struck or self.revision == "del":  # 修订删掉的字, 里面再说不要删除线也没用
             SubElement(about, "strike")
         if self.capitals:
             SubElement(about, self.capitals)
