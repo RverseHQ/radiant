@@ -1,4 +1,3 @@
-import re
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import block, number
@@ -76,11 +75,17 @@ def add_level(parent: Element, data: bytes, at: int, depth: int) -> int:
     head = data[at : at + 28]
     at += 28 + head[24] + head[25]  # 跳过编号自己的字体和缩进
     text = block(data, at, unit=2)
+    places = {*head[6:15]}  # 第几个字是哪一级的编号, 别的控制字符是多余的
+    label = "".join(
+        f"%{ord(character) + 1}" if n in places else character
+        for n, character in enumerate(text.decode("utf-16-le", "replace"), 1)
+        if n in places or character >= " "
+    )
     level = SubElement(parent, "lvl", ilvl=str(depth))
     details = {
         "start": number(head[:4]),
         "numFmt": FORMATS.get(head[4], "decimal"),
-        "lvlText": re.sub("[\0-\x08]", lambda place: f"%{ord(place[0]) + 1}", text.decode("utf-16-le", "replace")),
+        "lvlText": label,
         "suff": "nothing" if head[15] == 2 else "tab",
     }
     if head[5] & 4:
