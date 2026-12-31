@@ -112,7 +112,8 @@ class Stories:
         elif text in SPECIAL:
             SubElement(run, SPECIAL[text])
         elif text == DATA_MARK and "data" in look:
-            data = self.text.data[look["data"] :]
+            at = look["data"]
+            data = self.text.data[at : at + number(self.text.data[at : at + 4])]  # 开头是整块的长度
             if look.get("is_field_data"):
                 if self.fields:
                     add_checkbox(self.fields[-1], data)
