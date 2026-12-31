@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from radiant.doc.binary import block, number, split_places
 from radiant.doc.compound import streams
-from radiant.doc.settings import STYLE, Settings, read_settings
+from radiant.doc.settings import STYLE, Settings, lengthen, read_settings
 from radiant.errors import EncryptedError, UnsupportedError
 
 STORIES = "body", "footnotes", "margins", "macros", "comments", "endnotes", "boxes", "margin_boxes"
@@ -130,7 +130,7 @@ class Text:
             is_narrow = offset & 0x40000000
             offset &= 0x3FFFFFFF
             offset, width = (offset // 2, 1) if is_narrow else (offset, 2)
-            yield Piece(start, end, offset, width, changes[change >> 1] if change & 1 else b"")
+            yield Piece(start, end, offset, width, changes[change >> 1] if change & 1 else lengthen(change))
 
     def decode(self, piece: Piece) -> str:
         """一段字。生僻字占两个位置, 先拆着放, 位置才对得上"""

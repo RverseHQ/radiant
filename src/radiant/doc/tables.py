@@ -39,11 +39,9 @@ class Tables:
 
         while len(self.open) > depth:
             table = self.open.pop()
-            if len(table.cell):
-                table.end_cell()
-            if table.cells:  # 缺了行尾, 字还是要留下
-                table.end_row({})
             table.finish()
+            for cell in (*table.cells, table.cell):  # 没有行尾的不是表格, 但字还是要留下
+                table.parent.extend(cell)
 
     @property
     def parent(self) -> Element:

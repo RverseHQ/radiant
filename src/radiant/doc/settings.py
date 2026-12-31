@@ -1,3 +1,4 @@
+import struct
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,6 +15,7 @@ NAMES = {
     0x0837: "strike",
     0x0855: "is_special",
     0x083C: "vanish",
+    0x2A33: "plain",
     0x2A53: "dstrike",
     0x4A30: "rStyle",
     0x4A4F: "font",
@@ -40,6 +42,23 @@ NAMES = {
 }
 """影响读出什么的设置, 依次是文字, 段落, 节和表格的, docx 里有的就叫一样的名字"""
 
+SHORT = {
+    0x0C: 0x260A,
+    0x18: 0x2416,
+    0x19: 0x2417,
+    0x41: 0x0800,
+    0x42: 0x0801,
+    0x47: 0x0806,
+    0x4B: 0x080A,
+    0x53: 0x2A33,
+    0x57: 0x0837,
+    0x5C: 0x083C,
+    0x73: 0x2A53,
+    0x75: 0x0855,
+    0x78: 0x2640,
+}
+"""快速保存时只改了一个设置, 就用七位的短代码写, 这里是对应的完整代码"""
+
 STYLE = b"\x00\x46"
 """段落样式的代码"""
 
@@ -49,8 +68,12 @@ SWITCHES = "strike", "dstrike", "vanish"
 SAME_AS_STYLE, OPPOSITE_TO_STYLE = 0x80, 0x81
 """开关和修订标记除了开和关, 还可以跟着样式走"""
 
-CLEARED = {"pStyle": ("outlineLvl", "numId", "ilvl"), "rStyle": ("font", *SWITCHES)}
-"""换段落样式或文字样式时, 前面写的这些作废, 那是修订前的"""
+CLEARED = {
+    "pStyle": ("outlineLvl", "numId", "ilvl"),
+    "rStyle": ("font", *SWITCHES),
+    "plain": ("rStyle", "font", *SWITCHES),
+}
+"""换段落样式或文字样式, 或者清除文字格式时, 前面写的这些作废"""
 
 SIZES = 1, 1, 2, 4, 2, 2, 0, 3
 """值占几个字节, 由代码的最高三位决定, 0 是长度写在值前面"""
@@ -78,6 +101,13 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
         if found.get(name) == SAME_AS_STYLE and name in (*SWITCHES, "deleted", "added"):
             del found[name]
     return found
+
+
+def lengthen(change: int) -> bytes:
+    """短代码写的一个设置, 改成平常的写法. 最低位是 0, 接着七位是代码, 再八位是值"""
+
+    code = SHORT.get(change >> 1 & 0x7F)
+    return struct.pack("<HB", code, change >> 8) if code else b""
 
 
 def split(data: bytes, elsewhere: bytes) -> Iterator[tuple[int, bytes]]:
