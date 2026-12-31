@@ -45,8 +45,8 @@ class Reader:
         self.autonumbers = AutoNumbers(self.styles)
         self.fields = Fields(self.autonumbers)
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
-        self.kinds: dict[Element, Kind] = {}
-        """.doc 里相同的段落共用一份设置, 也就只用看一次"""
+        self.kinds: dict[tuple[str | None, ...], Kind] = {}
+        """见过的各种段落设置"""
         self.margins: dict[tuple[str, str], str] = {}
         """每一种页眉页脚现在是哪个部件, 一节没有另设的就和上一节相同"""
         self.written: list[list[str]] = []
@@ -150,9 +150,7 @@ class Reader:
         about = paragraph.find("pPr")
         if about is None:
             about = NO_SETTINGS
-        if about not in self.kinds:
-            self.kinds[about] = self.kind(about)
-        style, member, mark = self.kinds[about]
+        style, member, mark = self.kind(about)
 
         label = self.numbering.label(*member, about, style) if member else ""
         self.autonumbers.start(about, style)
@@ -170,6 +168,15 @@ class Reader:
 
     def kind(self, about: Element) -> Kind:
         """看段落的设置"""
+
+        numbered = about.find("numPr")
+        key = value(about.find("pStyle")), value(about.find("outlineLvl")), value(numbered, "numId"), value(numbered, "ilvl")
+        if key not in self.kinds:
+            self.kinds[key] = self.read_kind(about)
+        return self.kinds[key]
+
+    def read_kind(self, about: Element) -> Kind:
+        """没见过的段落设置"""
 
         style = self.styles.of(about)
         level = self.styles.level(about, style)

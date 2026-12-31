@@ -16,6 +16,9 @@ CAPITALS = {"caps", "smallCaps"}
 SWITCHES = {"vanish", *CAPITALS, *STRIKES}
 """影响读出什么的开关设置"""
 
+NOTICED = {"rStyle", "rFonts", *SWITCHES}
+"""一段字的设置里要看的几样"""
+
 BODY = 9
 """正文的大纲级别, 0 到 8 是标题"""
 
@@ -47,8 +50,8 @@ class Styles:
         """内置的标题样式的大纲级别"""
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
-        self.looks: dict[tuple[Element | None, str | None], Look] = {}
-        """.doc 里样子相同的字共用一份设置, 也就只用看一次"""
+        self.looks: dict[tuple[object, ...], Look] = {}
+        """见过的各种样子, 一份文档里几千段字往往只有几种"""
         self.switched: dict[tuple[str | None, str | None], set[str]] = {}
         """run 的样式和段落的样式一起打开了哪些开关"""
 
@@ -91,10 +94,12 @@ class Styles:
     def look(self, settings: Element | None, style: str | None) -> Look:
         """一段字的样子, settings 是它自己的设置, style 是所在段落的样式"""
 
-        if (settings, style) not in self.looks:
-            own = {} if settings is None else {setting.tag: setting for setting in settings}
-            self.looks[settings, style] = Look(self.switches(own, style), self.font(own, style))
-        return self.looks[settings, style]
+        noticed = [] if settings is None else [setting for setting in settings if setting.tag in NOTICED]
+        key = style, *[(setting.tag, setting.get("val"), setting.get("ascii")) for setting in noticed]
+        if key not in self.looks:
+            own = {setting.tag: setting for setting in noticed}
+            self.looks[key] = Look(self.switches(own, style), self.font(own, style))
+        return self.looks[key]
 
     def font(self, own: dict[str, Element], style: str | None) -> str:
         """西文字体, 自己写明的优先, 其次是文字的样式和段落的样式"""
