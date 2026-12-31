@@ -1,8 +1,9 @@
 from typing import NamedTuple
 
-from radiant.rtf.groups import Group, Word
+from radiant.rtf.groups import Group, Word, plain
 
 CODECS = {
+    2: "latin-1",
     77: "mac_roman",
     128: "cp932",
     129: "cp949",
@@ -44,6 +45,53 @@ OLD_CODECS = {"mac": "mac_roman", "pc": "cp437", "pca": "cp850"}
 """没有代码页的老文件, 文件头里说明是哪种电脑存的"""
 
 
+class Fonts:
+    """字体表和文件头里关于编码的说明, 文字用什么编码由字体决定"""
+
+    def __init__(self) -> None:
+        self.fonts: dict[int, Font] = {}
+        self.default = 0
+        """没有说明字体的字用的"""
+        self.declared = ""
+        """文件头说明的编码"""
+        self.western = WESTERN
+        """西文字体的编码"""
+
+    @property
+    def codec(self) -> str:
+        """和字体无关的字的编码。连字体表都没有时 Word 按系统的编码读, 这里当成中文系统"""
+
+        return self.declared or (WESTERN if self.fonts else CHINESE)
+
+    def find(self, number: int | None) -> Font:
+        """某个编号的字体, 没有这个编号就是默认的"""
+
+        return (
+            self.fonts.get(self.default if number is None else number) or self.fonts.get(self.default) or Font("", self.codec)
+        )
+
+    def plain(self, group: Group) -> str:
+        """组里的字, 不管样子"""
+
+        return plain(group, self.codec)
+
+    def declare(self, name: str, number: int) -> None:
+        """文件头里的一个控制字, 说明编码"""
+
+        if name in OLD_CODECS:
+            self.declared = self.western = OLD_CODECS[name]
+        elif number:
+            self.declared = codec(number)
+
+    def read(self, table: Group) -> None:
+        """字体表。文件头没说明编码, 又有中文字体, 就是中文文件"""
+
+        self.fonts = read_fonts(table, self.western)
+        if not self.declared and any(font.codec == CHINESE for font in self.fonts.values()):
+            self.declared = self.western = CHINESE
+            self.fonts = read_fonts(table, CHINESE)
+
+
 def codec(page: int) -> str:
     """代码页用什么编码, Word 不认得的按西文读"""
 
@@ -53,10 +101,7 @@ def codec(page: int) -> str:
 
 
 def read_fonts(group: Group, default: str) -> dict[int, Font]:
-    """字体表。多数字体自成一组, 也有连着写的
-
-    文字用什么编码由字体决定, default 只用在什么都没说明的字体上
-    """
+    """字体表里的字体, 多数自成一组, 也有连着写的。default 是什么都没说明时的编码"""
 
     fonts: dict[int, Font] = {}
     number, own, charset = 0, "", None

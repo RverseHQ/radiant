@@ -2,7 +2,8 @@ from collections.abc import Mapping
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.numbering import FORMATS
-from radiant.rtf.groups import Group, children, numbers, plain
+from radiant.rtf.fonts import Fonts
+from radiant.rtf.groups import Group, children, numbers
 
 OLD_FORMATS = {
     "pnlvlblt": "bullet",
@@ -23,15 +24,15 @@ class Numbering:
         self.old: tuple[tuple[str, str, str], str] | None = None
         """上一段老式编号的样子和列表, 样子没变就接着数"""
 
-    def add_series(self, table: Group, codec: str) -> None:
+    def add_series(self, table: Group, fonts: Fonts) -> None:
         """编号的系列"""
 
         for item in children(table, "list"):
             series = SubElement(self.root, "abstractNum", abstractNumId=str(numbers(item).get("listid", 0)))
             for depth, level in enumerate(children(item, "listlevel")):
-                add_level(series, depth, read_level(level, codec))
+                add_level(series, depth, read_level(level, fonts))
 
-    def add_lists(self, table: Group, codec: str) -> None:
+    def add_lists(self, table: Group, fonts: Fonts) -> None:
         """引用系列的列表, 可以单独改掉几级"""
 
         series = {item.get("abstractNumId") for item in self.root}
@@ -45,7 +46,7 @@ class Numbering:
                 levels = children(change, "listlevel")
                 override = SubElement(element, "lvlOverride", ilvl=str(depth))
                 for level in levels:
-                    add_level(override, depth, read_level(level, codec))
+                    add_level(override, depth, read_level(level, fonts))
                 if "listoverridestartat" in numbers(change):  # 格式也换了的话, 从几开始写在新格式里
                     starts = [numbers(place).get("levelstartat") for place in (change, *levels)]
                     SubElement(override, "startOverride", val=str(next(filter(None, starts), 0)))
@@ -57,14 +58,14 @@ class Numbering:
         SubElement(element, "abstractNumId", val=series)
         return element
 
-    def old_list(self, group: Group, codec: str) -> str:
+    def old_list(self, group: Group, fonts: Fonts) -> str:
         """老式编号没有列表, 每段都写着自己的格式。返回这一段算在哪个列表里, 不显示编号的是空的"""
 
         about = numbers(group)
         if "pnlvlcont" in about:
             return ""
 
-        before, after = ("".join(plain(item, codec) for item in children(group, name)) for name in ("pntxtb", "pntxta"))
+        before, after = ("".join(fonts.plain(item) for item in children(group, name)) for name in ("pntxtb", "pntxta"))
         format = next((format for word, format in OLD_FORMATS.items() if word in about), "decimal")
         look = format, before, after
         if self.old and self.old[0] == look:
@@ -87,11 +88,11 @@ def add_level(parent: Element, depth: int, details: Mapping[str, object]) -> Non
         SubElement(level, name, val=str(value))
 
 
-def read_level(group: Group, codec: str) -> dict[str, object]:
+def read_level(group: Group, fonts: Fonts) -> dict[str, object]:
     """一级编号的格式"""
 
     about = numbers(group)
-    text, places = ("".join(plain(item, codec) for item in children(group, name)) for name in ("leveltext", "levelnumbers"))
+    text, places = ("".join(fonts.plain(item) for item in children(group, name)) for name in ("leveltext", "levelnumbers"))
     size, text = text[:1], text[1:]
     details = {
         "start": about.get("levelstartat", 0),
