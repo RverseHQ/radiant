@@ -1,4 +1,5 @@
 import re
+import struct
 from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from xml.etree.ElementTree import Element, SubElement
@@ -7,9 +8,9 @@ from radiant.doc.binary import block, number
 from radiant.doc.drawings import is_picture
 from radiant.doc.settings import Settings
 from radiant.doc.styles import add_paragraph_settings, add_run_settings
-from radiant.doc.tables import Tables
 from radiant.doc.text import Text
 from radiant.docx.styles import Styles
+from radiant.tables import Row, Tables
 
 CONTROLS = re.compile(r"([\x00-\x1f])")
 CONTROLS_AND_SYMBOLS = re.compile(r"([\x00-\x1f(])")
@@ -70,11 +71,18 @@ class Stories:
 
         self.fields = []
         tables = Tables(parent)
+        last_settings: Settings = {}
         first, last = (bisect_left(self.paragraphs, at, key=lambda paragraph: paragraph[0]) for at in (start, end))
         for mark, settings in self.paragraphs[first:last]:
             character = self.text.characters[mark]
             if character in "\r\x07" or mark + 1 in self.sections:  # 分节符和分页符是同一个字, 分页不结束段落
-                tables.add(self.paragraph(start, mark, settings), settings, character == "\x07")
+                depth = settings.get("depth", settings.get("in_table", 0)) & 0xFF  # 坏文件里可能写着几百万层
+                if depth and (settings.get("ends_row") or settings.get("ends_inner_row")):
+                    tables.end_row(depth, read_row(settings, last_settings))
+                else:
+                    ends_cell = character == "\x07" or bool(settings.get("ends_inner_cell"))
+                    tables.add(self.paragraph(start, mark, settings), depth, ends_cell)
+                    last_settings = settings
                 start = mark + 1
         tables.leave(0)
         return parent
@@ -137,6 +145,23 @@ class Stories:
             self.fields.pop()
         if kind != "end":
             self.fields.append(mark)
+
+
+def read_row(settings: Settings, last: Settings) -> Row:
+    """行尾写着的这一行的设置, last 是这一行最后一段的"""
+
+    layout = settings.get("cells", bytes(3))
+    count = layout[0]
+    merges = [
+        # 每格 20 个字节, 开头是合并。2 是并进了左边的格, 规范把它和 1 写反了
+        ("continue" if merge & 2 else "", ("restart" if merge & 0x40 else "continue") if merge & 0x20 else "")
+        for merge in layout[3 + count * 2 :: 20]
+    ]
+
+    # 老文件把浮动的表格放在图文框里, 位置写在每个段落上
+    style, x, y, fits_content = (settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content"))
+    place = (x, y) if x or y else (last.get("frame_x", 0), last.get("frame_y", 0))
+    return Row(struct.unpack_from(f"<{count + 1}h", layout, 1), merges, (style, fits_content, *place))
 
 
 def add_form(begin: Element, data: bytes) -> None:

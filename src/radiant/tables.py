@@ -1,12 +1,26 @@
-import struct
 from bisect import bisect_right
+from collections.abc import Sequence
 from itertools import pairwise
+from typing import NamedTuple
 from xml.etree.ElementTree import Element, SubElement
-
-from radiant.doc.settings import Settings
 
 SAME_EDGE = 6
 """不同行的两条边差得比这还少, Word 就当成一条, 单位是二十分之一磅"""
+
+
+NOT_MERGED = "", ""
+"""没有合并的格"""
+
+
+class Row(NamedTuple):
+    """一行的设置, 旧格式都写在行尾"""
+
+    edges: Sequence[int] = (0,)
+    """各格的边, 比格多一条"""
+    merges: Sequence[tuple[str, str]] = ()
+    """各格横着和竖着的合并, 写法同 docx, 没合并的是空的"""
+    identity: tuple[object, ...] = ()
+    """整张表才有的设置, 紧挨着的两行有一样不同就是两张表"""
 
 
 class Tables:
@@ -17,22 +31,26 @@ class Tables:
         self.open: list[Table] = []
         """现在所在的各层表格"""
 
-    def add(self, paragraph: Element, settings: Settings, is_cell_mark: bool) -> None:
-        """放下一个段落, 行尾也是一个段落, 只带着这一行的设置"""
+    def add(self, paragraph: Element, depth: int, ends_cell: bool) -> None:
+        """放下一个段落, depth 是它在第几层表格里, 0 是不在"""
 
-        depth = settings.get("depth", settings.get("in_table", 0)) & 0xFF  # 坏文件里可能写着几百万层
+        self.enter(depth)
+        self.parent.append(paragraph)
+        if depth and ends_cell:
+            self.open[-1].end_cell()
+
+    def end_row(self, depth: int, row: Row) -> None:
+        """这一层表格的一行读完了"""
+
+        self.enter(depth)
+        self.open[-1].end_row(row)
+
+    def enter(self, depth: int) -> None:
+        """进到或回到某一层表格"""
+
         self.leave(depth)
         while len(self.open) < depth:
             self.open.append(Table(self.parent))
-        if depth and (settings.get("ends_row") or settings.get("ends_inner_row")):
-            self.open[-1].end_row(settings)
-            return
-
-        self.parent.append(paragraph)
-        if depth:
-            self.open[-1].frame = settings.get("frame_x", 0), settings.get("frame_y", 0)
-            if is_cell_mark or settings.get("ends_inner_cell"):
-                self.open[-1].end_cell()
 
     def leave(self, depth: int) -> None:
         """离开更深的表格"""
@@ -41,7 +59,7 @@ class Tables:
             table = self.open.pop()
             table.finish()
             for cell in (*table.cells, table.cell):  # 没有行尾的不是表格, 但字还是要留下
-                table.parent.extend(cell)
+                self.parent.extend(cell)
 
     @property
     def parent(self) -> Element:
@@ -58,12 +76,10 @@ class Table:
         self.cell = Element("tc")
         self.cells: list[Element] = []
         """这一行读完的格"""
-        self.rows: list[tuple[Element, tuple[int, ...]]] = []
+        self.rows: list[tuple[Element, Sequence[int]]] = []
         """读完的行和其中各格的边"""
-        self.identity: tuple[int, ...] = ()
+        self.identity: tuple[object, ...] = ()
         """整张表才有的设置"""
-        self.frame = 0, 0
-        """老文件把浮动的表格放在图文框里, 位置写在每个段落上, 这里是刚读完的那段的"""
 
     def end_cell(self) -> None:
         """一格读完了"""
@@ -71,30 +87,21 @@ class Table:
         self.cells.append(self.cell)
         self.cell = Element("tc")
 
-    def end_row(self, settings: Settings) -> None:
-        """一行读完了, 各格的边和合并写在行尾"""
+    def end_row(self, settings: Row) -> None:
+        """一行读完了"""
 
-        # 紧挨着的两行, 样式, 浮动的位置, 列宽随不随内容, 有一样不同就是两张表
-        style, x, y, fits_content = (settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content"))
-        identity = style, fits_content, *((x, y) if x or y else self.frame)
-        if identity != self.identity:
+        if settings.identity != self.identity:
             self.finish()
-            self.identity = identity
-
-        layout = settings.get("cells", bytes(3))
-        count = layout[0]
-        edges = struct.unpack_from(f"<{count + 1}h", layout, 1)
-        merges = [*layout[3 + count * 2 :: 20], *bytes(len(self.cells))]  # 每格 20 个字节, 开头是合并
+            self.identity = settings.identity
 
         row = Element("tr")
-        for cell, merge in zip(self.cells, merges):
+        for cell, merges in zip(self.cells, [*settings.merges, *[NOT_MERGED] * len(self.cells)]):
             about = SubElement(cell, "tcPr")
-            if merge & 2:  # 并进了左边的格。规范把它和 1 写反了
-                SubElement(about, "hMerge", val="continue")
-            if merge & 0x20:
-                SubElement(about, "vMerge", val="restart" if merge & 0x40 else "continue")
+            for name, merge in zip(("hMerge", "vMerge"), merges):
+                if merge:
+                    SubElement(about, name, val=merge)
             row.append(cell)
-        self.rows.append((row, edges))
+        self.rows.append((row, settings.edges))
         self.cells = []
 
     def finish(self) -> None:
