@@ -8,7 +8,7 @@ TITLE = 62
 """内置样式“标题”的编号, 文件里存的名字随 Word 的语言变"""
 
 HEADINGS = range(1, 10)
-"""“标题 1”到“标题 9”在样式表里的位置, 也就是大纲级别, 样式和段落另设的都不算"""
+"""“标题 1”到“标题 9”在样式表里的位置"""
 
 PARAGRAPH, CHARACTER = 1, 2
 """两种样式, 其余的是表格和列表样式"""
@@ -22,7 +22,7 @@ def add_paragraph_settings(parent: Element, settings: Settings) -> Element:
     for name, owner in (("pStyle", element), ("ilvl", numbered)):
         if name in settings:
             SubElement(owner, name, val=str(settings[name]))
-    if "outlineLvl" in settings and settings.get("pStyle") not in HEADINGS:
+    if "outlineLvl" in settings:
         SubElement(element, "outlineLvl", val=str(settings["outlineLvl"]))
     if "numId" in settings:
         n = settings["numId"]
@@ -76,7 +76,8 @@ def read_style(name: str, data: bytes, head: int, fonts: list[str], styles: Styl
     builtin, kind, count = (number(data[at : at + 2]) for at in (0, 2, 4))
     kind, base = kind & 0xF, str(kind >> 4)
     element = Element("style", styleId=name)
-    SubElement(element, "name", val="Title" if builtin & 0xFFF == TITLE else "")
+    title = "Title" if builtin & 0xFFF == TITLE else ""
+    SubElement(element, "name", val=f"heading {name}" if int(name) in HEADINGS else title)
     SubElement(element, "basedOn", val=base)
 
     at = head + len(block(data, head, unit=2)) + 4
@@ -87,10 +88,7 @@ def read_style(name: str, data: bytes, head: int, fonts: list[str], styles: Styl
         at += 2 + len(content) + len(content) % 2
 
     if kind == PARAGRAPH and contents:
-        settings = read_settings(contents.pop(0)[2:])  # 前两个字节是样式自己
-        if int(name) in HEADINGS:
-            settings["outlineLvl"] = int(name) - 1
-        add_paragraph_settings(element, settings)
+        add_paragraph_settings(element, read_settings(contents.pop(0)[2:]))  # 前两个字节是样式自己
     if kind in (PARAGRAPH, CHARACTER) and contents:
         add_run_settings(element, read_settings(contents[0]), fonts, styles, base)
     return element

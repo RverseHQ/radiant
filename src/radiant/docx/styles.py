@@ -43,15 +43,9 @@ class Styles:
     def inherit(self, style: str | None, path: str) -> Element | None:
         """样式里的设置, 自己没有就看它继承的样式"""
 
-        if style not in self.styles:
-            return None
-
         if (style, path) not in self.inherited:
-            self.inherited[style, path] = None  # 有的文件里继承绕了圈, 转回来就当没有
-            found = find(self.styles[style], path)
-            if found is None:
-                found = self.inherit(value(self.styles[style], "basedOn"), path)
-            self.inherited[style, path] = found
+            found = (find(self.styles[name], path) for name in self.lineage(style))
+            self.inherited[style, path] = next((setting for setting in found if setting is not None), None)
         return self.inherited[style, path]
 
     def of(self, paragraph: Element) -> str | None:
@@ -61,7 +55,7 @@ class Styles:
         return style if style in self.styles else self.default
 
     def lineage(self, style: str | None) -> list[str | None]:
-        """样式自己, 和它一层层继承的样式"""
+        """样式自己, 和它一层层继承的样式, 有的文件里绕成了圈"""
 
         line = []
         while style in self.styles and style not in line:
