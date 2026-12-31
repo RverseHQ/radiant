@@ -10,6 +10,7 @@ NAMES = {
     0x0800: "deleted",
     0x0801: "added",
     0x0806: "is_field_data",
+    0x080A: "is_object",
     0x0837: "strike",
     0x083C: "vanish",
     0x2A53: "dstrike",

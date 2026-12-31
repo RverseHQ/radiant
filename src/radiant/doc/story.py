@@ -116,7 +116,7 @@ class Stories:
             if look.get("is_field_data"):
                 if self.fields:
                     add_checkbox(self.fields[-1], data)
-            elif is_picture(data):
+            elif look.get("is_object") or is_picture(data):  # 对象的图和它自己存在一起
                 SubElement(run, "pic")
         elif text == SYMBOL_MARK and "symbol" in look:
             code, font = divmod(look["symbol"], 1 << 16)
