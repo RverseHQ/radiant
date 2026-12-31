@@ -7,6 +7,9 @@ from radiant.docx.styles import STRIKES, Styles
 from radiant.markdown import capitals, strike_out
 from radiant.package import find, switch, value
 
+NO_LIST = None, "0"
+"""没有编号, 0 是特意去掉样式里的编号"""
+
 
 @dataclass
 class Tally:
@@ -18,12 +21,22 @@ class Tally:
     """出现过的列表"""
 
 
+class Lists(dict[str | None, Element]):
+    """按编号找列表。引用了没有定义的, Word 都当成同一个系列, 每个列表第一次用到时从一开始"""
+
+    def __missing__(self, list_id: str | None) -> Element:
+        self[list_id] = Element("num")
+        for depth in range(9):
+            SubElement(SubElement(self[list_id], "lvlOverride", ilvl=str(depth)), "startOverride", val="1")
+        return self[list_id]
+
+
 class Numbering:
     """自动编号。每个列表引用一个系列, 系列规定各级的格式, 引用同一个系列的列表接着数"""
 
     def __init__(self, root: Element, styles: Styles) -> None:
         self.styles = styles
-        self.lists = {item.get("numId"): item for item in root.findall("num")}
+        self.lists = Lists({item.get("numId"): item for item in root.findall("num")})
         self.series = {item.get("abstractNumId"): item for item in root.findall("abstractNum")}
         self.owners = self.find_owners()
         self.old = Tally()
@@ -39,7 +52,7 @@ class Numbering:
         depth = value(own, "ilvl") or value(self.styles.inherit(style, "pPr/numPr/ilvl"))
         if list_id is None and self.is_owned(style):
             list_id = value(self.styles.inherit(style, "pPr/numPr/numId"))
-        return (list_id, int(depth or 0)) if list_id in self.lists else None
+        return None if list_id in NO_LIST else (list_id, int(depth or 0))
 
     def label(self, list_id: str | None, depth: int, about: Element, style: str | None) -> str:
         """段落的编号, 带上它和正文之间的空格。修订改变了编号时, 旧的划掉, 新的跟在后面"""
@@ -76,7 +89,7 @@ class Numbering:
         """样式用的是哪个系列的哪一级"""
 
         list_id = value(self.styles.inherit(style, "pPr/numPr/numId"))
-        if list_id not in self.lists:
+        if list_id in NO_LIST:
             return None
         return value(self.lists[list_id], "abstractNumId"), int(value(self.styles.inherit(style, "pPr/numPr/ilvl")) or 0)
 

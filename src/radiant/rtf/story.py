@@ -228,10 +228,10 @@ class Story:
             SubElement(about, "outlineLvl", val=str(level))
         if self.old_list is None:
             self.package.numbering.old = None
-        name = self.layout.get("ls", self.old_list)
-        if name is not None:
+        name = str(self.layout.get("ls", self.old_list))
+        if name in self.package.numbering.names:
             numbered = SubElement(about, "numPr")
-            SubElement(numbered, "numId", val=str(name))
+            SubElement(numbered, "numId", val=name)
             SubElement(numbered, "ilvl", val=str(self.layout.get("ilvl", 0)))
         if section is not None:
             about.append(section)

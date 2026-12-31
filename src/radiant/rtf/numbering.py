@@ -21,6 +21,8 @@ class Numbering:
 
     def __init__(self) -> None:
         self.root = Element("numbering")
+        self.names: set[str] = set()
+        """定义过的列表, 引用别的不算编号, 和 docx 不同"""
         self.old: tuple[tuple[str, str, str], str] | None = None
         """上一段老式编号的样子和列表, 样子没变就接着数"""
 
@@ -54,6 +56,7 @@ class Numbering:
     def add_list(self, name: str, series: str) -> Element:
         """一个列表"""
 
+        self.names.add(name)
         element = SubElement(self.root, "num", numId=name)
         SubElement(element, "abstractNumId", val=series)
         return element
