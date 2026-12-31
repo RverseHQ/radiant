@@ -14,6 +14,8 @@ def streams(data: bytes) -> dict[str, bytes]:
     directory, _, small_limit, small_fat, _, more_fat, _ = numbers(data[48:76])
 
     def read(places: list[int]) -> bytes:
+        if places and places == [*range(places[0], places[0] + len(places))]:  # 大多连着放, 一次取走
+            return data[(places[0] + 1) * sector : (places[-1] + 2) * sector]
         return b"".join(data[(n + 1) * sector : (n + 2) * sector] for n in places)
 
     fat_places = list(numbers(data[HEADER_FAT]))
