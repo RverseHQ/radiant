@@ -55,16 +55,21 @@ class Numbering:
     def add_lists(self, table: Group, codec: str) -> None:
         """引用系列的列表, 可以单独改掉几级"""
 
+        series = {item.get("abstractNumId") for item in self.root}
         for item in children(table, "listoverride"):
             about = numbers(item)
+            if str(about.get("listid")) not in series:
+                continue
+
             element = self.add_list(str(about.get("ls", 0)), str(about.get("listid", 0)))
             for depth, change in enumerate(children(item, "lfolevel")):
-                settings = numbers(change)
+                levels = children(change, "listlevel")
                 override = SubElement(element, "lvlOverride", ilvl=str(depth))
-                if "listoverridestartat" in settings and "levelstartat" in settings:
-                    SubElement(override, "startOverride", val=str(settings["levelstartat"]))
-                for level in children(change, "listlevel"):
+                for level in levels:
                     add_level(override, depth, read_level(level, codec))
+                if "listoverridestartat" in numbers(change):  # 格式也换了的话, 从几开始写在新格式里
+                    starts = [numbers(place).get("levelstartat") for place in (change, *levels)]
+                    SubElement(override, "startOverride", val=str(next(filter(None, starts), 0)))
 
     def add_list(self, name: str, series: str) -> Element:
         """一个列表"""

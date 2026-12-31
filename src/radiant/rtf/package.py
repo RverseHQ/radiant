@@ -28,6 +28,8 @@ class Package:
     def __init__(self, data: bytes) -> None:
         self.codec = ""
         """文件头说明的编码"""
+        self.western = WESTERN
+        """西文字体的编码"""
         self.fonts: dict[int, Font] = {}
         self.font = 0
         """没有说明字体的字用的"""
@@ -62,14 +64,20 @@ class Package:
     def plain(self, group: Group) -> str:
         """组里的字, 不管样子"""
 
-        return plain(group, self.codec or WESTERN)
+        return plain(group, self.document_codec)
+
+    @property
+    def document_codec(self) -> str:
+        """和字体无关的字的编码"""
+
+        return self.codec or self.western
 
     def add_fonts(self, group: Group) -> None:
         """字体表。文件头没说明编码, 又有中文字体, 就是中文文件"""
 
-        self.fonts = read_fonts(group, WESTERN)
+        self.fonts = read_fonts(group, self.western)
         if not self.codec and any(font.codec == CHINESE for font in self.fonts.values()):
-            self.codec = CHINESE
+            self.codec = self.western = CHINESE
             self.fonts = read_fonts(group, CHINESE)
 
     def add_styles(self, group: Group) -> None:

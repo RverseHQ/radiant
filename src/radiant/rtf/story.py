@@ -49,6 +49,9 @@ IDENTITY = {"ts", "tposx", "tposy", "tposnegx", "tposnegy", "trautofit"}
 SYMBOL_FIELD = re.compile(r'\s*SYMBOL\s+(\w+).*?\\f\s*"?([^"\\]+)', re.IGNORECASE)
 """插入的符号存成一个域: 编码和字体"""
 
+OLD_CODECS = {"mac": "mac_roman", "pc": "cp437", "pca": "cp850"}
+"""没有代码页的老文件, 文件头里说明是哪种电脑存的"""
+
 CHECKBOX, UNTOUCHED = 1, 25
 """表单域的种类, 和没勾过也没去掉过的状态"""
 
@@ -213,6 +216,8 @@ class Story:
                 SubElement(self.package.parts["settings"], "evenAndOddHeaders")
             case "ansicpg":
                 self.package.codec = codec(number)
+            case "mac" | "pc" | "pca":
+                self.package.western = OLD_CODECS[name]
             case "deff":
                 self.package.font = number
             case "ftnbj" | "ftntj":
@@ -232,11 +237,11 @@ class Story:
             case "stylesheet":
                 package.add_styles(group)
             case "listtable":
-                package.numbering.add_series(group, package.codec or WESTERN)
+                package.numbering.add_series(group, package.document_codec)
             case "listoverridetable":
-                package.numbering.add_lists(group, package.codec or WESTERN)
+                package.numbering.add_lists(group, package.document_codec)
             case "pn":
-                self.old_list = package.numbering.old_list(group, package.codec or WESTERN)
+                self.old_list = package.numbering.old_list(group, package.document_codec)
             case "header" | "headerl" | "headerr" | "headerf" | "footer" | "footerl" | "footerr" | "footerf":
                 package.add_margin(group)
             case "footnote":
@@ -308,7 +313,7 @@ class Story:
 
         fonts = self.package.fonts
         known = fonts.get(self.look.get(use, self.package.font)) or fonts.get(self.package.font)
-        return known or Font("", self.package.codec or WESTERN)
+        return known or Font("", self.package.document_codec)
 
     def add_bytes(self, data: bytes) -> None:
         """一串按字体的字符集编码的字。双字节的字可能拆在两组里"""
@@ -428,6 +433,6 @@ def add_checkbox(begin: Element, form: Settings) -> None:
 
     box = SubElement(SubElement(begin, "ffData"), "checkBox")
     SubElement(box, "default", val=str(form.get("ffdefres", 0)))
-    state = form.get("ffres", UNTOUCHED)
+    state = form.get("ffres", 0)
     if state != UNTOUCHED:
         SubElement(box, "checked", val=str(state))
