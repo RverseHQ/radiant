@@ -3,12 +3,16 @@ from xml.etree.ElementTree import Element
 
 from radiant.docx.autonumbers import AUTONUMBER, AutoNumbers
 from radiant.package import find, switch
+from radiant.symbols import SYMBOLS, symbol
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
 
 WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN)\b", re.IGNORECASE)
 """看得见但不存结果的老式域, 原样写出代码, 免得内容消失"""
+
+SYMBOL = re.compile(r'\s*SYMBOL\s+(\d+)\s.*?\\f\s*"?([^"\\]*\w)', re.IGNORECASE)
+"""符号字体里的一个图形, 早年的项目符号就是这样写的"""
 
 PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)", re.IGNORECASE)
 """老式的注音: 抬高的读音叠在字上"""
@@ -45,6 +49,9 @@ class Fields:
                 autonumber = AUTONUMBER.match(code)
                 if autonumber:
                     return self.numbers.number(*autonumber.groups())
+                drawn = SYMBOL.match(code)
+                if drawn and drawn[2] in SYMBOLS:
+                    return symbol(drawn[2], int(drawn[1]))
                 return PHONETIC.sub(r"\1\2", code.strip()) if WITHOUT_RESULT.match(code) else ""
             case None:
                 self.codes[-1] += mark.text or ""
