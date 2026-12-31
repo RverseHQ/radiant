@@ -12,7 +12,7 @@ from radiant.docx.numbering import Numbering
 from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
 from radiant.markdown import BR, IMAGE, capitals, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
-from radiant.symbols import symbol, symbols
+from radiant.symbols import PRIVATE, standard, symbol, symbols
 
 SLIVER = 6
 """比这还窄的列看不见, 单位是二十分之一磅"""
@@ -28,9 +28,6 @@ POINT = 12700
 
 NO_SETTINGS = Element("pPr")
 """什么都没写的段落设置"""
-
-GBK_SPACE = "\ue5e5"
-"""GBK 里的另一个全角空格, 没有对应的 Unicode, Windows 把它放在私用区"""
 
 
 class Kind(NamedTuple):
@@ -178,7 +175,7 @@ class Reader:
         text, boxes = self.text(paragraph, style)
         if label and not text and "vanish" in self.styles.look(about.find("rPr"), style).switches:
             label = ""  # 段落标记藏起来, 又没有看得见的字, 整段连编号都不显示
-        line = inline(label + text)
+        line = inline(label + PRIVATE.sub(standard, text))
         if not line:
             return boxes
 
@@ -309,7 +306,7 @@ def _character(element: Element, font: str) -> str:
 
     match element.tag:
         case "t" | "delText":
-            return symbols(font, (element.text or "").replace("\n", " ").replace(GBK_SPACE, "\u3000"))
+            return symbols(font, (element.text or "").replace("\n", " "))
         case "sym":
             return symbol(element.get("font", ""), int(element.attrib["char"], 16))
         case "symEx":  # 表情, 旁边备用的写法才是普通的字

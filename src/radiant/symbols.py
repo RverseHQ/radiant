@@ -1,4 +1,15 @@
+import re
+
 from radiant.markdown import IMAGE
+
+PRIVATE = re.compile("[\ue000-\uf8ff]")
+"""私用区的字, 标准没有规定是什么"""
+
+GBK_RARE = bytes([*range(0x50, 0x7F), *range(0x80, 0xA1)])
+"""GBK 最后收的一批生僻字的后一个字节, 前一个都是 FE"""
+
+STANDARD = {chr(0xE815 + n): bytes([0xFE, byte]).decode("gb18030") for n, byte in enumerate(GBK_RARE)} | {"\ue5e5": "\u3000"}
+"""Windows 从前没有对应的 Unicode, 先放在私用区的字: 人名里的“䶮”之类, 和另一个全角空格"""
 
 SYMBOL_CODES = [*range(0x21, 0x7F), *range(0xA1, 0xF0), *range(0xF1, 0xFF)]
 SYMBOL_SHAPES = (
@@ -57,3 +68,9 @@ def symbols(font: str, text: str) -> str:
         else:
             shown += SYMBOLS[font].get(character, character)
     return shown
+
+
+def standard(private: re.Match[str]) -> str:
+    """私用区的字换成标准的, 不知道是什么的在屏幕上是空白, 去掉"""
+
+    return STANDARD.get(private[0], "")
