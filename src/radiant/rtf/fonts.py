@@ -28,6 +28,9 @@ ANSI, SYMBOL = 0, 2
 CHINESE = "gb18030"
 WESTERN = "cp1252"
 
+PAGES = {437, 850, 874, 932, 949, 950, *range(1250, 1259)}
+"""Word 认得的代码页, 中文的除外"""
+
 
 class Font(NamedTuple):
     """一种字体"""
@@ -37,14 +40,16 @@ class Font(NamedTuple):
     is_symbol: bool = False
 
 
-def codec(page: int | None) -> str:
+OLD_CODECS = {"mac": "mac_roman", "pc": "cp437", "pca": "cp850"}
+"""没有代码页的老文件, 文件头里说明是哪种电脑存的"""
+
+
+def codec(page: int) -> str:
     """代码页用什么编码, Word 不认得的按西文读"""
 
-    return {936: CHINESE, 1361: "johab", 10000: "mac_roman"}.get(page or 0) or (f"cp{page}" if page in PAGES else WESTERN)
-
-
-PAGES = {437, 850, 874, 932, 949, 950, *range(1250, 1259)}
-"""其余认得的代码页"""
+    if page == 936:
+        return CHINESE
+    return f"cp{page}" if page in PAGES else WESTERN
 
 
 def read_fonts(group: Group, default: str) -> dict[int, Font]:
@@ -62,7 +67,7 @@ def read_fonts(group: Group, default: str) -> dict[int, Font]:
             case Word("fcharset", n):
                 own, charset = CODECS.get(n or 0, ""), n
             case Word("cpg", n):
-                own = own or codec(n)
+                own = own or codec(n or 0)
             case bytes() if number not in fonts:
                 # 名字是汉字的, 没写字符集也是中文字体
                 guess = default if item.isascii() or charset == ANSI else CHINESE

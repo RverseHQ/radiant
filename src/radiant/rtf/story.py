@@ -1,12 +1,11 @@
-from __future__ import annotations
-
-import re
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.rtf.fonts import WESTERN, Font, codec
+from radiant.rtf.fields import add_checkbox, read_symbol
+from radiant.rtf.fonts import OLD_CODECS, WESTERN, Font, codec
 from radiant.rtf.groups import Group, children, numbers
-from radiant.tables import Row, Tables
+from radiant.rtf.rows import RowSettings
+from radiant.tables import Tables
 
 if TYPE_CHECKING:
     from radiant.rtf.package import Package
@@ -43,55 +42,8 @@ CHARACTERS = {
 }
 """用控制字写的字"""
 
-MERGES = {"clmgf": (0, "restart"), "clmrg": (0, "continue"), "clvmgf": (1, "restart"), "clvmrg": (1, "continue")}
-"""格的合并: 横着还是竖着, 开头还是接着上一格"""
-
-IDENTITY = {"ts", "tposx", "tposy", "tposnegx", "tposnegy", "trautofit"}
-"""整张表才有的设置"""
-
-SYMBOL_FIELD = re.compile(r'\s*SYMBOL\s+(\w+).*?\\f\s*"?([^"\\]+)', re.IGNORECASE)
-"""插入的符号存成一个域: 编码和字体"""
-
-OLD_CODECS = {"mac": "mac_roman", "pc": "cp437", "pca": "cp850"}
-"""没有代码页的老文件, 文件头里说明是哪种电脑存的"""
-
-CHECKBOX, UNTOUCHED = 1, 25
-"""表单域的种类, 和没勾过也没去掉过的状态"""
-
 CONTROLS = dict.fromkeys(range(32)) | {9: "\t"}
 """没有样子的字, XML 里也不会有"""
-
-
-class RowSettings:
-    """正在读的一行的设置"""
-
-    def __init__(self) -> None:
-        self.left = 0
-        self.edges: list[int] = []
-        self.merges: list[tuple[str, str]] = []
-        self.merge = ["", ""]
-        """下一格的合并, 写在它的右边前面"""
-        self.identity: Settings = {}
-
-    def read(self, name: str, number: int) -> None:
-        """一个控制字"""
-
-        if name in MERGES:
-            direction, merge = MERGES[name]
-            self.merge[direction] = merge
-        elif name in IDENTITY:
-            self.identity[name] = number
-        elif name == "trleft":
-            self.left = number
-        elif name == "cellx":
-            self.edges.append(number)
-            self.merges.append((self.merge[0], self.merge[1]))
-            self.merge = ["", ""]
-
-    def row(self) -> Row:
-        """写成行尾的样子"""
-
-        return Row([self.left, *self.edges], self.merges, tuple(sorted(self.identity.items())))
 
 
 class Story:
@@ -120,6 +72,7 @@ class Story:
         self.field: Element | None = None
         """正在读代码的域的开头"""
         self.code = ""
+        """这个域读到的代码"""
         self.author = ""
         """下一条批注是谁写的"""
 
@@ -192,7 +145,7 @@ class Story:
             case "pard":
                 self.layout, self.old_list = {}, None
             case "intbl":
-                self.layout.setdefault("itap", 1)
+                self.layout["itap"] = self.depth or 1
             case "par" | "\r" | "\n":
                 self.end_paragraph()
             case "sect":
@@ -271,26 +224,30 @@ class Story:
     def read_field(self, group: Group) -> None:
         """域: 代码和结果"""
 
-        begin = SubElement(self.current_run(), "fldChar", fldCharType="begin")
-        outer = self.field, self.code
-        self.field, self.code = begin, ""
+        outer = self.field, self.code, self.look
+        self.field, self.code = self.add_field_mark("begin"), ""
         for code in children(group, "fldinst"):
             self.read(code)
-        symbol, look = SYMBOL_FIELD.match(self.code), self.look
-        self.field, self.code = outer
+        symbol, look = read_symbol(self.code), self.run_look
+        self.field, self.code, _ = outer
+
         results = [result for result in children(group, "fldrslt") if len(result) > 1]
-        if results or symbol:
-            SubElement(self.current_run(), "fldChar", fldCharType="separate")
-        if symbol:
-            results = []
-        for result in results:
-            self.read(result)
-        if not results:  # 看得见的是代码, 样子也跟着代码
-            self.look = self.run_look
-        if symbol:
-            SubElement(self.current_run(), "sym", font=symbol[2].strip(), char=f"{int(symbol[1], 0):X}")
-        SubElement(self.current_run(), "fldChar", fldCharType="end")
-        self.look = look
+        if symbol is None and results:
+            self.add_field_mark("separate")
+            for result in results:
+                self.read(result)
+        else:  # 看得见的是代码, 样子也跟着代码
+            self.look = look
+        if symbol is not None:
+            self.add_field_mark("separate")
+            self.current_run().append(symbol)
+        self.add_field_mark("end")
+        self.look = outer[2]
+
+    def add_field_mark(self, kind: str) -> Element:
+        """域的开头, 代码和结果的分界, 或结尾"""
+
+        return SubElement(self.current_run(), "fldChar", fldCharType=kind)
 
     def read_shape_setting(self, group: Group) -> None:
         """形状的一项设置, 看得见的只有图片和艺术字"""
@@ -306,31 +263,25 @@ class Story:
         return self.layout.get("itap", 0) & 0xFF
 
     def font(self, use: str = "font") -> Font:
-        """现在的字体"""
+        """现在的字体, use 是 western_font 时是其中西文字用的"""
 
-        fonts = self.package.fonts
-        known = fonts.get(self.look.get(use, self.package.font)) or fonts.get(self.package.font)
-        return known or Font("", self.package.document_codec)
+        fonts, default = self.package.fonts, self.package.font
+        return fonts.get(self.look.get(use, default)) or fonts.get(default) or Font("", self.package.document_codec)
 
     def add_bytes(self, data: bytes) -> None:
-        """一串按字体的字符集编码的字。双字节的字可能拆在两组里"""
+        """一串按字体的字符集编码的字"""
 
         data, self.half = self.half + data, b""
         font = self.font()
-        if font.is_symbol:
-            self.add_text(data.decode("latin-1"))
-            return
-
+        half = b""
         try:
-            text = data.decode(font.codec)
+            text = data.decode("latin-1" if font.is_symbol else font.codec)
         except UnicodeDecodeError as e:
-            if e.start == len(data) - 1:
+            if e.start == len(data) - 1:  # 双字节的字可能拆在两组里, 留着等另一半
                 data, half = data[:-1], data[-1:]
-                self.add_text(data.decode(font.codec))
-                self.half = half
-                return
             text = data.decode(font.codec, "replace").replace("\ufffd", "?")
         self.add_text(text)
+        self.half = half
 
     def add_text(self, text: str) -> None:
         """写下一串字"""
@@ -420,16 +371,3 @@ class Story:
         if len(self.paragraph):
             self.end_cell(depth)
         self.tables.end_row(max(depth, 1), self.row.row())
-
-
-def add_checkbox(begin: Element, form: Settings) -> None:
-    """表单域里只有老式复选框要看: 勾没勾, 没动过就看默认的"""
-
-    if form.get("fftype") != CHECKBOX:
-        return
-
-    box = SubElement(SubElement(begin, "ffData"), "checkBox")
-    SubElement(box, "default", val=str(form.get("ffdefres", 0)))
-    state = form.get("ffres", 0)
-    if state != UNTOUCHED:
-        SubElement(box, "checked", val=str(state))
