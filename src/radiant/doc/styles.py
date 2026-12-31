@@ -1,4 +1,3 @@
-from graphlib import TopologicalSorter
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import block, number
@@ -51,20 +50,23 @@ def add_run_settings(parent: Element, settings: Settings, fonts: list[str], styl
 def read_styles(data: bytes, fonts: list[str]) -> Element:
     """样式表"""
 
-    contents, bases = {}, {}
+    contents = {}
     at = 2 + number(data[:2])
     for n in range(number(data[2:4])):
-        content = block(data, at)
-        at += 2 + len(content)
-        if content:
-            contents[n] = content
-            bases[n] = [number(content[2:4]) >> 4]
+        contents[n] = block(data, at)
+        at += 2 + len(contents[n])
 
     root = Element("styles")
     head = number(data[4:6])
-    for n in TopologicalSorter(bases).static_order():  # 开关可能和继承的相反, 所以先读被继承的
-        if n in contents:
-            root.append(read_style(str(n), contents[n], head, fonts, Styles(root)))
+
+    def add(n: int) -> None:
+        content = contents.pop(n, b"")  # 先拿走, 坏文件里继承绕了圈也停得下来
+        if content:
+            add(number(content[2:4]) >> 4)  # 开关可能和继承的相反, 所以先读被继承的
+            root.append(read_style(str(n), content, head, fonts, Styles(root)))
+
+    for n in list(contents):
+        add(n)
     return root
 
 
