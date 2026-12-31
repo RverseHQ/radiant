@@ -30,7 +30,7 @@ class Tables:
 
         self.parent.append(paragraph)
         if depth:
-            self.open[-1].frame = settings.get("frame_x"), settings.get("frame_y")
+            self.open[-1].frame = settings.get("frame_x", 0), settings.get("frame_y", 0)
             if is_cell_mark or settings.get("ends_inner_cell"):
                 self.open[-1].end_cell()
 
@@ -60,10 +60,10 @@ class Table:
         """这一行读完的格"""
         self.rows: list[tuple[Element, tuple[int, ...]]] = []
         """读完的行和其中各格的边"""
-        self.identity: tuple[int | None, ...] = ()
+        self.identity: tuple[int, ...] = ()
         """整张表才有的设置"""
-        self.frame: tuple[int | None, ...] = ()
-        """刚读完的段落所在的图文框的位置"""
+        self.frame = 0, 0
+        """老文件把浮动的表格放在图文框里, 位置写在每个段落上, 这里是刚读完的那段的"""
 
     def end_cell(self) -> None:
         """一格读完了"""
@@ -74,8 +74,9 @@ class Table:
     def end_row(self, settings: Settings) -> None:
         """一行读完了, 各格的边和合并写在行尾"""
 
-        # 紧挨着的两行, 样式, 浮动的位置, 列宽随不随内容, 所在的图文框, 有一样不同就是两张表
-        identity = *(settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content")), *self.frame
+        # 紧挨着的两行, 样式, 浮动的位置, 列宽随不随内容, 有一样不同就是两张表
+        style, x, y, fits_content = (settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content"))
+        identity = style, fits_content, *((x, y) if x or y else self.frame)
         if identity != self.identity:
             self.finish()
             self.identity = identity
