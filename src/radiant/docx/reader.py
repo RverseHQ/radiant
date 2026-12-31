@@ -2,10 +2,11 @@ import re
 from collections.abc import Iterator
 from xml.etree.ElementTree import Element
 
+from radiant.docx.autonumbers import AutoNumbers
 from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
-from radiant.docx.styles import STRIKES, Styles
+from radiant.docx.styles import BODY, STRIKES, Styles
 from radiant.markdown import BR, IMAGE, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import symbol, symbols
@@ -26,7 +27,8 @@ class Reader:
         self.styles = Styles(package.part("styles"))
         self.numbering = Numbering(package.part("numbering"), self.styles)
         self.notes = Notes(package)
-        self.fields = Fields()
+        self.autonumbers = AutoNumbers(self.styles)
+        self.fields = Fields(self.autonumbers)
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
         self.margins: list[list[str]] = []
         """写过的页眉页脚"""
@@ -126,12 +128,13 @@ class Reader:
         if value(self.styles.inherit(style, "name")) == "Title":
             return "# "  # “标题”样式可以没有大纲级别, 但看上去就是文档的大标题
 
-        level = int(value(self.styles.find(paragraph, "pPr/outlineLvl", style)) or 9)  # 0 到 8 是标题, 9 是正文
-        return "#" * min(level + 1, 6) + " " if level < 9 else ""
+        level = self.styles.level(paragraph, style)
+        return "#" * min(level + 1, 6) + " " if level < BODY else ""
 
     def text(self, paragraph: Element, style: str | None) -> tuple[str, list[str]]:
         """段落里看得见的字, 和不在行内的文本框"""
 
+        self.autonumbers.start(paragraph, style)
         text, boxes = "", []
         for run, deleted in _runs(paragraph):
             switches = self.styles.switches(run, style)

@@ -5,6 +5,9 @@ from radiant.package import find, switch, value
 STRIKES = {"strike", "dstrike"}
 """单删除线和双删除线"""
 
+BODY = 9
+"""正文的大纲级别, 0 到 8 是标题"""
+
 SWITCHES = {"vanish", *STRIKES}
 """影响读出什么的开关设置"""
 
@@ -40,6 +43,11 @@ class Styles:
             if found is None:
                 found = self.inherit(style, path)
         return found
+
+    def level(self, paragraph: Element, style: str | None) -> int:
+        """段落的大纲级别"""
+
+        return int(value(self.find(paragraph, "pPr/outlineLvl", style)) or BODY)
 
     def is_struck(self, run: Element, style: str | None) -> bool:
         """有单删除线或双删除线"""

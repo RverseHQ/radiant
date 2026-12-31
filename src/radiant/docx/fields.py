@@ -1,6 +1,7 @@
 import re
 from xml.etree.ElementTree import Element
 
+from radiant.docx.autonumbers import AUTONUMBER, AutoNumbers
 from radiant.package import find, switch
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
@@ -16,7 +17,8 @@ PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)"
 class Fields:
     """域: 先是一段代码, 后是 Word 算出的结果, 人只看得见结果。可以一层套一层"""
 
-    def __init__(self) -> None:
+    def __init__(self, numbers: AutoNumbers) -> None:
+        self.numbers = numbers
         self.codes: list[str] = []
         """还没结束的各层域的代码, 读到看得见的结果时清空"""
 
@@ -40,6 +42,9 @@ class Fields:
                 self.codes[-1] = ""
             case "end":
                 code = self.codes.pop()
+                autonumber = AUTONUMBER.match(code)
+                if autonumber:
+                    return self.numbers.number(*autonumber.groups())
                 return PHONETIC.sub(r"\1\2", code.strip()) if WITHOUT_RESULT.match(code) else ""
             case None:
                 self.codes[-1] += mark.text or ""
