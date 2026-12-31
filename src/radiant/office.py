@@ -4,7 +4,7 @@ from io import BytesIO
 from xml.etree.ElementTree import Element
 from zipfile import BadZipFile, ZipFile
 
-from radiant import doc, docx, rtf, xlsx
+from radiant import doc, docx, html, rtf, xlsx
 from radiant.docx import word2003
 from radiant.errors import DamagedError, UnsupportedError
 from radiant.package import Package, parse_xml
@@ -29,6 +29,15 @@ XML = re.compile(rb"\s*(?:<[?!][^>]*>\s*)*<(?:[\w.-]+:)?(package|wordDocument)\b
 
 CHINESE_XML = re.compile(rb"""<\?xml[^>]*encoding=["'](?:gbk|gb2312|gb18030)["'][^>]*>""", re.IGNORECASE)
 
+HTML = re.compile(
+    rb"\s*(?:<\?xml[^>]*>\s*(?=<!doctype html|<html)|(?=<[a-z!]))(?s:.*)<(?:!doctype html|html|head|body|table|script)\b",
+    re.IGNORECASE,
+)
+"""网页的开头: 先得是个标签, 而且有 Word 靠它认出网页的几个标签之一"""
+
+MHTML = re.compile(rb"\s*(?:[\w-]+:.*\n(?:[ \t].*\n)*)*?Content-Type:\s*(?:multipart/|text/html)", re.IGNORECASE)
+"""单个文件的网页的开头: 一行行邮件头, 说里面有网页"""
+
 READERS = {"document": docx.read, "workbook": xlsx.read}
 """主部件的根元素说明是哪种文件"""
 
@@ -48,6 +57,10 @@ def read(data: bytes) -> str:
     if kind := XML.match(head):
         root = parse_xml(readable(data))
         return docx.read(word2003.Package(root)) if kind[1] == b"wordDocument" else read_package(flat_package(root))
+    if HTML.match(head):
+        return html.read(data)
+    if MHTML.match(head):
+        return html.read_mhtml(data)
 
     try:
         archive = ZipFile(BytesIO(data))
