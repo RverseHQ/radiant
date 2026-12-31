@@ -107,9 +107,9 @@ class Numbering:
         all_decimal = level.find("isLgl") is not None
         for place in re.findall("%([1-9])", text):  # “第%1条”里的 %1 是第一级的编号
             upper = int(place) - 1
-            n = counts.setdefault(upper, self.start(list_id, upper))
+            n = counts.get(upper, self.start(list_id, upper))
             format = value(self.level(list_id, upper), "numFmt")
-            if all_decimal and format != "decimalZero":
+            if all_decimal and format not in ("decimalZero", "bullet", "none"):
                 format = "decimal"
             text = text.replace(f"%{place}", numeral(n, format))
         return f"{text} " if text and value(level, "suff") != "nothing" else text
@@ -123,6 +123,8 @@ class Numbering:
             for restarted in self.lists[list_id].findall("lvlOverride[startOverride]"):
                 counts.pop(int(restarted.attrib["ilvl"]), None)
 
+        for upper in range(depth):  # 跳过的级也算数过一个, 编号里没写出来也一样
+            counts.setdefault(upper, self.start(list_id, upper))
         counts[depth] = counts[depth] + 1 if depth in counts else self.start(list_id, depth)
 
         for deeper in [other for other in counts if other > depth]:
