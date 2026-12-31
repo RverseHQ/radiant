@@ -174,7 +174,7 @@ class Reader:
                     case "footnoteReference" | "endnoteReference" | "commentReference":
                         text += self.notes.add(element, self.one_line(self.notes.content(element)))
                     case _:
-                        shown = _character(element, run)
+                        shown = _character(element, self.styles.font(run, style))
                         if not CAPITALS.isdisjoint(switches):
                             shown = capitals(shown)
                 text += strike_out(shown) if struck else shown
@@ -227,12 +227,12 @@ def _contents(parent: Element) -> Iterator[Element]:
                     yield from _contents(element)
 
 
-def _character(element: Element, run: Element) -> str:
-    """一个元素看上去是什么字, 看不见的是空串"""
+def _character(element: Element, font: str) -> str:
+    """用这种字体写的一个元素看上去是什么字, 看不见的是空串"""
 
     match element.tag:
         case "t" | "delText":
-            return symbols(_font(run), (element.text or "").replace("\n", " "))
+            return symbols(font, (element.text or "").replace("\n", " "))
         case "sym":
             return symbol(element.get("font", ""), int(element.attrib["char"], 16))
         case "symEx":  # 表情, 旁边备用的写法才是普通的字
@@ -248,13 +248,6 @@ def _character(element: Element, run: Element) -> str:
         case "imagedata" if element.get("id"):  # 旧式图片, 没有编号的只是形状的填充
             return IMAGE
     return ""
-
-
-def _font(run: Element) -> str:
-    """run 的西文字体, 符号字体设在这里"""
-
-    fonts = find(run, "rPr/rFonts")
-    return "" if fonts is None else fonts.get("ascii", "")
 
 
 def _continues(merge: Element | None) -> bool:

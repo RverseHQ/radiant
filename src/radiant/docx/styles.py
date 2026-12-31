@@ -85,6 +85,16 @@ class Styles:
                 found = self.inherit(style, path)
         return found
 
+    def font(self, run: Element, style: str | None) -> str:
+        """run 的西文字体, 符号字体设在这里, style 是所在段落的样式"""
+
+        fonts = find(run, "rPr/rFonts")
+        if fonts is None or not fonts.get("ascii"):
+            layers = value(run, "rPr/rStyle"), style
+            found = (self.inherit(layer, "rPr/rFonts") for layer in layers)
+            fonts = next((setting for setting in found if setting is not None), None)
+        return "" if fonts is None else fonts.get("ascii", "")
+
     def switches(self, run: Element, style: str | None) -> set[str]:
         """run 打开了哪些开关设置, style 是所在段落的样式"""
 
