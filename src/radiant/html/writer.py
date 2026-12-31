@@ -10,9 +10,6 @@ from radiant.html.tables import Table
 SPACES = re.compile(r"[ \t\r\n\f]+")
 """连着的空白看上去是一个空格, 硬空格不算"""
 
-LETTERS = str.maketrans({"\xad": None, "\u2011": "-", "\r": None})
-"""可以在这里断行的记号平时看不见, 不断行的连字符就是连字符"""
-
 
 @dataclass
 class Open:
@@ -46,7 +43,8 @@ class Open:
     def inside(self, **changes: Any) -> Open:
         """里面一层标签, 没说的都和这一层一样。标准库的 replace 慢三倍"""
 
-        return Open(**self.__dict__ | {"finish": None} | changes)
+        changes.setdefault("finish", None)
+        return Open(**self.__dict__ | changes)
 
 
 class Writer:
@@ -112,9 +110,9 @@ class Writer:
         return SubElement(self.run(), tag, attributes)
 
     def add_data(self, data: str) -> None:
-        """网页里的一串字"""
+        """网页里的一串字。可以在这里断行的记号平时看不见, 不断行的连字符就是连字符"""
 
-        text = data.translate(LETTERS)
+        text = data.replace("\xad", "").replace("\u2011", "-").replace("\r", "")
         match self.opens[-1].spaces:
             case "pre":
                 first, *lines = text.split("\n")

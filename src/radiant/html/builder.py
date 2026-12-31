@@ -116,10 +116,10 @@ class Builder:
     def start_tag(self, item: Tag) -> None:
         """标签的开头"""
 
-        tag, attributes = item.name, item.attributes
-        if self.top.unseen and (tag != "body" or self.is_over):
+        tag, attributes, top = item.name, item.attributes, self.top
+        if top.unseen and (tag != "body" or self.is_over):
             if tag not in VOID:
-                self.opens.append(self.top.inside(tag=tag))
+                self.opens.append(top.inside(tag=tag))
             return
 
         if "v:shape" in attributes:  # 文本框里的字也可以写在图形外面, 用 div 指明是哪个图形
@@ -140,10 +140,11 @@ class Builder:
             self.add_void(tag, settings)
             return
 
-        outside = self.top.look
-        if style.depends or outside not in style.looks:
-            style.looks[outside] = outside.inside(tag, attributes, settings)
-        self.opens.append(self.top.inside(tag=tag, names=style.names, look=style.looks[outside]))
+        top = self.top
+        look = None if style.depends else style.looks.get(top.look)
+        if look is None:
+            look = style.looks[top.look] = top.look.inside(tag, attributes, settings)
+        self.opens.append(top.inside(tag=tag, names=style.names, look=look))
         if tag in BLOCKS:
             self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):

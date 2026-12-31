@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from functools import cached_property
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.css import Settings, plain
@@ -60,10 +61,14 @@ class Look:
 
         for before in parent.findall("rPr"):
             parent.remove(before)
-        if self == PLAIN:
-            return
+        if len(self.settings):
+            parent.append(self.settings)
 
-        about = SubElement(parent, "rPr")
+    @cached_property
+    def settings(self) -> Element:
+        """写成 docx 的样子, 样子相同的字共用"""
+
+        about = Element("rPr")
         if self.revision:
             SubElement(about, self.revision)
         if self.hidden:
@@ -74,6 +79,7 @@ class Look:
             SubElement(about, self.capitals)
         if self.font:
             SubElement(about, "rFonts", ascii=self.font)
+        return about
 
 
 PLAIN = Look()
