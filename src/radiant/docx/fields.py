@@ -3,16 +3,19 @@ from xml.etree.ElementTree import Element
 
 from radiant.docx.autonumbers import AUTONUMBER, AutoNumbers
 from radiant.package import find, switch, value
-from radiant.symbols import SYMBOLS, symbol
+from radiant.symbols import symbol
 
 PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 """页码每页不同, 存下来的结果只是某一页的, 所以当作看不见"""
 
-WITHOUT_RESULT = re.compile(r"\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON)\b", re.IGNORECASE)
-"""看得见但不存结果的老式域, 原样写出代码, 免得内容消失"""
+EQUATION = re.compile(r"\s*EQ\b", re.IGNORECASE)
+"""老式公式, 原样写出代码, 免得内容消失"""
 
-SYMBOL = re.compile(r'\s*SYMBOL\s+(\d+)\s.*?\\f\s*"?([^"\\]*\w)', re.IGNORECASE)
-"""符号字体里的一个图形, 早年的项目符号就是这样写的"""
+SYMBOL = re.compile(r'\s*SYMBOL\s+(?:0x([0-9a-f]+)|(\d+))(?:.*?\\f\s*"?([^"\\]*\w))?', re.IGNORECASE)
+"""一个图形, 早年的项目符号就是这样写的: 十六进制或十进制的编码, 和字体"""
+
+BUTTON = re.compile(r"\s*(?:MACROBUTTON|GOTOBUTTON)\s+\S+\s*(.*)", re.IGNORECASE | re.DOTALL)
+"""点一下就运行宏或跳转的字, 写在代码的最后"""
 
 PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)", re.IGNORECASE)
 """老式的注音: 抬高的读音叠在字上"""
@@ -45,17 +48,22 @@ class Fields:
             case "separate" if not PAGE.match(self.codes[-1]):
                 self.codes[-1] = ""
             case "end":
-                code = self.codes.pop()
-                autonumber = AUTONUMBER.match(code)
-                if autonumber:
-                    return self.numbers.number(*autonumber.groups())
-                drawn = SYMBOL.match(code)
-                if drawn and drawn[2] in SYMBOLS:
-                    return symbol(drawn[2], int(drawn[1]))
-                return PHONETIC.sub(r"\1\2", code.strip()) if WITHOUT_RESULT.match(code) else ""
+                return self.without_result(self.codes.pop())
             case None:
                 self.codes[-1] += mark.text or ""
         return ""
+
+    def without_result(self, code: str) -> str:
+        """有几种域看得见却不存结果, 看代码写出来"""
+
+        if found := AUTONUMBER.match(code):
+            return self.numbers.number(*found.groups())
+        if found := BUTTON.match(code):
+            return found[1]
+        if found := SYMBOL.match(code):
+            character = int(found[1], 16) if found[1] else int(found[2])
+            return symbol(found[3], character) if found[3] else chr(character)
+        return PHONETIC.sub(r"\1\2", code.strip()) if EQUATION.match(code) else ""
 
 
 def without_unfinished(parent: Element) -> Element:
