@@ -3,15 +3,21 @@ from typing import NamedTuple
 
 from radiant.errors import DamagedError
 
-TOKEN = re.compile(
+TOKEN = (
     rb"\{(?=[\r\n]*(\\\*)?[\r\n]*(?:\\([a-zA-Z]+))?)"  # 组的开头, 往后看一眼有没有星号和它的名字
     rb"|(\})"
     rb"|((?:\\[a-zA-Z]+(?:-?\d+)? ?[\r\n]*)+)"
-    rb"|((?:[^\\{}]|\\'[0-9a-fA-F]{2}|\\[\\{}])+)"
-    rb"|\\([^a-zA-Z])",
-    re.DOTALL,
+    rb"|((?:%b[^\\{}]|\\'[0-9a-fA-F]{2}|\\[\\{}])+)"
+    rb"|\\([^a-zA-Z])"
 )
 """一个记号: 组的开头或结尾, 连着的几个控制字, 文字, 或反斜杠带一个符号"""
+
+TOKENS = re.compile(TOKEN % b"", re.DOTALL)
+DOUBLE_BYTE_TOKENS = re.compile(TOKEN % rb"[\x81-\xfe][\x40-\xfe]|", re.DOTALL)
+"""直接写着双字节的字的文件用后一种, 花括号和反斜杠可能是一个字的后一半"""
+
+DOUBLE_BYTE = re.compile(rb"\\(?:ansicpg(?:932|936|949|950)|fcharset(?:128|129|134|136))\b")
+"""文件里有双字节的字"""
 
 WORD = re.compile(rb"\\([a-zA-Z]+)(-?\d+)?")
 """一个控制字和它的参数"""
@@ -21,6 +27,9 @@ ESCAPES = re.compile(rb"(?:\\'[0-9a-fA-F]{2})+|\\[\\{}]|[\r\n]+")
 
 ESCAPED = re.compile(rb"\\[\\{}]")
 """不是组的边界的花括号, 和让人误会的反斜杠"""
+
+PICTURE_DATA = re.compile(rb"(?:^|[\s}])[0-9a-fA-F][0-9a-fA-F\s]*$")
+"""图片组的末尾是十六进制的数据, 没有的话只是一条横线之类的占位"""
 
 BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
@@ -35,7 +44,7 @@ SKIPPED = {
 
 STARRED = {
     *("listtable", "listoverridetable", "nesttableprops", "fldinst", "formfield", "atnauthor", "annotation", "pn", "ud"),
-    *("shppict", "shpinst", "do", "moMath", "moMathPara"),
+    *("shppict", "shpinst", "do", "moMath", "moMathPara", "footnote"),
 }
 """带星号的组是后来的版本加的, 看不懂就该整组跳过。这些看得懂"""
 
@@ -62,7 +71,8 @@ def parse(data: bytes) -> Group:
     outside = Group("")
     groups = [outside]
     known: dict[bytes, list[Word]] = {}
-    tokens = TOKEN.finditer(data)
+    pattern = DOUBLE_BYTE_TOKENS if DOUBLE_BYTE.search(data) else TOKENS
+    tokens = pattern.finditer(data)
     while token := next(tokens, None):
         inside = groups[-1]
         match token.lastindex:
@@ -82,7 +92,10 @@ def parse(data: bytes) -> Group:
                 group = Group((token[2] or b"").decode())
                 inside.append(group)
                 if group.name in SKIPPED or token[1] and group.name not in STARRED:
-                    tokens = TOKEN.finditer(data, end_of_group(data, token.end()))
+                    end = end_of_group(data, token.end())
+                    if group.name == "pict" and PICTURE_DATA.search(data[max(token.end(), end - 65) : end - 1]):
+                        group.append(Word("data", None))
+                    tokens = pattern.finditer(data, end)
                 else:
                     groups.append(group)
     raise DamagedError("文件不完整")  # Word 也不打开
@@ -97,7 +110,7 @@ def children(group: Group, name: str) -> list[Group]:
 def numbers(group: Group) -> dict[str, int]:
     """直接在里面的控制字和参数"""
 
-    return {item.name: item.number or 0 for item in group if isinstance(item, Word)}
+    return {item.name: 1 if item.number is None else item.number for item in group if isinstance(item, Word)}
 
 
 def plain(group: Group, codec: str) -> str:
@@ -142,11 +155,11 @@ def end_of_group(data: bytes, at: int) -> int:
 
 
 def without_binary(data: bytes) -> bytes:
-    """去掉直接写进来的原始数据, 里面什么字节都有, 会被误认成花括号"""
+    """直接写进来的原始数据里什么字节都有, 会被误认成花括号, 换成十六进制的两个零"""
 
     pieces = []
     at = 0
     while found := BINARY.search(data, at):
-        pieces.append(data[at : found.start()])
+        pieces.append(data[at : found.start()] + b" ")
         at = found.end() + int(found[1])
-    return b"".join(pieces) + data[at:]
+    return b"00".join(pieces) + data[at:]

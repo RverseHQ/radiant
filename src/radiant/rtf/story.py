@@ -250,7 +250,7 @@ class Story:
             case "formfield" if self.field is not None:
                 for form in children(group, "fftype"):
                     add_checkbox(self.field, numbers(form))
-            case "pict":
+            case "pict" if group:
                 SubElement(self.current_run(), "pic")
             case "shptxt" | "dptxbxtext":
                 Story(package, SubElement(self.current_run(), "txbxContent")).read_all(group)
@@ -274,19 +274,21 @@ class Story:
         self.field, self.code = begin, ""
         for code in children(group, "fldinst"):
             self.read(code)
-        symbol, look = SYMBOL_FIELD.match(self.code), self.run_look
+        symbol, look = SYMBOL_FIELD.match(self.code), self.look
         self.field, self.code = outer
         results = [result for result in children(group, "fldrslt") if len(result) > 1]
         if results or symbol:
             SubElement(self.current_run(), "fldChar", fldCharType="separate")
         if symbol:
-            kept, self.look = self.look, look
+            results = []
+        for result in results:
+            self.read(result)
+        if not results:  # 看得见的是代码, 样子也跟着代码
+            self.look = self.run_look
+        if symbol:
             SubElement(self.current_run(), "sym", font=symbol[2].strip(), char=f"{int(symbol[1], 0):X}")
-            self.look = kept
-        else:
-            for result in results:
-                self.read(result)
         SubElement(self.current_run(), "fldChar", fldCharType="end")
+        self.look = look
 
     def read_shape_setting(self, group: Group) -> None:
         """形状的一项设置, 看得见的只有图片和艺术字"""
