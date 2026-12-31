@@ -10,6 +10,7 @@ from radiant.doc.numbering95 import Lists
 from radiant.doc.story import Stories
 from radiant.doc.styles import read_fonts, read_styles
 from radiant.doc.text import Text
+from radiant.doc.word2 import Text2
 from radiant.doc.word95 import Text95
 from radiant.docx.styles import Styles
 from radiant.errors import EncryptedError, UnsupportedError
@@ -24,8 +25,11 @@ MARGINS = (
 )
 """每一节的页眉页脚依次是这六种"""
 
-WORD_97 = 0xC1
-"""从这个版本起是现在的格式"""
+WORD_6, WORD_97 = 100, 0xC1
+"""从这两个版本起格式变过"""
+
+WORD_2 = b"\xdb\xa5", b"\x9b\xa5"
+"""Word 2 和 Word 1 文件的开头, 那时整个文件就是正文"""
 
 
 class Package:
@@ -106,7 +110,7 @@ class Package:
 def open_text(data: bytes) -> Text:
     """按版本选读法"""
 
-    files = streams(data)
+    files = {"worddocument": data} if data.startswith(WORD_2) else streams(data)
     if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
         raise EncryptedError("文件有密码")
     if "worddocument" not in files:
@@ -115,4 +119,5 @@ def open_text(data: bytes) -> Text:
     main = files["worddocument"]
     if main[11] & 1:
         raise EncryptedError("文件有密码")
-    return Text(files) if number(main[2:4]) >= WORD_97 else Text95(files)
+    version = number(main[2:4])
+    return Text(files) if version >= WORD_97 else Text95(files) if version >= WORD_6 else Text2(files)

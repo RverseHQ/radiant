@@ -69,6 +69,8 @@ class Text:
 
     SIZES_AT = 76
     """文件头里从哪里起写着各部分有多少个字"""
+    PIECES_HEAD = 5
+    """分段表前面的种类和长度占几个字节"""
     PARAGRAPH_ENTRY = 13
     """一页里每个段落占几个字节, 第一个是设置在哪里, 其余的没用"""
 
@@ -124,7 +126,7 @@ class Text:
             changes.append(self.translate(change))
             at += 3 + len(change)
 
-        starts, details = split_places(data[at + 5 :], TABLES["pieces"][1])
+        starts, details = split_places(data[at + self.PIECES_HEAD :], TABLES["pieces"][1])
         for (start, end), detail in zip(pairwise(starts), details):
             offset, change = struct.unpack_from("<IH", detail, 2)
             offset, width = self.locate(offset)
@@ -163,7 +165,12 @@ class Text:
             starts = struct.unpack_from(f"<{count}I", page)
             for start, half in zip(starts, page[count * 4 + 4 :: width]):
                 content = page[half * 2 :] if half else NO_SETTINGS
-                yield start, self.read_paragraph(content) if is_paragraph else self.translate(content[1 : 1 + content[0]])
+                yield start, self.read_paragraph(content) if is_paragraph else self.read_look(content[1 : 1 + content[0]])
+
+    def read_look(self, data: bytes) -> bytes:
+        """一段字的设置"""
+
+        return self.translate(data)
 
     def page_numbers(self, name: str) -> list[int]:
         """按字或按段落的设置存在哪几页, 只有低 22 位是页号"""

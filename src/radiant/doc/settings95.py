@@ -52,18 +52,19 @@ COUNTED = {3, 12, 15, 23, 52, 68, 74, 81, 82, 103, 105, 106, 108, 120, 133, 191}
 """这些设置的长度写在值前面"""
 
 
-def modern_settings(data: bytes) -> bytes:
-    """一串旧设置换成现在的写法"""
+def modern_settings(data: bytes, renumbered: dict[int, int] | None = None) -> bytes:
+    """一串旧设置换成现在的写法, renumbered 是更早的代码和 Word 95 代码的对应"""
 
-    return b"".join(struct.pack("<H", CODES[code]) + value for code, value in split(data) if code in CODES)
+    settings = split(data, renumbered or {})
+    return b"".join(struct.pack("<H", CODES[code]) + value for code, value in settings if code in CODES)
 
 
-def split(data: bytes) -> Iterator[tuple[int, bytes]]:
+def split(data: bytes, renumbered: dict[int, int]) -> Iterator[tuple[int, bytes]]:
     """依次给出每个旧设置的代码, 和换成现在写法的值"""
 
     at = 0
     while at < len(data):
-        code = data[at]
+        code = renumbered.get(data[at], data[at])
         at += 1
         if code in (ROW, OLDER_ROW):
             size = number(data[at : at + 2]) - 1

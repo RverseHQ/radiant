@@ -6,7 +6,10 @@ from functools import cached_property
 from radiant.doc.binary import block, number, split_places
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
-from radiant.doc.text import TABLES, Text
+from radiant.doc.text import PAGE, TABLES, Text
+
+STYLE_HEAD = 8
+"""样式固定长度的开头占几个字节"""
 
 LATER = {"comment_range_names", "comment_ranges", "comment_range_ends"}
 """那时没有的表"""
@@ -57,6 +60,8 @@ class Text95(Text):
     """Word 6 和 95 存的文件, 结构和现在的一样, 只是写法更短, 在这里翻译成现在的写法"""
 
     SIZES_AT = 52
+    TABLE_ENTRY = 8
+    """文件头里一张表的位置和长度占几个字节"""
     PARAGRAPH_ENTRY = 7
 
     def __init__(self, files: dict[str, bytes]) -> None:
@@ -69,7 +74,7 @@ class Text95(Text):
         """一张表的起点和长度, 文件头里从 88 起挨个写着, 第 38 张前面隔了 10 个字节"""
 
         n = MOVED.get(name, TABLES[name][0])
-        return struct.unpack_from("<2I", self.main, 88 + n * 8 + (10 if n >= 38 else 0))
+        return struct.unpack_from("<2I", self.main, 88 + n * self.TABLE_ENTRY + (10 if n >= 38 else 0))
 
     def table(self, name: str) -> bytes:
         """一张表"""
@@ -81,9 +86,10 @@ class Text95(Text):
         match name:
             case "pieces" if not data:  # 没有快速保存过, 全文就是一段
                 start, *sizes = struct.unpack_from("<I24x8I", self.main, 24)
-                return struct.pack("<BI2IHIH", 2, 16, 0, sum(sizes), 0, start, 0)
+                return bytes([2]).ljust(self.PIECES_HEAD, b"\0") + struct.pack("<2IHIH", 0, sum(sizes), 0, start, 0)
             case "styles":
-                return data[: 2 + number(data[:2])] + b"".join(map(modern_style, self.old_styles))
+                head = struct.pack("<3H", 4, len(self.old_styles), STYLE_HEAD)
+                return head + b"".join(map(modern_style, self.old_styles))
             case "fonts":
                 names = [font[5:].decode(encoding, "replace") for font, encoding in zip(self.fonts, self.encodings.values())]
                 return bytes(4) + b"".join(bytes([39 + len(name) * 2, *bytes(39)]) + name.encode("utf-16-le") for name in names)
@@ -130,8 +136,10 @@ class Text95(Text):
         """按字或按段落的设置存在哪几页。表里没写全的话, 这些页是连着的"""
 
         listed = [number(page) for page in self.places(name)[1]]
-        first, count = struct.unpack_from("<H2xH", self.main, 396 if name == "paragraphs" else 394)
-        return listed if len(listed) >= count else [*range(first, first + count)]
+        pages = struct.unpack_from("<4H", self.main, 90 + 38 * self.TABLE_ENTRY)
+        first, count = pages[name == "paragraphs" :: 2]
+        is_short = len(listed) < count and (first + count) * PAGE <= len(self.main)  # Word 1 这里写的是别的
+        return [*range(first, first + count)] if is_short else listed
 
     def locate(self, offset: int) -> tuple[int, int]:
         """一段字的位置, 和一个字占几个字节"""
@@ -247,7 +255,7 @@ def wide_character(code: int, encoding: str) -> str:
 def read_style(data: bytes) -> tuple[bytes, list[bytes]]:
     """一个样式: 固定长度的开头, 名字, 段落样式才有的一串段落设置, 一串文字设置"""
 
-    at = 10 + data[8]
+    at = STYLE_HEAD + 2 + data[STYLE_HEAD]
     contents = []
     for _ in range(number(data[4:6]) & 0xF):
         at += at % 2
@@ -256,7 +264,7 @@ def read_style(data: bytes) -> tuple[bytes, list[bytes]]:
         contents.append(content)
     if len(contents) == 2:
         contents[0] = contents[0][2:]  # 前两个字节是样式自己
-    return data[:8], [*map(modern_settings, contents)]
+    return data[:STYLE_HEAD], [*map(modern_settings, contents)]
 
 
 def modern_style(style: tuple[bytes, list[bytes]]) -> bytes:
