@@ -37,7 +37,7 @@ BINARY = re.compile(rb"\\bin(\d+) ?")
 
 SKIPPED = {
     *("pict", "colortbl", "info", "filetbl", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "mmathPict"),
-    *("xe", "tc", "tcn", "rxe", "txe", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn"),
+    *("rxe", "txe", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn"),
     *("mmathPr", "mctrlPr", "maccPr", "mbarPr", "mboxPr", "mborderBoxPr", "mdPr", "meqArrPr", "mfPr", "mfuncPr", "mgroupChrPr"),
     *("mlimLowPr", "mlimUppPr", "mmPr", "mnaryPr", "mphantPr", "mradPr", "msPrePr", "msSubPr", "msSubSupPr", "msSupPr"),
 }
