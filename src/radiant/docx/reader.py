@@ -17,6 +17,9 @@ from radiant.symbols import symbol, symbols
 SLIVER = 6
 """比这还窄的列看不见, 单位是二十分之一磅"""
 
+PAGE_NUMBER = re.compile(r"\W*(?:第[\W\d]*页|page\b)?\W*(?:(?:共|of\b)[\W\d]*页?)?\W*", re.IGNORECASE)
+"""页码不写, 它旁边只剩这些字的一行也就不用写: 第 页 共 5 页"""
+
 DOT = {"0", "1", ".05pt"}
 """旧式图形的长宽都是这样, 就只是一个点。不带单位的是所在那一组的坐标"""
 
@@ -98,7 +101,7 @@ class Reader:
             if place != tag or not enabled.get(kind, True):  # 没写或写错种类的, Word 当成平常的
                 continue
             content = self.lines(without_unfinished(self.package.parse(path)))
-            content = [line for line in content if re.search(r"\w", line)]
+            content = [line for line in content if not PAGE_NUMBER.fullmatch(line)]
             if content not in self.written:
                 self.written.append(content)
                 lines += content
