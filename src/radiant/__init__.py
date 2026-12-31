@@ -5,7 +5,7 @@ __all__ = ["ReadError", "read"]
 
 
 def read(data: bytes) -> str:
-    """把 docx、xlsx 或 PDF 读成 Markdown, 内容和人打开时看到的一致
+    """把 Word、xlsx 或 PDF 读成 Markdown, 内容和人打开时看到的一致
 
     读不了就抛 ReadError
     """

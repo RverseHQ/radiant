@@ -41,11 +41,6 @@ class Styles:
                 found = self.inherit(style, path)
         return found
 
-    def is_on(self, run: Element, name: str, style: str | None) -> bool:
-        """run 的开关设置, style 是所在段落的样式"""
-
-        return name in self.switches(run, style)
-
     def is_struck(self, run: Element, style: str | None) -> bool:
         """有单删除线或双删除线"""
 
