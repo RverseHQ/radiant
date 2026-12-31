@@ -40,6 +40,7 @@ SYMBOLS = {
         "J": "☺",
         "L": "☹",
         "(": "☎",
+        **dict(zip(map(chr, range(0x80, 0x96)), "⓪①②③④⑤⑥⑦⑧⑨⑩⓿❶❷❸❹❺❻❼❽❾❿", strict=True)),
     },
     "Wingdings 2": {"¢": "■", "£": "☐", "R": "☑", "Q": "☒", "S": "☒", "T": "☒", "P": "✓", "O": "✗"},
     "Webdings": {"a": "✓", "r": "✗", "c": "☐"},
@@ -52,7 +53,8 @@ SYMBOLS = {
 def symbol(font: str, code: int) -> str:
     """符号字体里的一个图形, 不常见的当图片。编码写成 00A8 和 F0A8 的都有"""
 
-    return SYMBOLS.get(font, {}).get(chr(code & 0xFF), IMAGE)
+    character = chr(code & 0xFF)
+    return " " if character == " " else SYMBOLS.get(font, {}).get(character, IMAGE)
 
 
 def symbols(font: str, text: str) -> str:
@@ -63,7 +65,7 @@ def symbols(font: str, text: str) -> str:
 
     shown = ""
     for character in text:
-        if "\uf021" <= character <= "\uf0ff":
+        if "\uf020" <= character <= "\uf0ff":
             shown += symbol(font, ord(character))
         else:
             shown += SYMBOLS[font].get(character, character)
