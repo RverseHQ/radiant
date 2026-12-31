@@ -35,8 +35,8 @@ WORD_2 = b"\xdb\xa5", b"\x9b\xa5"
 class Package:
     """把 .doc 翻译成 docx 的各个部件, 只写读法会看的元素"""
 
-    def __init__(self, data: bytes) -> None:
-        self.text = open_text(data)
+    def __init__(self, files: dict[str, bytes]) -> None:
+        self.text = open_text(files)
         fonts = read_fonts(self.text.table("fonts"))
         styles = read_styles(self.text.table("styles"), fonts)
         self.stories = Stories(self.text, fonts, Styles(styles))
@@ -107,14 +107,19 @@ class Package:
                     SubElement(section, tag, type=kind, id=path)
 
 
-def open_text(data: bytes) -> Text:
-    """按版本选读法"""
+def open_files(data: bytes) -> dict[str, bytes]:
+    """里面的各个文件, 主要的是 worddocument"""
 
     files = {"worddocument": data} if data.startswith(WORD_2) else streams(data)
     if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
         raise EncryptedError("文件有密码")
     if "worddocument" not in files:
         raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
+    return files
+
+
+def open_text(files: dict[str, bytes]) -> Text:
+    """按版本选读法"""
 
     main = files["worddocument"]
     if main[11] & 1:

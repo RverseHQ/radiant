@@ -13,6 +13,9 @@ from radiant.package import Package, parse_xml
 OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"\xdb\xa5", b"\x9b\xa5"
 """旧版 Office 文件和有密码的文件的开头, 后两个是 Word 2 和 Word 1"""
 
+WORD_MARK = b"\xa5"
+"""各版 Word 自己存的正文, 第二个字节都是它"""
+
 RTF = b"{\\rt"
 """RTF 的开头"""
 
@@ -47,7 +50,9 @@ def read(data: bytes) -> str:
     """把 Word 或 xlsx 读成 Markdown, .doc 里面实际是 RTF、网页或 XML 的也行"""
 
     if data.startswith(OLD):
-        return doc.read(data)
+        files = doc.open_files(data)
+        main = files["worddocument"]
+        return doc.read(files) if main[1:2] == WORD_MARK else read(main)  # Java 导出的常是把网页装进 .doc 的壳
     if data.startswith(RTF):
         return rtf.read(data)
 
