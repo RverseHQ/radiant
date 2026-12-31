@@ -54,7 +54,7 @@ class Package:
         self.margins: dict[str, tuple[int, int]] = {}
         """各个页眉页脚从哪里到哪里"""
         self.add_sections()
-        self.root = Element("document")
+        self.root = Element("document", space="preserve")
         self.stories.fill(SubElement(self.root, "body"), 0, self.text.starts["footnotes"])
 
     def part(self, kind: str) -> Element:

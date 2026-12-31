@@ -40,7 +40,7 @@ class Package:
         self.has_footnotes = False
         """文件头说明了脚注放在哪里"""
 
-        self.root = Element("document")
+        self.root = Element("document", space="preserve")
         body = SubElement(self.root, "body")
         Story(self, body).read_all(parse(data))
         body.append(self.section)

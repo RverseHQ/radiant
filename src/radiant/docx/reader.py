@@ -18,7 +18,7 @@ from radiant.symbols import PRIVATE, standard, symbol, symbols
 SLIVER = 6
 """比这还窄的列看不见, 单位是二十分之一磅"""
 
-PAGE_NUMBER = re.compile(r"\W*(?:第[\W\d]*页|page\b)?\W*(?:(?:共|of\b)[\W\d]*页?)?\W*", re.IGNORECASE)
+PAGE_NUMBER = re.compile(r"\W*(?:第[\W\d]*页|page)?\W*(?:(?:共|of)[\W\d]*页?)?\W*", re.IGNORECASE)
 """页码不写, 它旁边只剩这些字的一行也就不用写: 第 页 共 5 页"""
 
 DOT = {"0", "1", ".05pt"}
@@ -58,6 +58,8 @@ class Reader:
         self.notes = Notes(package)
         self.autonumbers = AutoNumbers(self.styles)
         self.fields = Fields(self.autonumbers)
+        self.spaces = package.root.get("space", "")
+        """整份文档首尾的空白怎么算, Word 2003 XML 写在最外层, 别的写在每段字上"""
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
         self.kinds: dict[tuple[str | None, ...], Kind] = {}
         """见过的各种段落设置"""
@@ -228,7 +230,7 @@ class Reader:
                     case "footnoteReference" | "endnoteReference" | "commentReference":
                         text += self.notes.add(element, self.one_line(self.notes.content(element)))
                     case _:
-                        shown = _character(element, font)
+                        shown = _character(element, font, self.spaces)
                         if not CAPITALS.isdisjoint(switches):
                             shown = capitals(shown)
                 if is_raised and shown:
@@ -310,12 +312,15 @@ def _is_unseen(drawing: Element) -> bool:
     return look.get("visibility") == "hidden" or DOT >= {look.get("width"), look.get("height")}
 
 
-def _character(element: Element, font: str) -> str:
+def _character(element: Element, font: str, spaces: str) -> str:
     """用这种字体写的一个元素看上去是什么字, 看不见的是空串"""
 
     match element.tag:
         case "t" | "delText":
-            return symbols(font, (element.text or "").replace("\n", " "))
+            text = element.text or ""
+            if element.get("space", spaces) != "preserve":  # 没说要保留, 首尾的空白就只是 XML 的排版, 中文空格不算
+                text = text.strip(" \t\r\n")
+            return symbols(font, text.replace("\n", " "))
         case "sym":
             return symbol(element.get("font", ""), int(element.attrib["char"], 16))
         case "symEx":  # 表情, 旁边备用的写法才是普通的字

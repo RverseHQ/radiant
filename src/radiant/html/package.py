@@ -55,7 +55,7 @@ class Package:
 
         self.linked: dict[str, tuple[str, str]] = {}
         self.margins: dict[str, Element] = {}
-        self.root = Element("document")
+        self.root = Element("document", space="preserve")
         self.root.append(page.body)
         for n, (_, page_settings) in reversed([*enumerate(page.pages)]):
             section = self.add_section(page_settings, page.margins, elsewhere)
