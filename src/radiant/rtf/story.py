@@ -105,8 +105,6 @@ class Story:
         """现在的段落的设置"""
         self.old_list: str | None = None
         """现在的段落的老式编号"""
-        self.script = ""
-        """后面写的字体给哪种字用, 空的是都用"""
         self.fallback = 1
         """每个 \\u 后面跟着几个给老软件看的字"""
         self.skipping = 0
@@ -134,10 +132,10 @@ class Story:
     def read(self, group: Group) -> None:
         """读一组, 里面改的样子出了组就作废"""
 
-        kept = self.look, self.layout, self.old_list, self.script, self.fallback
+        kept = self.look, self.layout, self.old_list, self.fallback
         self.look, self.layout = self.look.copy(), self.layout.copy()
         self.read_items(group)
-        self.look, self.layout, self.old_list, self.script, self.fallback = kept
+        self.look, self.layout, self.old_list, self.fallback = kept
 
     def read_items(self, group: Group) -> None:
         """依次读一组里的东西"""
@@ -174,15 +172,9 @@ class Story:
 
         match name:
             case "f":
-                self.look["font"] = number
-                if self.script in ("", "loch"):
-                    self.look["low"] = number
-            case "af" if self.script == "loch":
-                self.look["low"] = number
-            case "loch" | "hich" | "dbch" | "rtlch":
-                self.script = name
-            case "ltrch":
-                self.script = ""
+                self.look["font"] = self.look["western_font"] = number
+            case "font" | "western_font":
+                self.look[name] = number
             case "u":
                 self.add_text(chr(number & 0xFFFF))
                 self.skipping = self.fallback
@@ -191,7 +183,7 @@ class Story:
             case "striked":
                 self.look["dstrike"] = number
             case "plain":
-                self.look, self.script = {}, ""
+                self.look = {}
             case "pard":
                 self.layout, self.old_list = {}, None
             case "intbl":
@@ -355,7 +347,7 @@ class Story:
             self.run = SubElement(parent, "r")
             self.run_look = self.look.copy()
             about = self.add_look(self.run)
-            symbols = next((font for font in (self.font(), self.font("low")) if font.is_symbol), None)
+            symbols = next((font for font in (self.font(), self.font("western_font")) if font.is_symbol), None)
             if symbols:
                 SubElement(about, "rFonts", ascii=symbols.name)
         return self.run

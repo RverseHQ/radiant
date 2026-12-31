@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterator
 from typing import NamedTuple
 
 from radiant.errors import DamagedError
@@ -6,14 +7,14 @@ from radiant.errors import DamagedError
 TOKEN = (
     rb"\{(?=[\r\n]*(\\\*)?[\r\n]*(?:\\([a-zA-Z]+))?)"  # 组的开头, 往后看一眼有没有星号和它的名字
     rb"|(\})"
-    rb"|((?:\\[a-zA-Z]+(?:-?\d+)? ?[\r\n]*)+)"
-    rb"|((?:%b[^\\{}]|\\'[0-9a-fA-F]{2}|\\[\\{}])+)"
+    rb"|((?:\\[a-zA-Z]++(?:-?\d++)? ?[\r\n]*+)++)"
+    rb"|((?:%b(?:\\'[0-9a-fA-F]{2})++|\\[\\{}])++)"
     rb"|\\([^a-zA-Z])"
 )
 """一个记号: 组的开头或结尾, 连着的几个控制字, 文字, 或反斜杠带一个符号"""
 
-TOKENS = re.compile(TOKEN % b"", re.DOTALL)
-DOUBLE_BYTE_TOKENS = re.compile(TOKEN % rb"[\x81-\xfe][\x40-\xfe]|", re.DOTALL)
+TOKENS = re.compile(TOKEN % rb"[^\\{}]++|", re.DOTALL)
+DOUBLE_BYTE_TOKENS = re.compile(TOKEN % rb"[^\\{}\x81-\xfe]++|[\x81-\xfe][\x40-\xfe]|[\x81-\xfe]|", re.DOTALL)
 """直接写着双字节的字的文件用后一种, 花括号和反斜杠可能是一个字的后一半"""
 
 DOUBLE_BYTE = re.compile(rb"\\(?:ansicpg(?:932|936|949|950)|fcharset(?:128|129|134|136))\b")
@@ -41,6 +42,25 @@ SKIPPED = {
     *("mlimLowPr", "mlimUppPr", "mmPr", "mnaryPr", "mphantPr", "mradPr", "msPrePr", "msSubPr", "msSubSupPr", "msSupPr"),
 }
 """里面没有人看得见的字的组, 图片只看有没有"""
+
+IGNORED = {
+    *(b"fcs", b"fs", b"afs", b"insrsid", b"cf", b"lang", b"langfe", b"kerning", b"brdrs", b"brdrw", b"brdrcf", b"li", b"lin"),
+    *(
+        b"ri",
+        b"rin",
+        b"fi",
+        b"faauto",
+        b"aspalpha",
+        b"aspnum",
+        b"wrapdefault",
+        b"adjustright",
+        b"nowidctlpar",
+        b"sl",
+        b"slmult",
+    ),
+    *(b"revauth", b"revdttm", b"revauthdel", b"revdttmdel"),
+}
+"""最常见的只管样子的控制字, 早扔掉快一些"""
 
 STARRED = {
     *("listtable", "listoverridetable", "nesttableprops", "fldinst", "formfield", "atnauthor", "annotation", "pn", "ud"),
@@ -82,7 +102,7 @@ def parse(data: bytes) -> Group:
                     return inside
             case 4:
                 if token[4] not in known:
-                    known[token[4]] = [Word(name.decode(), int(n) if n else None) for name, n in WORD.findall(token[4])]
+                    known[token[4]] = list(read_words(token[4]))
                 inside += known[token[4]]
             case 5:
                 inside.append(ESCAPES.sub(unescape, token[5]))
@@ -99,6 +119,25 @@ def parse(data: bytes) -> Group:
                 else:
                     groups.append(group)
     raise DamagedError("文件不完整")  # Word 也不打开
+
+
+def read_words(data: bytes) -> Iterator[Word]:
+    """连着的几个控制字。字体给每种文字各写一遍, 占了大半, 这里只留现在的字用的和西文字用的"""
+
+    script = b""
+    for name, number in WORD.findall(data):
+        match name:
+            case b"loch" | b"hich" | b"dbch" | b"rtlch" | b"ltrch":
+                script = name
+                continue
+            case b"af" if script == b"loch":
+                name = b"western_font"
+            case b"af":
+                continue
+            case b"f" if script in (b"hich", b"dbch"):
+                name = b"font"
+        if name not in IGNORED:
+            yield Word(name.decode(), int(number) if number else None)
 
 
 def children(group: Group, name: str) -> list[Group]:
