@@ -82,8 +82,7 @@ class Package:
         source = ENTITY.sub(lambda entity: entity[0] if entity[1] in ENTITIES else f"&amp;{entity[1]}", source)
         start = HTML.search(source)
         builder = Builder(self.sheet, self.lists, has_body=BODY.search(source) is not None)
-        builder.feed(source[start.start() :] if start else source)
-        builder.close()
+        builder.read(source[start.start() :] if start else source)
         return builder
 
     def add_section(self, settings: Settings, here: dict[str, Element], elsewhere: dict[str, Element]) -> Element:

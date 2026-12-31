@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterable
 
 type Settings = dict[str, str]
 """CSS 设置, 名字都是小写"""
@@ -34,16 +35,20 @@ class Sheet:
                     *outer, last = selector.lower().split()
                     self.rules.setdefault(last, []).append((outer, settings))
 
-    def settings(self, names: list[str], outside: list[list[str]]) -> Settings:
+    def settings(self, names: list[str], outside: Iterable[list[str]]) -> Settings:
         """一个标签从样式表得到的设置, outside 是它外面各层标签的名字"""
 
         found: Settings = {}
-        for name in names:
-            for outer, settings in self.rules.get(name, ()):
-                around = iter(outside)
-                if all(any(part in layer for layer in around) for part in outer):
-                    found |= settings
+        for outer, settings in self.matching(names):
+            around = iter(outside)
+            if all(any(part in layer for layer in around) for part in outer):
+                found |= settings
         return found
+
+    def matching(self, names: list[str]) -> list[tuple[list[str], Settings]]:
+        """说到这个标签的规则, 还没看外层对不对得上"""
+
+        return [rule for name in names for rule in self.rules.get(name, ())]
 
 
 def names(tag: str, attributes: dict[str, str]) -> list[str]:

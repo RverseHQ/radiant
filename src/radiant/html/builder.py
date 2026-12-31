@@ -1,14 +1,14 @@
 from collections.abc import Container
 from dataclasses import replace
-from html.parser import HTMLParser
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.docx.formulas import marks
 from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, names, plain, read_settings
 from radiant.html.lists import Lists
-from radiant.html.look import STRUCK
+from radiant.html.look import STRUCK, Look
 from radiant.html.tables import Table
+from radiant.html.tags import Tag, split
 from radiant.html.writer import Open, Writer
 
 VOID = {"area", "base", "br", "col", "embed", "frame", "hr", "img", "input", "link", "meta", "param", "source", "wbr"}
@@ -57,15 +57,28 @@ COLUMNS = 63
 """Word 的表格最多这么多列"""
 
 
-class Builder(HTMLParser):
+class Style:
+    """一个标签的样式, 写得一模一样的标签共用"""
+
+    def __init__(self, tag: str, attributes: dict[str, str], sheet: Sheet) -> None:
+        self.names = names(tag, attributes)
+        self.own = read_settings(attributes.get("style", ""))
+        self.settings = sheet.settings(self.names, []) | self.own
+        self.depends = any(outer for outer, _ in sheet.matching(self.names))
+        """样式表里有要看外层的规则, 每次都得重算"""
+        self.looks: dict[Look, Look] = {}
+        """外面的样子 -> 里面的样子"""
+
+
+class Builder:
     """把网页写成 docx 那样的段落和表格"""
 
     def __init__(self, sheet: Sheet, lists: Lists, has_body: bool) -> None:
-        super().__init__()
         self.sheet = sheet
         self.lists = lists
         self.has_body = has_body
         """有没有写 body 标签, 没写也能看"""
+        self.styles: dict[Tag, Style] = {}
         self.is_over = False
         """整个网页已经结束, 后面再接一个网页也看不见"""
 
@@ -86,15 +99,29 @@ class Builder(HTMLParser):
 
         return self.opens[-1]
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def read(self, source: str) -> None:
+        """从头读到尾"""
+
+        for item in split(source):
+            if isinstance(item, str):
+                self.add_data(item)
+            elif item.is_end:
+                self.end_tag(item.name)
+            else:
+                self.start_tag(item)
+                if item.is_closed and ":" in item.name:  # 只有带前缀的真能这样结束, <p/> 就是 <p>
+                    self.end_tag(item.name)
+        self.leave(1)  # 没写结尾的都到此为止
+
+    def start_tag(self, item: Tag) -> None:
         """标签的开头"""
 
+        tag, attributes = item.name, item.attributes
         if self.top.unseen and (tag != "body" or self.is_over):
             if tag not in VOID:
                 self.opens.append(replace(self.top, tag=tag, finish=None))
             return
 
-        attributes = {name: value or "" for name, value in reversed(attrs)}  # 写了两遍的, 前面的算数
         if "v:shape" in attributes:  # 文本框里的字也可以写在图形外面, 用 div 指明是哪个图形
             tag = BOX
         self.end_unfinished(tag)
@@ -103,15 +130,20 @@ class Builder(HTMLParser):
         if tag in BLOCKS:
             self.writer.end_paragraph()
 
-        called = names(tag, attributes)
-        settings = self.sheet.settings(called, [outer.names for outer in self.opens])
-        settings |= read_settings(attributes.get("style", ""))
+        if item not in self.styles:
+            self.styles[item] = Style(tag, attributes, self.sheet)
+        style = self.styles[item]
+        settings = style.settings
+        if style.depends:
+            settings = self.sheet.settings(style.names, [outer.names for outer in self.opens]) | style.own
         if tag in VOID:
             self.add_void(tag, settings)
             return
 
-        look = self.top.look.inside(tag, attributes, settings)
-        self.opens.append(replace(self.top, tag=tag, names=called, look=look, finish=None))
+        outside = self.top.look
+        if style.depends or outside not in style.looks:
+            style.looks[outside] = outside.inside(tag, attributes, settings)
+        self.opens.append(replace(self.top, tag=tag, names=style.names, look=style.looks[outside], finish=None))
         if tag in BLOCKS:
             self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):
@@ -121,14 +153,7 @@ class Builder(HTMLParser):
         else:
             self.start_inline(tag, settings)
 
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """带 / 的标签。只有带前缀的真能这样结束, <p/> 就是 <p>"""
-
-        self.handle_starttag(tag, attrs)
-        if ":" in tag:
-            self.handle_endtag(tag)
-
-    def handle_endtag(self, tag: str) -> None:
+    def end_tag(self, tag: str) -> None:
         """标签的结尾"""
 
         tags = {tag, BOX} if tag == "div" else {tag}
@@ -140,19 +165,13 @@ class Builder(HTMLParser):
         if tag == "html" and all(outer.tag != "html" for outer in self.opens):
             self.is_over = True
 
-    def handle_data(self, data: str) -> None:
+    def add_data(self, data: str) -> None:
         """标签之间的字"""
 
         if self.top.tag == "w:data" and self.writer.fields:
             read_form(self.writer.fields[-1], bytes.fromhex(data))
         if not self.top.unseen:
             self.writer.add_data(data)
-
-    def close(self) -> None:
-        """读完了, 没写结尾的都到此为止"""
-
-        super().close()
-        self.leave(1)
 
     def end_unfinished(self, tag: str) -> None:
         """有些标签可以不写结尾, 到这个标签为止"""
