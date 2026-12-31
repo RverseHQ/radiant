@@ -100,11 +100,21 @@ class Reader:
         """表格各行, 合并的格只在左上角写一次, 其余留空"""
 
         rows = []
+        merged: set[tuple[int, int]] = set()  # 上一行里上下合并的格, 从第几列起占几列
         for row in _blocks(table):
             cells = [""] * int(value(row, "trPr/gridBefore") or 0)
+            above, merged = merged, set()
+            beside = False  # 左边的格是不是左右合并的
             for cell in _blocks(row):
-                cells.append("" if _is_covered(cell) else self.one_line(cell))
-                cells += [""] * (int(value(cell, "tcPr/gridSpan") or 1) - 1)
+                place = len(cells), int(value(cell, "tcPr/gridSpan") or 1)
+                down, across = find(cell, "tcPr/vMerge"), find(cell, "tcPr/hMerge")
+                # 说是并进了别的格, 那边却没有能并的, 就还看得见
+                covered = (_continues(down) and place in above) or (_continues(across) and beside)
+                cells.append("" if covered else self.one_line(cell))
+                cells += [""] * (place[1] - 1)
+                beside = across is not None
+                if down is not None:
+                    merged.add(place)
             rows.append(cells)
         return rows
 
@@ -244,8 +254,7 @@ def _font(run: Element) -> str:
     return "" if fonts is None else fonts.get("ascii", "")
 
 
-def _is_covered(cell: Element) -> bool:
-    """是不是被上面或左边的格合并掉了"""
+def _continues(merge: Element | None) -> bool:
+    """是不是接着合并, 而不是合并的第一格"""
 
-    merges = find(cell, "tcPr/vMerge"), find(cell, "tcPr/hMerge")
-    return any(merge is not None and merge.get("val") != "restart" for merge in merges)
+    return merge is not None and merge.get("val") != "restart"
