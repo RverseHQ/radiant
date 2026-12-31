@@ -165,8 +165,11 @@ def read_row(settings: Settings, last: Settings) -> Row:
     layout = settings.get("cells", bytes(3))
     count = layout[0]
     merges = [
-        # 每格 20 个字节, 开头是合并。2 是并进了左边的格, 规范把它和 1 写反了
-        ("continue" if merge & 2 else "", ("restart" if merge & 0x40 else "continue") if merge & 0x20 else "")
+        # 每格 20 个字节, 开头是合并。横着的 1 是首格, 2 是并进了左边的, 规范写反了
+        (
+            ("", "restart", "continue", "continue")[merge & 3],
+            ("restart" if merge & 0x40 else "continue") if merge & 0x20 else "",
+        )
         for merge in layout[3 + count * 2 :: 20]
     ]
 

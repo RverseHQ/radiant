@@ -104,13 +104,20 @@ class Table:
             self.identity = settings.identity
 
         row = Element("tr")
-        for cell, merges in zip(self.cells, [*settings.merges, *[NOT_MERGED] * len(self.cells)]):
+        edges = [*settings.edges[:1]]
+        beside = ""  # 左边的格怎么合并的
+        for n, (cell, (across, down)) in enumerate(zip(self.cells, [*settings.merges, *[NOT_MERGED] * len(self.cells)])):
+            right = settings.edges[n + 1 : n + 2]  # 坏文件里边可能不够
+            if across == "continue" and beside:  # 并进了左边的格, 中间那条边也就没有了
+                edges[-1:] = right or edges[-1:]
+                continue
+            beside = across
+            edges += right
             about = SubElement(cell, "tcPr")
-            for name, merge in zip(("hMerge", "vMerge"), merges):
-                if merge:
-                    SubElement(about, name, val=merge)
+            if down:
+                SubElement(about, "vMerge", val=down)
             row.append(cell)
-        self.rows.append((row, settings.edges))
+        self.rows.append((row, edges))
         self.cells = []
 
     def finish(self) -> None:
@@ -127,6 +134,6 @@ class Table:
         for row, edges in self.rows:
             columns = [bisect_right(grid, edge) - 1 for edge in edges]
             for about, (left, right) in zip(row.iterfind("tc/tcPr"), pairwise(columns)):
-                SubElement(about, "gridSpan", val=str(right - left))
+                SubElement(about, "gridSpan", val=str(max(right - left, 1)))  # 写成没有宽度的格, Word 会撑开
             SubElement(SubElement(row, "trPr"), "gridBefore", val=str(columns[0]))
         self.rows = []
