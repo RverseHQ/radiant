@@ -29,8 +29,8 @@ ESCAPES = re.compile(rb"(?:\\'[0-9a-fA-F]{2})+|\\[\\{}]|[\r\n]+")
 ESCAPED = re.compile(rb"\\[\\{}]")
 """不是组的边界的花括号, 和让人误会的反斜杠"""
 
-PICTURE_DATA = re.compile(rb"(?:^|[\s}])[0-9a-fA-F][0-9a-fA-F\s]*$")
-"""图片组的末尾是十六进制的数据, 没有的话只是一条横线之类的占位"""
+HORIZONTAL_LINE = b"fHorizRule"
+"""横线也存成图片, 带着这个设置"""
 
 BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
@@ -113,8 +113,8 @@ def parse(data: bytes) -> Group:
                 inside.append(group)
                 if group.name in SKIPPED or token[1] and group.name not in STARRED:
                     end = end_of_group(data, token.end())
-                    if group.name == "pict" and PICTURE_DATA.search(data[max(token.end(), end - 65) : end - 1]):
-                        group.append(Word("data", None))
+                    if group.name == "pict" and data.find(HORIZONTAL_LINE, token.end(), end) < 0:
+                        group.append(Word("picture", None))
                     tokens = pattern.finditer(data, end)
                 else:
                     groups.append(group)
@@ -194,11 +194,11 @@ def end_of_group(data: bytes, at: int) -> int:
 
 
 def without_binary(data: bytes) -> bytes:
-    """直接写进来的原始数据里什么字节都有, 会被误认成花括号, 换成十六进制的两个零"""
+    """去掉直接写进来的原始数据, 里面什么字节都有, 会被误认成花括号"""
 
     pieces = []
     at = 0
     while found := BINARY.search(data, at):
-        pieces.append(data[at : found.start()] + b" ")
+        pieces.append(data[at : found.start()])
         at = found.end() + int(found[1])
-    return b"00".join(pieces) + data[at:]
+    return b"".join(pieces) + data[at:]
