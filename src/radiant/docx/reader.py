@@ -47,6 +47,18 @@ def read(package: Parts) -> str:
     return Reader(package).read()
 
 
+class Line(NamedTuple):
+    """一行里已经读出来的"""
+
+    mark: str
+    """标题前面的 #"""
+    label: str
+    """编号"""
+    text: str
+    in_body: bool
+    """不在格里, 行首的字可能被读成标记"""
+
+
 class Reader:
     """从头到尾读一份文档"""
 
@@ -65,6 +77,8 @@ class Reader:
         """见过的各种段落设置"""
         self.margins: dict[tuple[str, str], str] = {}
         """每一种页眉页脚现在是哪个部件, 一节没有另设的就和上一节相同"""
+        self.begun: Line | None = None
+        """段落标记藏起来的一段, 下一段接着写在同一行"""
         self.written: list[list[str]] = []
         """写过的页眉页脚"""
 
@@ -77,9 +91,9 @@ class Reader:
             about = element.find("pPr")
             ending = None if about is None else about.find("sectPr")  # 一节的设置写在它最后一段里
             if ending is not None:
-                document += self.with_margins(section, ending)
+                document += self.with_margins(section + self.rest(), ending)
                 section = []
-        document += self.with_margins(section, self.body.find("sectPr"))
+        document += self.with_margins(section + self.rest(), self.body.find("sectPr"))
         return "\n\n".join(document + self.notes.at_end) + "\n"
 
     def with_margins(self, section: list[str], settings: Element | None) -> list[str]:
@@ -114,10 +128,10 @@ class Reader:
             case "p":
                 lines = self.paragraph(element, in_body=True)
             case "altChunk":
-                lines = _chunk(element)
+                lines = self.rest() + _chunk(element)
             case _:
-                lines = [write_table(self.rows(element))]
-        return lines + self.notes.take_nearby()
+                lines = [*self.rest(), write_table(self.rows(element))]
+        return lines if self.begun else lines + self.notes.take_nearby()
 
     def lines(self, parent: Element) -> list[str]:
         """单元格、文本框、注和页眉页脚里的内容: 不分标题, 表格的一行写成普通的一行"""
@@ -128,10 +142,10 @@ class Reader:
                 case "p":
                     lines += self.paragraph(element, in_body=False)
                 case "altChunk":
-                    lines += _chunk(element)
+                    lines += self.rest() + _chunk(element)
                 case _:
-                    lines += [" | ".join(row) for row in self.rows(element)]
-        return lines
+                    lines += [*self.rest(), *(" | ".join(row) for row in self.rows(element))]
+        return lines + self.rest() if self.begun else lines
 
     def one_line(self, parent: Element) -> str:
         """里面的内容写成一行"""
@@ -168,6 +182,7 @@ class Reader:
     def paragraph(self, paragraph: Element, in_body: bool) -> list[str]:
         """一段一行, 段里的文本框跟在后面"""
 
+        begun, self.begun = self.begun, None
         about = paragraph.find("pPr")
         if about is None:
             about = NO_SETTINGS
@@ -176,16 +191,25 @@ class Reader:
         label = self.numbering.label(*member, about, style) if member and not _is_break(paragraph, about) else ""
         self.autonumbers.start(about, style)
         text, boxes = self.text(paragraph, style)
-        if label and not text and "vanish" in self.styles.look(about.find("rPr"), style).switches:
-            label = ""  # 段落标记藏起来, 又没有看得见的字, 整段连编号都不显示
-        line = inline(label + powers(PRIVATE.sub(standard, text)))
-        if not line:
+        if not (begun or label or text):
             return boxes
 
-        if in_body:
-            line = line if label else escape_start(line)
-            line = mark + line
-        return [line, *boxes]
+        is_hidden = "vanish" in self.styles.look(about.find("rPr"), style).switches  # 藏起来的是段落标记
+        if begun:
+            mark, label, text = begun.mark, begun.label, begun.text + text  # 编号和标题都看前一段, 这一段的编号不显示
+        elif is_hidden and not text:
+            return boxes  # 整段都藏起来, 编号也不显示
+
+        if is_hidden:
+            self.begun = Line(mark, label, text, in_body)
+            return boxes
+        return _written(mark, label, text, in_body) + boxes
+
+    def rest(self) -> list[str]:
+        """段落标记藏起来, 后面却没有段落可接的那一段"""
+
+        begun, self.begun = self.begun, None
+        return _written(*begun) if begun else []
 
     def kind(self, about: Element) -> Kind:
         """看段落的设置"""
@@ -239,6 +263,17 @@ class Reader:
                     shown = self.fields.keep(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
+
+
+def _written(mark: str, label: str, text: str, in_body: bool) -> list[str]:
+    """一行写成 Markdown, 没有看得见的字就不写"""
+
+    line = inline(label + powers(PRIVATE.sub(standard, text)))
+    if not line:
+        return []
+    if in_body:
+        return [mark + (line if label else escape_start(line))]
+    return [line]
 
 
 def _chunk(element: Element) -> list[str]:
