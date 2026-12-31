@@ -1,6 +1,10 @@
+import re
 from xml.etree.ElementTree import Element
 
 from radiant.package import find, switch, value
+
+HEADING = re.compile(r"(?:heading|标题) ([1-9])", re.IGNORECASE)
+"""内置的标题样式, 级别由名字定, 有的软件不另写大纲级别"""
 
 STRIKES = {"strike", "dstrike"}
 """单删除线和双删除线"""
@@ -25,6 +29,12 @@ class Styles:
         """没写样式的段落用的样式"""
         self.switched_by_default = {setting.tag for setting in root.iterfind("docDefaults/rPrDefault/rPr/*") if switch(setting)}
         """整份文档默认打开的开关"""
+        self.headings = {
+            name: int(heading[1]) - 1
+            for name, style in self.styles.items()
+            if (heading := HEADING.fullmatch(value(style, "name") or ""))
+        }
+        """内置的标题样式的大纲级别"""
         self.inherited: dict[tuple[str | None, str], Element | None] = {}
         """查过的结果, 同样的设置会查上万次"""
         self.switched: dict[tuple[str | None, str | None], set[str]] = {}
@@ -59,6 +69,19 @@ class Styles:
             style = value(self.styles[style], "basedOn")
         return line
 
+    def level(self, paragraph: Element, style: str | None) -> int:
+        """段落的大纲级别。用内置标题样式的段落, 自己另写的不算"""
+
+        own = value(paragraph, "pPr/outlineLvl")
+        if own and style not in self.headings:
+            return int(own)
+
+        for name in self.lineage(style):
+            level = self.headings.get(name, value(self.styles[name], "pPr/outlineLvl"))
+            if level is not None:
+                return int(level)
+        return BODY
+
     def find(self, element: Element, path: str, *styles: str | None) -> Element | None:
         """段落或 run 的设置, 没有直接写就依次看各个样式"""
 
@@ -67,11 +90,6 @@ class Styles:
             if found is None:
                 found = self.inherit(style, path)
         return found
-
-    def level(self, paragraph: Element, style: str | None) -> int:
-        """段落的大纲级别"""
-
-        return int(value(self.find(paragraph, "pPr/outlineLvl", style)) or BODY)
 
     def switches(self, run: Element, style: str | None) -> set[str]:
         """run 打开了哪些开关设置, style 是所在段落的样式"""
