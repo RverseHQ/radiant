@@ -38,16 +38,11 @@ CHARACTERS = {
     "rquote": "’",
     "ldblquote": "“",
     "rdblquote": "”",
-    "zwj": "\u200d",
-    "zwnj": "\u200c",
 }
 """用控制字写的字"""
 
-CONTROLS = dict.fromkeys(range(32)) | {9: "\t", 10: " "}
-"""没有样子的字, XML 里也不会有"""
-
-BREAKS = range(11, 15)
-"""用编码写的换行、分页和分栏"""
+CONTROLS = dict.fromkeys(range(32)) | {9: "\t"} | dict.fromkeys(range(10, 15), " ")
+"""XML 里不会有的字, 用编码写的换行和分页当成空格"""
 
 
 class Story:
@@ -138,9 +133,6 @@ class Story:
                 self.look["font"] = self.look["western_font"] = number
             case "font" | "western_font":
                 self.look[name] = number
-            case "u" if number in BREAKS:
-                SubElement(self.current_run(), "br")
-                self.skipping = self.fallback
             case "u":
                 self.add_text(chr(number & 0xFFFF))
                 self.skipping = self.fallback
@@ -219,9 +211,6 @@ class Story:
                 Story(package, SubElement(self.current_run(), "txbxContent")).read_all(group)
             case "sp":
                 self.read_shape_setting(group)
-            case "upr":
-                for better in children(group, "ud"):
-                    self.read(better)
             case "nesttableprops":
                 outer, self.row = self.row, RowSettings()
                 self.read(group)

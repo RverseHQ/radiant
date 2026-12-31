@@ -3,8 +3,8 @@ from radiant.tables import Row
 MERGES = {"clmgf": (0, "restart"), "clmrg": (0, "continue"), "clvmgf": (1, "restart"), "clvmrg": (1, "continue")}
 """格的合并: 横着还是竖着, 开头还是接着上一格"""
 
-IDENTITY = "tph", "tpv", "tpos", "tdfrmtxt", "tabsnoovrlp", "rtlrow", "trautofit"
-"""整张表才有的设置的开头: 浮动的位置, 方向, 列宽随不随内容。另外还有样式 ts"""
+IDENTITY = "tph", "tpv", "tpos", "trautofit"
+"""整张表才有的设置的开头: 浮动的位置, 列宽随不随内容。另外还有样式 ts"""
 
 
 class RowSettings:

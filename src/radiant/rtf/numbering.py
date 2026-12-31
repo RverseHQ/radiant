@@ -11,10 +11,6 @@ OLD_FORMATS = {
     "pnucltr": "upperLetter",
     "pnlcltr": "lowerLetter",
     "pndbnum": "chineseCounting",
-    "pndbnuml": "chineseLegalSimplified",
-    "pncnum": "decimalEnclosedCircle",
-    "pnzodiac": "ideographTraditional",
-    "pngbnum": "ideographTraditional",
 }
 """老式编号的格式"""
 
@@ -99,7 +95,7 @@ def read_level(group: Group, codec: str) -> dict[str, object]:
     size, text = text[:1], text[1:]
     details = {
         "start": about.get("levelstartat", 0),
-        "numFmt": FORMATS.get(about.get("levelnfcn", about.get("levelnfc", 0)), "decimal"),
+        "numFmt": FORMATS.get(about.get("levelnfc", 0), "decimal"),
         # places 列着第几个字是编号, 那里写的是第几级
         "lvlText": "".join(
             f"%{ord(character) + 1}" if chr(n) in places else character

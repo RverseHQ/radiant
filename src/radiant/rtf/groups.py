@@ -36,8 +36,8 @@ BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
 
 SKIPPED = {
-    *("pict", "colortbl", "info", "filetbl", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "mmathPict"),
-    *("rxe", "txe", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn"),
+    *("pict", "colortbl", "info", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "mmathPict"),
+    *("rxe", "txe"),
     *("mmathPr", "mctrlPr", "maccPr", "mbarPr", "mboxPr", "mborderBoxPr", "mdPr", "meqArrPr", "mfPr", "mfuncPr", "mgroupChrPr"),
     *("mlimLowPr", "mlimUppPr", "mmPr", "mnaryPr", "mphantPr", "mradPr", "msPrePr", "msSubPr", "msSubSupPr", "msSupPr"),
 }
@@ -63,7 +63,7 @@ IGNORED = {
 """最常见的只管样子的控制字, 早扔掉快一些"""
 
 STARRED = {
-    *("listtable", "listoverridetable", "nesttableprops", "fldinst", "formfield", "atnauthor", "annotation", "pn", "ud"),
+    *("listtable", "listoverridetable", "nesttableprops", "fldinst", "formfield", "atnauthor", "annotation", "pn"),
     *("shppict", "shpinst", "do", "moMath", "moMathPara", "footnote"),
 }
 """带星号的组是后来的版本加的, 看不懂就该整组跳过。这些看得懂"""
