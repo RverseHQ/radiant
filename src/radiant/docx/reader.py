@@ -31,7 +31,9 @@ class Reader:
         self.autonumbers = AutoNumbers(self.styles)
         self.fields = Fields(self.autonumbers)
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
-        self.margins: list[list[str]] = []
+        self.margins: dict[tuple[str, str], str] = {}
+        """每一种页眉页脚现在是哪个部件, 一节没有另设的就和上一节相同"""
+        self.written: list[list[str]] = []
         """写过的页眉页脚"""
 
     def read(self) -> str:
@@ -59,15 +61,16 @@ class Reader:
 
         # 首页和偶数页可以单独设, 没启用时文件里也可能留着
         enabled = {"default": True, "first": switch(settings, "titlePg"), "even": self.even_pages}
-        lines = []
         for reference in settings.findall(tag):
-            if not enabled.get(reference.get("type", ""), True):  # 没写或写错种类的, Word 当成平常的
+            self.margins[tag, reference.get("type", "")] = self.package.linked[reference.attrib["id"]][1]
+        lines = []
+        for (place, kind), path in self.margins.items():
+            if place != tag or not enabled.get(kind, True):  # 没写或写错种类的, Word 当成平常的
                 continue
-            _, path = self.package.linked[reference.attrib["id"]]
             content = self.lines(without_unfinished(self.package.parse(path)))
             content = [line for line in content if re.search(r"\w", line)]
-            if content not in self.margins:
-                self.margins.append(content)
+            if content not in self.written:
+                self.written.append(content)
                 lines += content
         return lines
 
