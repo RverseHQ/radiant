@@ -58,8 +58,14 @@ class Tables:
         while len(self.open) > depth:
             table = self.open.pop()
             table.finish()
-            for cell in (*table.cells, table.cell):  # 没有行尾的不是表格, 但字还是要留下
+            for cell in (*table.cells, table.cell):  # 没有行尾就不成一行, 里面是普通的段落
                 self.parent.extend(cell)
+
+    @property
+    def is_in_row(self) -> bool:
+        """最外层的一行读了几格, 还没完"""
+
+        return bool(self.open and self.open[0].cells)
 
     @property
     def parent(self) -> Element:
@@ -89,6 +95,9 @@ class Table:
 
     def end_row(self, settings: Row) -> None:
         """一行读完了"""
+
+        if not self.cells:
+            return
 
         if settings.identity != self.identity:
             self.finish()

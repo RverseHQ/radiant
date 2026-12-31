@@ -1,11 +1,10 @@
+import re
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.errors import DamagedError
-from radiant.rtf.fonts import Font, plain, read_fonts
-from radiant.rtf.groups import Group, parse
-from radiant.rtf.numbering import add_lists, add_series
+from radiant.rtf.fonts import CHINESE, WESTERN, Font, read_fonts
+from radiant.rtf.groups import Group, numbers, parse, plain
+from radiant.rtf.numbering import Numbering
 from radiant.rtf.story import Story
-from radiant.rtf.styles import read_styles
 
 MARGINS = {
     "header": ("headerReference", "default"),
@@ -19,33 +18,35 @@ MARGINS = {
 }
 """各种页眉页脚的组"""
 
-NOTES = {"footnote": "footnotes", "endnote": "endnotes", "comment": "comments"}
-"""三种注和它们的部件"""
+HEADING = re.compile(r"(?:heading|标题) ([1-9])\s*(?:,|$)|(?:title|标题)\s*(?:,|$)", re.IGNORECASE)
+"""标题样式的名字, 逗号后面是别名"""
 
 
 class Package:
     """把 RTF 翻译成 docx 的各个部件, 只写读法会看的元素"""
 
     def __init__(self, data: bytes) -> None:
-        self.codec = "cp1252"
-        """没有说明字符集的字用的"""
+        self.codec = ""
+        """文件头说明的编码"""
         self.fonts: dict[int, Font] = {}
         self.font = 0
         """没有说明字体的字用的"""
-        self.parts = {kind: Element(kind) for kind in (*NOTES.values(), "styles", "numbering", "settings")}
+        self.headings: dict[int, int] = {}
+        """标题样式是第几级, 从 0 开始"""
+        self.numbering = Numbering()
+        self.parts = {kind: Element(kind) for kind in ("footnotes", "endnotes", "comments", "styles", "settings")}
+        self.parts["numbering"] = self.numbering.root
         self.linked: dict[str, tuple[str, str]] = {}
         self.margins: dict[str, Element] = {}
         """各个页眉页脚"""
         self.section = Element("sectPr")
         """现在这一节的设置"""
+        self.has_footnotes = False
+        """文件头说明了脚注放在哪里"""
 
-        outside = parse(data)
-        document = next((item for item in outside if isinstance(item, Group)), None)
-        if document is None:
-            raise DamagedError("RTF 里没有内容")
         self.root = Element("document")
         body = SubElement(self.root, "body")
-        Story(self, body).read_all(document)
+        Story(self, body).read_all(parse(data))
         body.append(self.section)
 
     def part(self, kind: str) -> Element:
@@ -58,18 +59,25 @@ class Package:
 
         return self.margins[path]
 
-    def read_table(self, group: Group) -> None:
-        """正文前面的各张表"""
+    def plain(self, group: Group) -> str:
+        """组里的字, 不管样子"""
 
-        match group.name:
-            case "fonttbl":
-                self.fonts = read_fonts(group, self.codec)
-            case "stylesheet":
-                self.parts["styles"] = read_styles(group, self.codec)
-            case "listtable":
-                add_series(self.parts["numbering"], group, self.codec)
-            case "listoverridetable":
-                add_lists(self.parts["numbering"], group, self.codec)
+        return plain(group, self.codec or WESTERN)
+
+    def add_fonts(self, group: Group) -> None:
+        """字体表。文件头没说明编码, 又有中文字体, 就是中文文件"""
+
+        self.fonts = read_fonts(group, WESTERN)
+        if not self.codec and any(font.codec == CHINESE for font in self.fonts.values()):
+            self.codec = CHINESE
+            self.fonts = read_fonts(group, CHINESE)
+
+    def add_styles(self, group: Group) -> None:
+        """样式表。段落和文字的设置都直接写在正文里, 所以只要知道哪些样式是标题"""
+
+        for style in group:
+            if isinstance(style, Group) and (heading := HEADING.match(self.plain(style).strip(" ;"))):
+                self.headings[numbers(style).get("s", -1)] = int(heading[1] or 1) - 1
 
     def end_section(self) -> Element:
         """现在这一节的设置, 换下一节"""
@@ -89,13 +97,8 @@ class Package:
     def add_note(self, kind: str, group: Group, author: str = "") -> Element:
         """一条注, 返回正文里的标记"""
 
-        notes = self.parts[NOTES[kind]]
+        notes = self.parts[f"{kind}s"]
         name = str(len(notes))
         note = SubElement(notes, "note", id=name, author=author)
         Story(self, note).read_all(group)
         return Element(f"{kind}Reference", id=name)
-
-    def plain(self, group: Group) -> str:
-        """组里的字, 不管样子"""
-
-        return plain(group, self.codec)

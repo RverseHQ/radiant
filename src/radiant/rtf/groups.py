@@ -1,6 +1,8 @@
 import re
 from typing import NamedTuple
 
+from radiant.errors import DamagedError
+
 TOKEN = re.compile(
     rb"\{(?=[\r\n]*(\\\*)?[\r\n]*(?:\\([a-zA-Z]+))?)"  # 组的开头, 往后看一眼有没有星号和它的名字
     rb"|(\})"
@@ -24,15 +26,16 @@ BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
 
 SKIPPED = {
-    *("pict", "colortbl", "info", "filetbl", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "xe", "tc", "tcn"),
-    *("rxe", "txe", "fldtype", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn", "private", "fontemb", "objdata"),
+    *("pict", "colortbl", "info", "filetbl", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "mmathPict"),
+    *("xe", "tc", "tcn", "rxe", "txe", "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn"),
+    *("mmathPr", "mctrlPr", "maccPr", "mbarPr", "mboxPr", "mborderBoxPr", "mdPr", "meqArrPr", "mfPr", "mfuncPr", "mgroupChrPr"),
+    *("mlimLowPr", "mlimUppPr", "mmPr", "mnaryPr", "mphantPr", "mradPr", "msPrePr", "msSubPr", "msSubSupPr", "msSupPr"),
 }
 """里面没有人看得见的字的组, 图片只看有没有"""
 
 STARRED = {
-    *("cs", "ds", "ts", "listtable", "list", "listoverridetable", "nesttableprops", "fldinst", "formfield"),
-    *("annotation", "atnauthor", "shppict", "shpinst", "ud", "pn", "footnote", "do", "dptxbxtext", "shptxt", "fldrslt"),
-    *("moMath", "moMathPara"),
+    *("listtable", "listoverridetable", "nesttableprops", "fldinst", "formfield", "atnauthor", "annotation", "pn", "ud"),
+    *("shppict", "shpinst", "do", "moMath", "moMathPara"),
 }
 """带星号的组是后来的版本加的, 看不懂就该整组跳过。这些看得懂"""
 
@@ -53,7 +56,7 @@ class Group(list["Word | bytes | Group"]):
 
 
 def parse(data: bytes) -> Group:
-    """把 RTF 按花括号读成一层套一层的组"""
+    """把 RTF 按花括号读成一层套一层的组, 返回最外面的一组"""
 
     data = without_binary(data)
     outside = Group("")
@@ -65,8 +68,8 @@ def parse(data: bytes) -> Group:
         match token.lastindex:
             case 3:
                 groups.pop()
-                if len(groups) == 1:  # 整份文档的括号合上了, 后面的不算
-                    break
+                if len(groups) == 1:  # 后面的不算
+                    return inside
             case 4:
                 if token[4] not in known:
                     known[token[4]] = [Word(name.decode(), int(n) if n else None) for name, n in WORD.findall(token[4])]
@@ -82,7 +85,37 @@ def parse(data: bytes) -> Group:
                     tokens = TOKEN.finditer(data, end_of_group(data, token.end()))
                 else:
                     groups.append(group)
-    return outside
+    raise DamagedError("文件不完整")  # Word 也不打开
+
+
+def children(group: Group, name: str) -> list[Group]:
+    """直接在里面的某一种组"""
+
+    return [item for item in group if isinstance(item, Group) and item.name == name]
+
+
+def numbers(group: Group) -> dict[str, int]:
+    """直接在里面的控制字和参数"""
+
+    return {item.name: item.number or 0 for item in group if isinstance(item, Word)}
+
+
+def plain(group: Group, codec: str) -> str:
+    """组里的字, 不管样子"""
+
+    text, fallback, skipping = "", 1, 0
+    for item in group:
+        if isinstance(item, bytes):
+            text += item[skipping:].decode(codec, "replace")
+            skipping = 0
+        elif isinstance(item, Group):
+            text += plain(item, codec)
+        elif item.name == "uc":
+            fallback = item.number or 0
+        elif item.name == "u":
+            text += chr((item.number or 0) & 0xFFFF)
+            skipping = fallback
+    return text
 
 
 def unescape(match: re.Match[bytes]) -> bytes:

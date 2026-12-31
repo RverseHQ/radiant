@@ -2,32 +2,31 @@ from typing import NamedTuple
 
 from radiant.rtf.groups import Group, Word
 
-CHARSETS = {
-    0: 1252,
-    77: 10000,
-    128: 932,
-    129: 949,
-    130: 1361,
-    134: 936,
-    136: 950,
-    161: 1253,
-    162: 1254,
-    163: 1258,
-    177: 1255,
-    178: 1256,
-    186: 1257,
-    204: 1251,
-    222: 874,
-    238: 1250,
-    255: 437,
+CODECS = {
+    77: "mac_roman",
+    128: "cp932",
+    129: "cp949",
+    130: "johab",
+    134: "gbk",
+    136: "cp950",
+    161: "cp1253",
+    162: "cp1254",
+    163: "cp1258",
+    177: "cp1255",
+    178: "cp1256",
+    186: "cp1257",
+    204: "cp1251",
+    222: "cp874",
+    238: "cp1250",
+    255: "cp437",
 }
-"""字体的字符集对应的代码页, 没列的跟着整份文档"""
+"""字体的字符集用什么编码, 没列的不说明编码"""
 
-SYMBOL = 2
-"""符号字体的字符集, 一个字节是一个图形"""
+ANSI, SYMBOL = 0, 2
+"""西文字体, 和符号字体的字符集, 后一种一个字节是一个图形"""
 
-CODECS = {0: "cp1252", 1361: "johab", 10000: "mac_roman", 65001: "utf-8"}
-"""代码页在 Python 里的名字, 没列的是 cp 加数字"""
+CHINESE = "gbk"
+WESTERN = "cp1252"
 
 
 class Font(NamedTuple):
@@ -38,50 +37,34 @@ class Font(NamedTuple):
     is_symbol: bool = False
 
 
-def codec(page: int) -> str:
-    """代码页的解码器"""
+def codec(page: int | None) -> str:
+    """代码页用什么编码, Word 不认得的按西文读"""
 
-    name = CODECS.get(page, f"cp{page}")
-    try:
-        b"".decode(name)
-    except LookupError:
-        return "cp1252"
-    return name
+    return {936: CHINESE, 1361: "johab", 10000: "mac_roman"}.get(page or 0) or (f"cp{page}" if page in PAGES else WESTERN)
 
 
-def plain(group: Group, codec: str) -> str:
-    """组里的字, 不管样子"""
-
-    text, fallback, skipping = "", 1, 0
-    for item in group:
-        if isinstance(item, bytes):
-            text += item[skipping:].decode(codec, "replace")
-            skipping = 0
-        elif isinstance(item, Group):
-            text += plain(item, codec)
-        elif item.name == "uc":
-            fallback = item.number or 0
-        elif item.name == "u":
-            text += chr((item.number or 0) & 0xFFFF)
-            skipping = fallback
-    return text
+PAGES = {437, 850, 874, 932, 949, 950, *range(1250, 1259)}
+"""其余认得的代码页"""
 
 
 def read_fonts(group: Group, default: str) -> dict[int, Font]:
-    """字体表, 每种字体通常自成一组, 老的文件也有连着写的"""
+    """字体表。多数字体自成一组, 也有连着写的
+
+    文字用什么编码由字体决定, default 只用在什么都没说明的字体上
+    """
 
     fonts: dict[int, Font] = {}
-    number, page, is_symbol = 0, default, False
-    items = [item for child in group for item in (child if isinstance(child, Group) else [child])]
-    for item in items:
+    number, own, charset = 0, "", None
+    for item in [item for child in group for item in (child if isinstance(child, Group) else [child])]:
         match item:
             case Word("f", n):
-                number, page, is_symbol = n or 0, default, False
+                number, own, charset = n or 0, "", None
             case Word("fcharset", n):
-                is_symbol = n == SYMBOL
-                page = codec(CHARSETS[n]) if n in CHARSETS else default
-            case Word("cpg", n) if n:
-                page = codec(n)
+                own, charset = CODECS.get(n or 0, ""), n
+            case Word("cpg", n):
+                own = own or codec(n)
             case bytes() if number not in fonts:
-                fonts[number] = Font(item.decode(page, "replace").strip().rstrip(";"), page, is_symbol)
+                # 名字是汉字的, 没写字符集也是中文字体
+                guess = default if item.isascii() or charset == ANSI else CHINESE
+                fonts[number] = Font(item.decode(own or guess, "replace").strip(" ;"), own or guess, charset == SYMBOL)
     return fonts

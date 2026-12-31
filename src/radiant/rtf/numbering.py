@@ -1,8 +1,7 @@
-import re
+from collections.abc import Mapping
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.rtf.fonts import plain
-from radiant.rtf.groups import Group, Word
+from radiant.rtf.groups import Group, children, numbers, plain
 
 FORMATS = {
     1: "upperRoman",
@@ -22,60 +21,103 @@ FORMATS = {
 }
 """编号格式, 没列的都当阿拉伯数字"""
 
-
-def children(group: Group, name: str) -> list[Group]:
-    """直接在里面的某一种组"""
-
-    return [item for item in group if isinstance(item, Group) and item.name == name]
-
-
-def numbers(group: Group) -> dict[str, int]:
-    """直接在里面的控制字和参数"""
-
-    return {item.name: item.number or 0 for item in group if isinstance(item, Word)}
-
-
-def add_series(root: Element, table: Group, codec: str) -> None:
-    """编号的系列"""
-
-    for item in children(table, "list"):
-        series = SubElement(root, "abstractNum", abstractNumId=str(numbers(item).get("listid", 0)))
-        for depth, level in enumerate(children(item, "listlevel")):
-            add_level(series, level, depth, codec)
+OLD_FORMATS = {
+    "pnlvlblt": "bullet",
+    "pnucrm": "upperRoman",
+    "pnlcrm": "lowerRoman",
+    "pnucltr": "upperLetter",
+    "pnlcltr": "lowerLetter",
+    "pndbnum": "chineseCounting",
+    "pndbnuml": "chineseLegalSimplified",
+    "pncnum": "decimalEnclosedCircle",
+    "pnzodiac": "ideographTraditional",
+    "pngbnum": "ideographTraditional",
+}
+"""老式编号的格式"""
 
 
-def add_lists(root: Element, table: Group, codec: str) -> None:
-    """引用系列的列表, 可以单独改掉几级"""
+class Numbering:
+    """编号的两种写法, 都写成 docx 的系列和列表"""
 
-    for item in children(table, "listoverride"):
-        about = numbers(item)
-        element = SubElement(root, "num", numId=str(about.get("ls", 0)))
-        SubElement(element, "abstractNumId", val=str(about.get("listid", 0)))
-        for depth, change in enumerate(children(item, "lfolevel")):
-            settings = numbers(change)
-            override = SubElement(element, "lvlOverride", ilvl=str(depth))
-            if "listoverridestartat" in settings and "levelstartat" in settings:
-                SubElement(override, "startOverride", val=str(settings["levelstartat"]))
-            for level in children(change, "listlevel"):
-                add_level(override, level, depth, codec)
+    def __init__(self) -> None:
+        self.root = Element("numbering")
+        self.old: dict[tuple[str, str, str], str] = {}
+        """连着的老式编号段落用过的列表, 样子相同的接着数"""
+
+    def add_series(self, table: Group, codec: str) -> None:
+        """编号的系列"""
+
+        for item in children(table, "list"):
+            series = SubElement(self.root, "abstractNum", abstractNumId=str(numbers(item).get("listid", 0)))
+            for depth, level in enumerate(children(item, "listlevel")):
+                add_level(series, depth, read_level(level, codec))
+
+    def add_lists(self, table: Group, codec: str) -> None:
+        """引用系列的列表, 可以单独改掉几级"""
+
+        for item in children(table, "listoverride"):
+            about = numbers(item)
+            element = self.add_list(str(about.get("ls", 0)), str(about.get("listid", 0)))
+            for depth, change in enumerate(children(item, "lfolevel")):
+                settings = numbers(change)
+                override = SubElement(element, "lvlOverride", ilvl=str(depth))
+                if "listoverridestartat" in settings and "levelstartat" in settings:
+                    SubElement(override, "startOverride", val=str(settings["levelstartat"]))
+                for level in children(change, "listlevel"):
+                    add_level(override, depth, read_level(level, codec))
+
+    def add_list(self, name: str, series: str) -> Element:
+        """一个列表"""
+
+        element = SubElement(self.root, "num", numId=name)
+        SubElement(element, "abstractNumId", val=series)
+        return element
+
+    def old_list(self, group: Group, codec: str) -> str:
+        """老式编号没有列表, 每段都写着自己的格式。返回这一段算在哪个列表里, 不显示编号的是空的"""
+
+        about = numbers(group)
+        if "pnlvlcont" in about:
+            return ""
+
+        before, after = ("".join(plain(item, codec) for item in children(group, name)) for name in ("pntxtb", "pntxta"))
+        format = next((format for word, format in OLD_FORMATS.items() if word in about), "decimal")
+        look = format, before, after
+        if look not in self.old:
+            name = self.old[look] = f"old {len(self.root)}"
+            self.add_list(name, name)
+            series = SubElement(self.root, "abstractNum", abstractNumId=name)
+            add_level(series, 0, {"start": about.get("pnstart", 0), "numFmt": format, "lvlText": f"{before}%1{after}"})
+        return self.old[look]
 
 
-def add_level(parent: Element, group: Group, depth: int, codec: str) -> None:
+def add_level(parent: Element, depth: int, details: Mapping[str, object]) -> None:
+    """一级编号的格式"""
+
+    level = SubElement(parent, "lvl", ilvl=str(depth))
+    for name, value in details.items():
+        SubElement(level, name, val=str(value))
+
+
+def read_level(group: Group, codec: str) -> dict[str, object]:
     """一级编号的格式"""
 
     about = numbers(group)
-    text = "".join(plain(item, codec) for item in children(group, "leveltext"))
-    level = SubElement(parent, "lvl", ilvl=str(depth))
+    text, places = ("".join(plain(item, codec) for item in children(group, name)) for name in ("leveltext", "levelnumbers"))
+    size, text = text[:1], text[1:]
     details = {
-        "start": about.get("levelstartat", 1),
+        "start": about.get("levelstartat", 0),
         "numFmt": FORMATS.get(about.get("levelnfcn", about.get("levelnfc", 0)), "decimal"),
-        # 第一个字是长度, 小于 9 的是第几级的编号
-        "lvlText": re.sub("[\0-\x08]", lambda place: f"%{ord(place[0]) + 1}", text[1 : 1 + ord(text[0])] if text else ""),
+        # places 列着第几个字是编号, 那里写的是第几级
+        "lvlText": "".join(
+            f"%{ord(character) + 1}" if chr(n) in places else character
+            for n, character in enumerate(text[: ord(size or "\0")], 1)
+            if chr(n) in places or character >= " "
+        ),
         "suff": "nothing" if about.get("levelfollow") == 2 else "tab",
     }
     if about.get("levellegal"):
         details["isLgl"] = 1
     if about.get("levelnorestart"):
         details["lvlRestart"] = 0
-    for name, value in details.items():
-        SubElement(level, name, val=str(value))
+    return details

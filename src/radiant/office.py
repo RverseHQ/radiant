@@ -26,7 +26,7 @@ def read(data: bytes) -> str:
 
     if data.startswith(OLD):
         return doc.read(data)
-    if data.lstrip().startswith(RTF):
+    if data.startswith(RTF):
         return rtf.read(data)
 
     if data.startswith(MAC):
