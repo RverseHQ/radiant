@@ -77,10 +77,13 @@ class Reader:
     def block(self, element: Element) -> list[str]:
         """正文里的一个段落或表格, 里面的注跟在后面"""
 
-        if element.tag == "p":
-            lines = self.paragraph(element, in_body=True)
-        else:
-            lines = [write_table(self.rows(element))]
+        match element.tag:
+            case "p":
+                lines = self.paragraph(element, in_body=True)
+            case "altChunk":
+                lines = _chunk(element)
+            case _:
+                lines = [write_table(self.rows(element))]
         return lines + self.notes.take_nearby()
 
     def lines(self, parent: Element) -> list[str]:
@@ -88,10 +91,13 @@ class Reader:
 
         lines = []
         for element in _blocks(parent):
-            if element.tag == "p":
-                lines += self.paragraph(element, in_body=False)
-            else:
-                lines += [" | ".join(row) for row in self.rows(element)]
+            match element.tag:
+                case "p":
+                    lines += self.paragraph(element, in_body=False)
+                case "altChunk":
+                    lines += _chunk(element)
+                case _:
+                    lines += [" | ".join(row) for row in self.rows(element)]
         return lines
 
     def one_line(self, parent: Element) -> str:
@@ -181,11 +187,17 @@ class Reader:
         return text, boxes
 
 
+def _chunk(element: Element) -> list[str]:
+    """嵌进来的整份文件, 已经读成了 Markdown"""
+
+    return [line for line in (element.text or "").rstrip("\n").split("\n\n") if line]
+
+
 def _blocks(parent: Element) -> Iterator[Element]:
     """依次给出里面的段落、表格、行或格, 不管外面包了几层内容控件"""
 
     for element in parent:
-        if element.tag in ("p", "tbl", "tr", "tc"):
+        if element.tag in ("p", "tbl", "tr", "tc", "altChunk"):
             yield element
         else:
             yield from _blocks(element)

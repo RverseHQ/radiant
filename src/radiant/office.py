@@ -7,6 +7,7 @@ from zipfile import BadZipFile, ZipFile
 from radiant import doc, docx, html, rtf, xlsx
 from radiant.docx import word2003
 from radiant.errors import DamagedError, UnsupportedError
+from radiant.markdown import escape_start, inline
 from radiant.package import Package, parse_xml
 
 OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"\xdb\xa5", b"\x9b\xa5"
@@ -68,7 +69,24 @@ def read(data: bytes) -> str:
         if data.startswith(ZIP):
             raise DamagedError("文件损坏或不完整") from e
         raise UnsupportedError("不是 Office 文件或 PDF") from e
-    return read_package(Package(archive.NameToInfo, lambda path: parse_xml(archive.read(path))))
+    package = Package(archive.NameToInfo, lambda path: parse_xml(archive.read(path)))
+    chunks = {name: path for name, (kind, path) in package.linked.items() if kind == "aFChunk"}
+    for element in package.root.iter("altChunk") if chunks else ():
+        element.text = read_chunk(archive.read(chunks[element.attrib["id"]]))
+    return read_package(package)
+
+
+def read_chunk(data: bytes) -> str:
+    """嵌在正文里的整份文件, Word 打开时才并进来, 可以是它认识的任何格式, 都不是就是纯文本"""
+
+    try:
+        return read(data)
+    except UnsupportedError:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("gb18030", "replace")
+        return "\n\n".join(escape_start(inline(line)) for line in text.splitlines())
 
 
 def read_package(package: Package) -> str:
