@@ -83,7 +83,7 @@ class Stories:
         """一个段落, 到段落标记为止"""
 
         element = Element("p")
-        style = str(settings["pStyle"])
+        style = str(settings.get("pStyle", 0))
         about = add_paragraph_settings(element, settings)
         look = self.looks[bisect_right(self.starts, mark) - 1]
         own = add_run_settings(about, look, self.fonts, self.styles, style)
@@ -120,7 +120,7 @@ class Stories:
             if look.get("is_field_data"):
                 if self.fields:
                     add_form(self.fields[-1], data)
-            elif look.get("is_object") or is_picture(data):  # 对象的图和它自己存在一起
+            elif look.get("is_object") or data and is_picture(data):  # 对象的图和它自己存在一起
                 SubElement(run, "pic")
         elif text == SYMBOL_MARK and "symbol" in look:
             code, font = divmod(look["symbol"], 1 << 16)
