@@ -54,7 +54,7 @@ class Table:
         """从上面伸下来的格, 按所在的列找"""
         for cells in self.rows:
             row = SubElement(self.element, "tr")
-            waiting = cells[::-1]
+            waiting = cells[::-1] or [Cell()]  # 没有格的行也占一格, 上面伸下来的占满时就多出一列
             below = {}
             column = 0
             while waiting or max(above, default=-1) >= column:
