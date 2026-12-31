@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.look import PLAIN, Look
@@ -41,6 +42,11 @@ class Open:
     unseen: bool = False
     finish: Callable[[], None] | None = None
     """结束时要做的事"""
+
+    def inside(self, **changes: Any) -> Open:
+        """里面一层标签, 没说的都和这一层一样。标准库的 replace 慢三倍"""
+
+        return Open(**self.__dict__ | {"finish": None} | changes)
 
 
 class Writer:

@@ -119,7 +119,7 @@ class Builder:
         tag, attributes = item.name, item.attributes
         if self.top.unseen and (tag != "body" or self.is_over):
             if tag not in VOID:
-                self.opens.append(replace(self.top, tag=tag, finish=None))
+                self.opens.append(self.top.inside(tag=tag))
             return
 
         if "v:shape" in attributes:  # 文本框里的字也可以写在图形外面, 用 div 指明是哪个图形
@@ -143,7 +143,7 @@ class Builder:
         outside = self.top.look
         if style.depends or outside not in style.looks:
             style.looks[outside] = outside.inside(tag, attributes, settings)
-        self.opens.append(replace(self.top, tag=tag, names=style.names, look=style.looks[outside], finish=None))
+        self.opens.append(self.top.inside(tag=tag, names=style.names, look=style.looks[outside]))
         if tag in BLOCKS:
             self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):
@@ -193,7 +193,7 @@ class Builder:
                 struck = [inner.tag for inner in self.opens[n + 1 :] if inner.tag in STRUCK]
                 self.leave(n)
                 if tag == "p" and struck and not self.top.look.struck:  # 跨段的删除线到了下一段还在
-                    self.opens.append(replace(self.top, tag=struck[0], look=replace(self.top.look, struck=True), finish=None))
+                    self.opens.append(self.top.inside(tag=struck[0], look=replace(self.top.look, struck=True)))
                 return True
             if tag in walls:
                 break
