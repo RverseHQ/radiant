@@ -29,8 +29,8 @@ ESCAPES = re.compile(rb"(?:\\'[0-9a-fA-F]{2})+|\\[\\{}]|[\r\n]+")
 ESCAPED = re.compile(rb"\\[\\{}]")
 """不是组的边界的花括号, 和让人误会的反斜杠"""
 
-HORIZONTAL_LINE = b"fHorizRule"
-"""横线也存成图片, 带着这个设置"""
+NOT_PICTURES = b"fHorizRule", b"fPseudoInline"
+"""横线, 和给行内的文本框占位的, 也存成图片, 带着这两种设置"""
 
 BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
@@ -113,7 +113,7 @@ def parse(data: bytes) -> Group:
                 inside.append(group)
                 if group.name in SKIPPED or token[1] and group.name not in STARRED:
                     end = end_of_group(data, token.end())
-                    if group.name == "pict" and data.find(HORIZONTAL_LINE, token.end(), end) < 0:
+                    if group.name == "pict" and not any(data.find(name, token.end(), end) >= 0 for name in NOT_PICTURES):
                         group.append(Word("picture", None))
                     tokens = pattern.finditer(data, end)
                 else:
