@@ -46,15 +46,14 @@ def read_numbering(text: Text) -> Element:
         SubElement(item, "abstractNumId", val=str(number(head[:4])))
         at += 4
         for _ in range(head[12]):  # 单独改过的几级
-            start, flags = number(lists[at : at + 4]), lists[at + 4]
+            start, flags = lists[at : at + 4], lists[at + 4]
             depth = flags & 0xF
             override = SubElement(item, "lvlOverride", ilvl=str(depth))
             at += 8
             if flags & 0x20:
-                start = number(lists[at : at + 4])  # 整级换掉, 从几开始也看新的
                 at = add_level(override, lists, at, depth)
             if flags & 0x10:
-                SubElement(override, "startOverride", val=str(start))
+                SubElement(override, "startOverride", val=str(number(start)))
     return root
 
 
