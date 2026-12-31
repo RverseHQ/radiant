@@ -1,3 +1,4 @@
+import re
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement
 
@@ -42,8 +43,11 @@ CHARACTERS = {
 }
 """用控制字写的字"""
 
-CONTROLS = dict.fromkeys(range(32)) | {9: "\t"}
+CONTROLS = dict.fromkeys(range(32)) | {9: "\t", 10: " "}
 """没有样子的字, XML 里也不会有"""
+
+BREAKS = range(11, 15)
+"""用编码写的换行、分页和分栏"""
 
 
 class Story:
@@ -134,6 +138,9 @@ class Story:
                 self.look["font"] = self.look["western_font"] = number
             case "font" | "western_font":
                 self.look[name] = number
+            case "u" if number in BREAKS:
+                SubElement(self.current_run(), "br")
+                self.skipping = self.fallback
             case "u":
                 self.add_text(chr(number & 0xFFFF))
                 self.skipping = self.fallback
@@ -281,7 +288,11 @@ class Story:
             if e.start == len(data) - 1:  # 双字节的字可能拆在两组里, 留着等另一半
                 data, half = data[:-1], data[-1:]
             text = data.decode(font.codec, "replace").replace("\ufffd", "?")
-        self.add_text(text)
+        first, *rest = re.split("[\r\n]", text)  # 直接写的换行早去掉了, 这是写成 \\'0d 的, 要另起一段
+        self.add_text(first)
+        for line in rest:
+            self.end_paragraph()
+            self.add_text(line)
         self.half = half
 
     def add_text(self, text: str) -> None:
