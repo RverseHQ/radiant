@@ -19,6 +19,8 @@ import radiant
 text = radiant.read(open("合同.docx", "rb").read())
 ```
 
+扩展名是 `.doc`、里面其实是别的东西的也照样读：网页（很多系统“导出 Word”就是这样做的）、单个文件的网页（MHTML）、Word 2003 XML 和写成一个 XML 的 docx。
+
 没有选项，需要 Python 3.14，只依赖 `pypdfium2`。读不了就抛 `radiant.ReadError`，消息说明原因，分三种：
 
 - `EncryptedError`：有密码
@@ -76,6 +78,7 @@ PDF 里只有“在这个坐标画这个字”，段落、标题和阅读顺序�
 - xlsx 里由条件格式画出来的删除线认不出来，只认直接设在格子或文字上的
 - xlsx 的分数格式写成小数，中文大小写数字格式写成阿拉伯数字，不写打印用的页眉页脚
 - Word 2 和更早的 `.doc` 只认标题样式，不看其他样式；Mac 版 Word 5 和更早的不支持
+- 网页只读 Word 看得见的，CSS 只认影响内容的几种，图片不管找不找得到都写成 `![图片]`
 - 不支持 `.xls`、`.xlsb` 和有密码的文件
 
 ## 许可证

@@ -43,7 +43,7 @@ READERS = {"document": docx.read, "workbook": xlsx.read}
 
 
 def read(data: bytes) -> str:
-    """把 docx、doc、rtf 或 xlsx 读成 Markdown"""
+    """把 Word 或 xlsx 读成 Markdown, .doc 里面实际是 RTF、网页或 XML 的也行"""
 
     if data.startswith(OLD):
         return doc.read(data)
