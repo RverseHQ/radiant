@@ -130,7 +130,13 @@ class Stories:
     def add_text(self, run: Element, text: str, look: Settings) -> None:
         """一串普通的字, 或一个特殊的字"""
 
-        if text in FIELD_MARKS and look.get("is_special"):
+        if text == SYMBOL_MARK and "symbol" in look:
+            code, font = divmod(look["symbol"], 1 << 16)
+            SubElement(run, "sym", font=self.fonts[font], char=f"{code:X}")
+        elif text >= " ":
+            is_code = self.fields and self.fields[-1].get("fldCharType") == "begin"
+            SubElement(run, "instrText" if is_code else "t").text = text
+        elif text in FIELD_MARKS and look.get("is_special"):
             self.add_field_mark(run, FIELD_MARKS[text])
         elif text in SPECIAL:
             SubElement(run, SPECIAL[text])
@@ -142,12 +148,6 @@ class Stories:
                     read_form(self.fields[-1], data[number(data[4:6]) :])
             elif look.get("is_object") or data and is_picture(data):  # 对象的图和它自己存在一起
                 SubElement(run, "pic")
-        elif text == SYMBOL_MARK and "symbol" in look:
-            code, font = divmod(look["symbol"], 1 << 16)
-            SubElement(run, "sym", font=self.fonts[font], char=f"{code:X}")
-        elif text >= " ":
-            is_code = self.fields and self.fields[-1].get("fldCharType") == "begin"
-            SubElement(run, "instrText" if is_code else "t").text = text
 
     def add_field_mark(self, run: Element, kind: str) -> None:
         """域的开头, 代码和结果的分界, 或结尾"""
