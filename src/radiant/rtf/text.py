@@ -2,7 +2,7 @@ from xml.etree.ElementTree import Element, SubElement
 
 from radiant.rtf.fonts import WESTERN, Fonts
 
-SWITCHES = {"strike": "strike", "v": "vanish"}
+SWITCHES = {"strike": "strike", "v": "vanish", "caps": "caps", "scaps": "smallCaps"}
 """影响读出什么的文字设置, 不写参数就是打开"""
 
 REVISIONS = {"deleted": "del", "revised": "ins"}
@@ -145,7 +145,7 @@ class Text:
         """现在的样子写成 rPr"""
 
         about = SubElement(parent, "rPr")
-        for name in ("strike", "dstrike", "vanish"):
+        for name in ("dstrike", *SWITCHES.values()):
             if self.look.get(name):
                 SubElement(about, name)
         return about

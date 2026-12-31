@@ -1,7 +1,8 @@
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.rtf.fields import add_checkbox, read_symbol
+from radiant.docx.formulas import marks
+from radiant.forms import CHECKBOX, DROPDOWN, UNTOUCHED, add_form
 from radiant.rtf.groups import Group, children, numbers
 from radiant.rtf.rows import RowSettings
 from radiant.rtf.text import Text
@@ -136,8 +137,9 @@ class Story:
             case "field":
                 self.read_field(group)
             case "formfield" if self.field is not None:
-                for form in children(group, "fftype"):
-                    add_checkbox(self.field, numbers(form))
+                self.read_form(self.field, group)
+            case "md" | "mnary":
+                self.read_formula(group)
             case "pict" if group:
                 self.text.add(Element("pic"))
             case "shptxt" | "dptxbxtext":
@@ -159,19 +161,15 @@ class Story:
         self.field, text.code = self.add_field_mark("begin"), ""
         for code in children(group, "fldinst"):
             self.read(code)
-        symbol = read_symbol(text.code)
         self.field, text.code = outer
+        code_look = text.run_look
 
         results = [result for result in children(group, "fldrslt") if len(result) > 1]
-        if symbol is None and results:
+        if results:
             self.add_field_mark("separate")
-            for result in results:
-                self.read(result)
-        else:  # 看得见的是代码, 样子也跟着代码
-            text.look = text.run_look
-        if symbol is not None:
-            self.add_field_mark("separate")
-            text.add(symbol)
+        for result in results:
+            self.read(result)
+        text.look = code_look  # 不靠结果的域, 看得见的字跟着代码的样子
         self.add_field_mark("end")
         text.look = look
 
@@ -179,6 +177,27 @@ class Story:
         """域的开头, 代码和结果的分界, 或结尾"""
 
         return self.text.add(Element("fldChar", fldCharType=kind))
+
+    def read_form(self, begin: Element, group: Group) -> None:
+        """表单域的数据"""
+
+        for form in [group, *children(group, "fftype")]:
+            about = numbers(form)
+            if about.get("fftype") in (CHECKBOX, DROPDOWN):
+                choices = [self.package.fonts.plain(choice) for choice in children(form, "ffl")]
+                add_form(begin, about["fftype"], about.get("ffres", UNTOUCHED), about.get("ffdefres", 0), choices)
+
+    def read_formula(self, group: Group) -> None:
+        """公式里带括号或求和号的一部分, 它们写在设置里, 名字比 docx 的多一个 m"""
+
+        settings = [setting for about in children(group, f"{group.name}Pr") for setting in about if isinstance(setting, Group)]
+        look = {setting.name[1:]: self.package.fonts.plain(setting) for setting in settings}
+        before, between, after = marks(group.name[1:], look)
+        self.text.write(before)
+        for n, part in enumerate(item for item in group if isinstance(item, Group) and not item.name.endswith("Pr")):
+            self.text.write(between if n else "")
+            self.read(part)
+        self.text.write(after)
 
     def read_note(self, group: Group) -> None:
         """脚注或尾注"""
