@@ -214,6 +214,8 @@ def _character(element: Element, run: Element) -> str:
             return symbols(_font(run), (element.text or "").replace("\n", " "))
         case "sym":
             return symbol(element.get("font", ""), int(element.attrib["char"], 16))
+        case "symEx":  # 表情, 旁边备用的写法才是普通的字
+            return chr(int(element.attrib["char"], 16))
         case "tab" | "ptab":
             return "\t"
         case "br" | "cr":
