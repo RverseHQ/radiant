@@ -104,7 +104,7 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
 
 
 def lengthen(change: int) -> bytes:
-    """短代码写的一个设置, 改成平常的写法. 最低位是 0, 接着七位是代码, 再八位是值"""
+    """短代码写的一个设置, 改成平常的写法。最低位是 0, 接着七位是代码, 再八位是值"""
 
     code = SHORT.get(change >> 1 & 0x7F)
     return struct.pack("<HB", code, change >> 8) if code else b""

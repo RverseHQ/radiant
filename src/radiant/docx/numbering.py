@@ -102,7 +102,7 @@ class Numbering:
         return series.find(f"lvl[@ilvl='{depth}']")
 
     def start(self, list_id: str | None, depth: int) -> int:
-        """某一级从几开始. 列表既换掉整级的格式又另设起点时, 看新格式里的"""
+        """某一级从几开始。列表既换掉整级的格式又另设起点时, 看新格式里的"""
 
         override = find(self.lists[list_id], f"lvlOverride[@ilvl='{depth}']")
         start = value(override, "lvl/start") or value(override, "startOverride") or value(self.level(list_id, depth), "start")

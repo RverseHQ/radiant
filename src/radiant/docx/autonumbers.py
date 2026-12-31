@@ -5,7 +5,7 @@ from radiant.docx.numerals import numeral
 from radiant.docx.styles import BODY, Styles
 
 AUTONUMBER = re.compile(r"\s*AUTONUM(LGL|OUT)?\b(?:.*\\s\s*(\S))?", re.IGNORECASE)
-"""三种编号域: 只写这一级, 写出每一级, 每级一种样子. 后面可以另设各级之间的分隔"""
+"""三种编号域: 只写这一级, 写出每一级, 每级一种样子。后面可以另设各级之间的分隔"""
 
 OUTLINE = (
     ("upperRoman", "{}."),
@@ -23,7 +23,7 @@ OUTLINE = (
 
 
 class AutoNumbers:
-    """老式的自动编号, 每段放一个域, 文件里不存结果. 标题按级别数, 正文在每个标题下从头数"""
+    """老式的自动编号, 每段放一个域, 文件里不存结果。标题按级别数, 正文在每个标题下从头数"""
 
     def __init__(self, styles: Styles) -> None:
         self.styles = styles
