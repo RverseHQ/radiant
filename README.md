@@ -1,9 +1,15 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo-light.svg" width="160" alt="radiant">
+  <img src="assets/logo-light.svg" width="160" alt="">
 </picture>
 
 # radiant
+
+*字很小，写满了每一寸。*[^radiant]
+
+</div>
 
 把 Office 文件和 PDF 如实读成 Markdown：人打开看到什么，就读出什么。给 AI 和全文搜索用，目前支持 docx、doc、xlsx 和 PDF，按内容辨认，不看扩展名。
 
@@ -71,3 +77,5 @@ PDF 里只有“在这个坐标画这个字”，段落、标题和阅读顺序�
 ## 许可证
 
 MIT
+
+[^radiant]: “The writing was small and covered every inch.” 阿西莫夫《第二基地》，元光体（Prime Radiant）把谢顿计划投满墙面。元光体投出计划，写满每一寸；radiant 读出文件，写下每一行。
