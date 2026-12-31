@@ -26,6 +26,8 @@ NAMES = {
     0x2640: "outlineLvl",
     0x4600: "pStyle",
     0x460B: "numId",
+    0x8418: "frame_x",
+    0x8419: "frame_y",
     0x6649: "depth",
     0x664A: "deeper",
     0x300A: "titlePg",

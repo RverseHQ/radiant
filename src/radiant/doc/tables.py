@@ -29,8 +29,10 @@ class Tables:
             return
 
         self.parent.append(paragraph)
-        if depth and (is_cell_mark or settings.get("ends_inner_cell")):
-            self.open[-1].end_cell()
+        if depth:
+            self.open[-1].frame = settings.get("frame_x"), settings.get("frame_y")
+            if is_cell_mark or settings.get("ends_inner_cell"):
+                self.open[-1].end_cell()
 
     def leave(self, depth: int) -> None:
         """离开更深的表格"""
@@ -60,8 +62,10 @@ class Table:
         """这一行读完的格"""
         self.rows: list[tuple[Element, tuple[int, ...]]] = []
         """读完的行和其中各格的边"""
-        self.identity: tuple[int, ...] = ()
+        self.identity: tuple[int | None, ...] = ()
         """整张表才有的设置"""
+        self.frame: tuple[int | None, ...] = ()
+        """刚读完的段落所在的图文框的位置"""
 
     def end_cell(self) -> None:
         """一格读完了"""
@@ -72,8 +76,8 @@ class Table:
     def end_row(self, settings: Settings) -> None:
         """一行读完了, 各格的边和合并写在行尾"""
 
-        # 紧挨着的两行, 样式, 浮动的位置, 列宽随不随内容, 有一样不同就是两张表
-        identity = tuple(settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content"))
+        # 紧挨着的两行, 样式, 浮动的位置, 列宽随不随内容, 所在的图文框, 有一样不同就是两张表
+        identity = *(settings.get(name, 0) for name in ("table_style", "x", "y", "fits_content")), *self.frame
         if identity != self.identity:
             self.finish()
             self.identity = identity
