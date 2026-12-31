@@ -137,8 +137,9 @@ class Text:
     def give_up_half(self) -> None:
         """双字节的字没等来另一半, 就当它是西文"""
 
-        half, self.half = self.half, b""
-        self.write(half.decode(WESTERN, "replace"))
+        if self.half:
+            half, self.half = self.half, b""
+            self.write(half.decode(WESTERN, "replace"))
 
     def add_look(self, parent: Element) -> Element:
         """现在的样子写成 rPr"""
