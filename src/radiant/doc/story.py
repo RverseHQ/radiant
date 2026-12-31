@@ -73,6 +73,8 @@ class Stories:
             if character in "\r\x07" or mark + 1 in self.sections:  # 分节符和分页符是同一个字, 分页不结束段落
                 depth = settings.get("depth", settings.get("in_table", 0)) & 0xFF  # 坏文件里可能写着几百万层
                 if depth and (settings.get("ends_row") or settings.get("ends_inner_row")):
+                    if mark in self.anchors:
+                        tables.hang(depth, self.paragraph(start, mark, settings))
                     tables.end_row(depth, read_row(settings, last_settings))
                 else:
                     ends_cell = character == "\x07" or bool(settings.get("ends_inner_cell"))

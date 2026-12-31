@@ -45,6 +45,13 @@ class Tables:
         self.enter(depth)
         self.open[-1].end_row(row)
 
+    def hang(self, depth: int, paragraph: Element) -> None:
+        """挂在行尾上的图形, 归到最后一格"""
+
+        self.enter(depth)
+        cells = self.open[-1].cells
+        (cells[-1] if cells else self.parent).append(paragraph)
+
     def enter(self, depth: int) -> None:
         """进到或回到某一层表格"""
 
