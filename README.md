@@ -11,7 +11,7 @@
 
 </div>
 
-把 Office 文件和 PDF 如实读成 Markdown：人打开看到什么，就读出什么。给 AI 和全文搜索用，目前支持 docx、doc、xlsx 和 PDF，按内容辨认，不看扩展名。
+把 Office 文件和 PDF 如实读成 Markdown：人打开看到什么，就读出什么。给 AI 和全文搜索用，目前支持 docx、doc、RTF、xlsx 和 PDF，按内容辨认，不看扩展名，里面其实是 RTF 的 `.doc` 也能读。
 
 ```python
 import radiant
