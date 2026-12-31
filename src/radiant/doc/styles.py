@@ -58,13 +58,15 @@ def read_styles(data: bytes, fonts: list[str]) -> Element:
         at += 2 + len(contents[n])
 
     root = Element("styles")
+    styles = Styles(root)
     head = number(data[4:6])
 
     def add(n: int) -> None:
         content = contents.pop(n, b"")  # 先拿走, 坏文件里继承绕了圈也停得下来
         if content:
             add(number(content[2:4]) >> 4)  # 开关可能和继承的相反, 所以先读被继承的
-            root.append(read_style(str(n), content, head, fonts, Styles(root)))
+            element = styles.styles[str(n)] = read_style(str(n), content, head, fonts, styles)
+            root.append(element)
 
     for n in list(contents):
         add(n)
