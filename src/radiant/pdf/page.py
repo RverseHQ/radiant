@@ -3,7 +3,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import pairwise
 from typing import NamedTuple
@@ -101,8 +101,12 @@ def read_page(page: PdfPage) -> Page:
     upright = max(angles, key=lambda angle: angles[angle], default=0)
 
     images, rules, has_drawings = [], [], False
-    for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
+    for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
         box = Box(*drawing.get_bounds())
+        if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
+            if box.left == box.right and box.bottom == box.top:
+                characters.append(_blank(drawing, box))
+            continue
         is_image = drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE
         if not is_image:
             rules += [_turn(rule, upright) for rule in _rules(drawing)]
@@ -112,6 +116,8 @@ def read_page(page: PdfPage) -> Page:
             rules.append(_turn(box, upright))
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
+    if not any(c.text.isspace() for c in characters):
+        characters += _guess_blanks(characters)
     return Page(
         page.get_height() if upright in (90, 270) else page.get_width(),
         [c for c in characters if c.style.angle == upright],
@@ -150,6 +156,31 @@ def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
             left, right = box.left, box.right
         text = _text(pdfium.FPDFText_GetUnicode(textpage, i), style.font)
         yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
+
+
+def _blank(drawing: PdfObject, box: Box) -> Character:
+    """单独画的空格, 没有墨, pdfium 不当它是字"""
+
+    matrix = drawing.get_matrix()
+    style = Style(0, "", False, round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360, False)
+    box = _turn(box, style.angle)
+    return Character(box.left, box.bottom, box.right, box.top, " ", style)
+
+
+def _guess_blanks(characters: list[Character]) -> list[Character]:
+    """有的软件不画空格, 只把后面的字往右挪。中文和西文之间本来就会空出四分之一个字, 离得更远才是空格"""
+
+    return [
+        replace(before, left=before.right, text=" ")
+        for before, after in pairwise(characters)
+        if before.middle == after.middle and after.left - before.right > after.style.size * 0.4
+    ]
+
+
+def is_wide(text: str) -> bool:
+    """中文和全角标点"""
+
+    return "\u2e80" <= text <= "\uffef"
 
 
 @cache

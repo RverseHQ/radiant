@@ -2,10 +2,10 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from statistics import median
+from statistics import median_low
 
 from radiant.pdf.grid import Cell
-from radiant.pdf.page import Box, Character, Page, Style
+from radiant.pdf.page import Box, Character, Page, Style, is_wide
 
 OPENING = "（《“‘【〔「『([<"
 """不能放在行尾的标点"""
@@ -115,7 +115,7 @@ def _visible(row: list[Character]) -> list[Character]:
 
     visible: list[Character] = []
     spaced: set[int] = set()
-    """前面有空白的字"""
+    """前面画了空格的字"""
     for character in sorted(row, key=lambda c: c.left):
         last = visible[-1] if visible else None
         if character.text.isspace():
@@ -123,20 +123,26 @@ def _visible(row: list[Character]) -> list[Character]:
         elif not last or character.text != last.text or character.left - last.left > character.width / 2:
             visible.append(character)
 
-    gaps = [after.left - before.right for before, after in pairwise(visible)]
-    usual = max(median(gaps), 0) if gaps else 0  # 两端对齐会把整行的字一起拉开, 那不是空格
-    for i, gap in enumerate(gaps, 1):
-        if gap > usual + _space(visible[i - 1], visible[i], i in spaced):
-            visible[i] = replace(visible[i], text=" " + visible[i].text)
+    pairs = list(enumerate(pairwise(visible), 1))
+    # 两端对齐和分散对齐会把整行的字一起拉开, 那不是空格
+    usual_wide = _usual([b.left - a.right for _, (a, b) in pairs if _width(a, b) == 2])
+    usual_narrow = _usual([b.left - a.right for i, (a, b) in pairs if _width(a, b) == 0 and i not in spaced])
+    for i, (before, after) in pairs:
+        # 没有画空格的, 离得远了看上去也有空格。中文和西文之间本来就会空出一点, 要更远才算
+        least, usual = ((0.15, usual_narrow), (1, 0), (0.4, usual_wide))[_width(before, after)]
+        if after.left - before.right > usual + after.style.size * (0.1 if i in spaced else least):
+            visible[i] = replace(after, text=" " + after.text)
     return visible
 
 
-def _space(before: Character, after: Character, spaced: bool) -> float:
-    """两个字离多远看上去有空格"""
+def _usual(gaps: list[float]) -> float:
+    return max(median_low(gaps), 0) if gaps else 0
 
-    if spaced:
-        return after.style.size * 0.1
-    return after.style.size * (0.5 if is_wide(before.text[-1]) or is_wide(after.text) else 0.15)
+
+def _width(before: Character, after: Character) -> int:
+    """相邻的两个字有几个是中文"""
+
+    return is_wide(before.text[-1]) + is_wide(after.text[-1])
 
 
 def _line(row: list[Character], number: int, cell: Cell | None) -> Line:
@@ -176,9 +182,3 @@ def _hanging(row: list[Character]) -> float:
     if not label:
         return row[0].left
     return row[label.end()].left if label.end() < len(row) else row[-1].right
-
-
-def is_wide(text: str) -> bool:
-    """中文和全角标点"""
-
-    return "\u2e80" <= text <= "\uffef"
