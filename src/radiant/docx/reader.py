@@ -4,7 +4,6 @@ from collections.abc import Iterator
 from typing import NamedTuple
 from xml.etree.ElementTree import Element
 
-from radiant.docx.autonumbers import AutoNumbers
 from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
@@ -72,8 +71,7 @@ class Reader:
         self.styles = Styles(package.part("styles"))
         self.numbering = Numbering(package.part("numbering"), self.styles)
         self.notes = Notes(package)
-        self.autonumbers = AutoNumbers(self.styles)
-        self.fields = Fields(self.autonumbers)
+        self.fields = Fields()
         self.spaces = package.root.get("space", "")
         """整份文档首尾的空白怎么算, Word 2003 XML 写在最外层, 别的写在每段字上"""
         self.even_pages = switch(package.part("settings"), "evenAndOddHeaders")
@@ -182,9 +180,8 @@ class Reader:
         style, member, mark = self.kind(about)
 
         label = self.numbering.label(*member, about, style) if member and not is_break(paragraph, about) else ""
-        self.autonumbers.start(about, style)
         text, boxes = self.text(paragraph, style)
-        if not (begun or label or text):
+        if not (begun or label or text):  # 空段落很多, 早些走
             return boxes
 
         if begun:  # 编号和标题都看前一段, 这一段的编号不显示

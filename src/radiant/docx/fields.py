@@ -1,7 +1,6 @@
 import re
 from xml.etree.ElementTree import Element
 
-from radiant.docx.autonumbers import AUTONUMBER, AutoNumbers
 from radiant.package import find, switch, value
 from radiant.symbols import symbol
 
@@ -10,7 +9,6 @@ PAGE = re.compile(r"\s*PAGE\b", re.IGNORECASE)
 
 IGNORES_RESULT = re.compile(r"\s*(?:PAGE|SYMBOL|MACROBUTTON|GOTOBUTTON|FORMDROPDOWN|FORMCHECKBOX)\b", re.IGNORECASE)
 """这些域存了结果 Word 也不看"""
-
 
 EQUATION = re.compile(r"\s*EQ\b", re.IGNORECASE)
 """老式公式, 原样写出代码, 免得内容消失"""
@@ -28,8 +26,7 @@ PHONETIC = re.compile(r"EQ .*\\o(?:\\a[lrcdj])?\(\\s\\up \d+\((.*?)\)[,;](.*)\)"
 class Fields:
     """域: 先是一段代码, 后是 Word 算出的结果, 人只看得见结果。可以一层套一层"""
 
-    def __init__(self, numbers: AutoNumbers) -> None:
-        self.numbers = numbers
+    def __init__(self) -> None:
         self.codes: list[str] = []
         """还没结束的各层域的代码, 读到看得见的结果时清空"""
         self.in_result: list[bool] = []
@@ -69,24 +66,23 @@ class Fields:
                     self.codes[-1] = ""
             case "end":
                 self.in_result.pop()
-                return self.without_result(self.codes.pop())
+                return without_result(self.codes.pop())
             case None if self.in_result[-1]:  # 套在别的代码里的域, 结果也写成代码
                 return mark.text or ""
             case None:
                 self.codes[-1] += mark.text or ""
         return ""
 
-    def without_result(self, code: str) -> str:
-        """有几种域看得见却不存结果, 看代码写出来"""
 
-        if found := AUTONUMBER.match(code):
-            return self.numbers.number(*found.groups())
-        if found := BUTTON.match(code):
-            return found[1]
-        if found := SYMBOL.match(code):
-            character = int(found[1], 16) if found[1] else int(found[2])
-            return symbol(found[3], character) if found[3] else chr(character)
-        return PHONETIC.sub(r"\1\2", code.strip()) if EQUATION.match(code) else ""
+def without_result(code: str) -> str:
+    """有几种域看得见却不存结果, 看代码写出来"""
+
+    if found := BUTTON.match(code):
+        return found[1]
+    if found := SYMBOL.match(code):
+        character = int(found[1], 16) if found[1] else int(found[2])
+        return symbol(found[3], character) if found[3] else chr(character)
+    return PHONETIC.sub(r"\1\2", code.strip()) if EQUATION.match(code) else ""
 
 
 def without_unfinished(parent: Element) -> Element:

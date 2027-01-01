@@ -5,7 +5,6 @@ from radiant.charsets import WESTERN
 from radiant.doc.binary import number
 from radiant.doc.settings import Settings
 from radiant.doc.word95 import Word95
-from radiant.docx.autonumbers import OUTLINE as AUTONUMBER_OUTLINE
 from radiant.docx.numerals import FORMATS
 from radiant.lists import add_level, add_list
 
@@ -28,7 +27,17 @@ class Level(NamedTuple):
     start: int = 1
 
 
-DEFAULT_OUTLINE = [Level(format, shape.format(f"%{n}")) for n, (format, shape) in zip(OUTLINE, AUTONUMBER_OUTLINE)]
+DEFAULT_OUTLINE = [
+    Level("upperRoman", "%1."),
+    Level("upperLetter", "%2."),
+    Level("decimal", "%3."),
+    Level("lowerLetter", "%4)"),
+    Level("decimal", "(%5)"),
+    Level("lowerLetter", "(%6)"),
+    Level("lowerRoman", "(%7)"),
+    Level("lowerLetter", "(%8)"),
+    Level("lowerRoman", "(%9)"),
+]
 """一节没有规定大纲的写法时用的"""
 
 type Running = dict[str, tuple[object, int]]
