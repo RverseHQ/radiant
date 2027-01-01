@@ -7,7 +7,7 @@ from radiant.html.css import Sheet
 from radiant.html.lists import Lists
 from radiant.package import Translated
 
-STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
+STYLE = re.compile(r"<style\b[^>]*>(.*?)(?:</style|\Z)", re.IGNORECASE | re.DOTALL)
 """一段样式表"""
 
 HTML = re.compile(r"<html\b", re.IGNORECASE)
@@ -42,10 +42,10 @@ class Package(Translated):
         self.parts |= {"numbering": self.lists.root, **page.notes}
         if self.sheet.special.get("@page", {}).get("mso-facing-pages") == "yes":
             SubElement(self.part("settings"), "evenAndOddHeaders")
-        for mark in page.references:  # 找不到内容的注, Word 当成空的
-            notes = self.parts[NOTES[mark.tag.removesuffix("Reference")]]
-            if all(note.get("id") != mark.get("id") for note in notes):
-                SubElement(notes, "note", id=mark.get("id", ""), author="")
+        for kind, part in NOTES.items():  # 找不到内容的注, Word 当成空的
+            found = {note.get("id") for note in self.parts[part]}
+            for name in {mark.get("id", "") for mark in page.references if mark.tag == f"{kind}Reference"} - found:
+                SubElement(self.parts[part], "note", id=name, author="")
 
         self.root.append(page.body)
         for section, settings in page.sections:

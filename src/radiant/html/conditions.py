@@ -16,13 +16,13 @@ COMPARE = {
 """版本的比较, 没写版本就是只问有没有"""
 
 MARK = re.compile(
-    r"<!(?:(?:--)?\[if\s([^\]]*)\](?:-->|>\s*(?:<!--+>)?)"  # 开头, 有的写法让浏览器也看得见里面
+    r"<!(?:(?:--)?\[if\s([^\]<>]*)\](?:-->|>\s*(?:<!--+>)?)"  # 开头, 有的写法让浏览器也看得见里面
     r"|(?:--\s*<!)?\[endif\](?:--)?>)",
     re.IGNORECASE,
 )
 """条件注释的开头和结尾"""
 
-QUESTION = re.compile(r"[\s(]*(!?)[\s(]*(?:(gte?|lte?)\s+)?(\w+)\s*([\d.]*)")
+QUESTION = re.compile(r"[\s(]*+(!?)[\s(]*(?:(gte?|lte?)\s+)?(\w+)\s*([\d.]*)")
 """一个条件: 取反, 比较, 问什么, 版本。几个连起来的只看第一个"""
 
 
@@ -31,15 +31,16 @@ def choose(source: str) -> str:
 
     chosen = []
     knows_shapes = "<v:" in source
-    holding: list[bool] = []
+    holding = [True]
+    """各层条件连同外面的成不成立"""
     at = 0
     for mark in MARK.finditer(source):
-        if all(holding):
+        if holding[-1]:
             chosen.append(source[at : mark.start()])
         at = mark.end()
         if mark[1] is not None:
-            holding.append(holds(mark[1], knows_shapes))
-        elif holding:
+            holding.append(holding[-1] and holds(mark[1], knows_shapes))
+        elif len(holding) > 1:
             holding.pop()
     return "".join(chosen) + source[at:]
 

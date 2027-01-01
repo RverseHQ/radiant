@@ -5,7 +5,7 @@ from contextlib import suppress
 BOMS = {codecs.BOM_UTF8: "utf-8", codecs.BOM_UTF16_LE: "utf-16-le", codecs.BOM_UTF16_BE: "utf-16-be"}
 """开头的记号说明了编码"""
 
-META = re.compile(rb"""<meta\b[^>]*?charset\s*=\s*["']?\s*([\w-]+)""", re.IGNORECASE)
+META = re.compile(rb"""<meta\b[^<>]*?charset\s*=\s*["']?\s*([\w-]+)""", re.IGNORECASE)
 
 CHINESE = {"gb2312", "gbk", "x-gbk", "cp936", "gb_2312-80", "x-cp20936"}
 """这几个名字说的都是中文 Windows 的编码, 实际的字常常比名字说的多"""

@@ -3,12 +3,12 @@ import re
 type Settings = dict[str, str]
 """CSS 设置, 名字都是小写"""
 
-NOISE = re.compile(r"/\*.*?\*/|<!--|-->|@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.DOTALL)
+NOISE = re.compile(r"/\*.*?(?:\*/|\Z)|<!--|-->|@media[^{@]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.DOTALL)
 """样式表里的注释, 给老浏览器看的注释符号, 和 Word 不理会的 @media"""
 
-RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+RULE = re.compile(r"(?<![^{}])([^{}]++)\{([^{}]*)\}")
 
-SETTING = re.compile(r"""([\w-]+)\s*:\s*((?:"[^"]*"|'[^']*'|[^;"'])*)""")
+SETTING = re.compile(r"""(?<![\w-])([\w-]++)\s*:\s*((?:"[^"]*"|'[^']*'|[^;"'])*)""")
 
 ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,4}) ?|(.))")
 """CSS 的转义, 写成编码或者直接写"""
