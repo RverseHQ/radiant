@@ -24,6 +24,12 @@ class Box:
 
         return (self.bottom + self.top) / 2
 
+    def holds(self, other: Box) -> bool:
+        """整个围住"""
+
+        is_level = self.bottom <= other.bottom and other.top <= self.top
+        return is_level and self.left <= other.left and other.right <= self.right
+
     def touches(self, other: Box) -> bool:
         """有没有叠在一起的地方"""
 

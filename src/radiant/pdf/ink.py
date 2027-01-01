@@ -2,7 +2,8 @@ import ctypes
 from typing import NamedTuple
 
 import pypdfium2.raw as pdfium
-from pypdfium2 import PdfObject
+
+from radiant.pdf.drawings import Drawing
 
 WHITE = 250
 """红绿蓝都有这么亮, 在白纸上就看不出来"""
@@ -38,31 +39,10 @@ BLACK = Ink(0, 0, 0, 255)
 """没说用什么墨就是黑的"""
 
 
-def read_ink(drawing: PdfObject) -> Ink:
+def read_ink(drawing: Drawing) -> Ink:
     """填的颜色, 一组东西可以整组变淡"""
 
     red, green, blue, opacity = (ctypes.c_uint() for _ in range(4))
-    pdfium.FPDFPageObj_GetFillColor(drawing, red, green, blue, opacity)
-    ink = Ink(red.value, green.value, blue.value, opacity.value)
-    return ink._replace(opacity=min(ink.opacity, 254)) if _is_faded(drawing) else ink
-
-
-def is_artifact(drawing: PdfObject | None) -> bool:
-    """文件自己说它不是正文, 是页眉、页脚、页码或水印"""
-
-    name, length = (pdfium.FPDF_WCHAR * 16)(), ctypes.c_ulong()
-    while drawing:
-        for i in range(pdfium.FPDFPageObj_CountMarks(drawing)):
-            pdfium.FPDFPageObjMark_GetName(pdfium.FPDFPageObj_GetMark(drawing, i), name, ctypes.sizeof(name), length)
-            if bytes(name).startswith("Artifact\0".encode("utf-16-le")):
-                return True
-        drawing = drawing.container
-    return False
-
-
-def _is_faded(drawing: PdfObject) -> bool:
-    while drawing.container:
-        drawing = drawing.container
-        if pdfium.FPDFPageObj_HasTransparency(drawing):
-            return True
-    return False
+    pdfium.FPDFPageObj_GetFillColor(drawing.handle, red, green, blue, opacity)
+    most = 254 if drawing.group.is_faded else 255
+    return Ink(red.value, green.value, blue.value, min(opacity.value, most))

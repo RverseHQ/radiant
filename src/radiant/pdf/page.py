@@ -10,10 +10,11 @@ from typing import NamedTuple
 from unicodedata import category, normalize
 
 import pypdfium2.raw as pdfium
-from pypdfium2 import PdfMatrix, PdfObject, PdfPage
+from pypdfium2 import PdfPage
 
 from radiant.pdf.box import Box
-from radiant.pdf.ink import BLACK, Ink, is_artifact, read_ink
+from radiant.pdf.drawings import Drawing, is_artifact, read_drawings
+from radiant.pdf.ink import BLACK, Ink, read_ink
 from radiant.pdf.sight import Sight
 from radiant.symbols import STANDARD, SYMBOLS, symbol
 
@@ -112,30 +113,31 @@ def read_page(page: PdfPage) -> Page:
     sight = Sight(Box(*page.get_bbox()), pictures)
     inks: dict[int | None, tuple[Ink, bool]] = {}
     blanks, rules, curves, has_drawings = [], [], [], False
-    for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
-        placement = _placement(drawing)
-        box = Box(*drawing.get_bounds())
-        if drawing.container:
-            box = Box(*placement.on_rect(box.left, box.bottom, box.right, box.top))
-        if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
+    for drawing in read_drawings(page):
+        box = drawing.box
+        if drawing.kind == pdfium.FPDF_PAGEOBJ_TEXT:
+            source = ctypes.addressof(drawing.handle.contents)
             ink = read_ink(drawing)
-            inks[ctypes.addressof(drawing.raw.contents)] = ink, is_artifact(drawing)
-            sight.write(drawing, ink, box, placement)
+            inks[source] = ink, drawing.group.is_artifact or is_artifact(drawing.handle)
+            sight.write(source, drawing, ink)
             if box.left == box.right and box.bottom == box.top:
-                blanks.append(_blank(drawing, placement))
+                blanks.append(_blank(drawing))
             continue
-        if drawing.type == pdfium.FPDF_PAGEOBJ_PATH:
-            ink = read_ink(drawing)
+        if drawing.kind == pdfium.FPDF_PAGEOBJ_PATH:
+            if max(box.width, box.height) <= THIN:  # 插图常由上万个小点画成, 里面不会有线, 也垫不住字
+                continue
             is_filled, is_stroked = _drawn(drawing)
+            ink = read_ink(drawing) if is_filled else BLACK
             if is_filled:
                 sight.fill(ink, box)
                 if (ink.is_translucent or ink.is_pale) and _is_curved(drawing):
                     curves.append(box)
-            is_dot = max(box.width, box.height) <= THIN  # 插图常由上万个小点画成, 里面不会有线
-            if not is_dot and (is_stroked or not ink.is_translucent):
-                rules += _rules(drawing, placement, is_stroked)
+            if is_stroked or not ink.is_translucent:
+                rules += _rules(drawing, is_stroked)
+        elif drawing.kind != pdfium.FPDF_PAGEOBJ_IMAGE:
+            continue
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
-            content = pdfium.FPDFImageObj_GetImageDataRaw(drawing, None, 0)
+            content = pdfium.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
             pictures.append(Picture(box.left, box.bottom, box.right, box.top, content))
         else:
             rules.append(box)
@@ -202,7 +204,7 @@ def _characters(
         if source not in styles:  # 一次画出来的字样子都相同
             styles[source] = _style(textpage, i, *inks.get(source, (BLACK, False)))
         style = styles[source]
-        if not sight.shows(source, Box(left, bottom, right, top)):
+        if not sight.is_certain(source) and not sight.shows(source, Box(left, bottom, right, top)):
             continue
         # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
         if (source, bottom) != last_level:
@@ -223,10 +225,10 @@ def _characters(
     return characters
 
 
-def _blank(drawing: PdfObject, placement: PdfMatrix) -> Character:
+def _blank(drawing: Drawing) -> Character:
     """单独画的空格, 没有墨, pdfium 不当它是字"""
 
-    matrix = drawing.get_matrix().multiply(placement)
+    matrix = drawing.matrix
     style = Style(0, "", False, round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360, False)
     box = _turn(Box(matrix.e, matrix.f, matrix.e, matrix.f), style.angle)
     return Character(box.left, box.bottom, box.right, box.top, " ", style)
@@ -312,41 +314,31 @@ def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style
     )
 
 
-def _placement(drawing: PdfObject) -> PdfMatrix:
-    """一组东西可以先画好, 再整个挪到页面上, 这里是从组里的坐标到页面上的。字不用管, pdfium 已经换好了"""
-
-    matrix = PdfMatrix()
-    while drawing.container:
-        drawing = drawing.container
-        matrix = matrix.multiply(drawing.get_matrix())
-    return matrix
-
-
-def _drawn(path: PdfObject) -> tuple[bool, bool]:
+def _drawn(path: Drawing) -> tuple[bool, bool]:
     """有没有填色, 有没有描边"""
 
     fill, stroke = ctypes.c_int(), ctypes.c_int()
-    pdfium.FPDFPath_GetDrawMode(path, fill, stroke)
+    pdfium.FPDFPath_GetDrawMode(path.handle, fill, stroke)
     return bool(fill.value), bool(stroke.value)
 
 
-def _is_curved(path: PdfObject) -> bool:
+def _is_curved(path: Drawing) -> bool:
     """弯弯曲曲, 像一个字"""
 
-    count = pdfium.FPDFPath_CountSegments(path)
-    segments = (pdfium.FPDFPath_GetPathSegment(path, i) for i in range(count))
+    count = pdfium.FPDFPath_CountSegments(path.handle)
+    segments = (pdfium.FPDFPath_GetPathSegment(path.handle, i) for i in range(count))
     return count >= CURVED and any(pdfium.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
 
 
-def _outlines(path: PdfObject, placement: PdfMatrix) -> list[list[tuple[float, float]]]:
+def _outlines(path: Drawing) -> list[list[tuple[float, float]]]:
     """一次可以画好几笔, 这里是每一笔经过的点"""
 
-    matrix = path.get_matrix().multiply(placement)
+    matrix = path.matrix
     x, y = ctypes.c_float(), ctypes.c_float()
     to_x, to_y = ctypes.byref(x), ctypes.byref(y)
     outlines: list[list[tuple[float, float]]] = []
-    for i in range(pdfium.FPDFPath_CountSegments(path)):
-        segment = pdfium.FPDFPath_GetPathSegment(path, i)
+    for i in range(pdfium.FPDFPath_CountSegments(path.handle)):
+        segment = pdfium.FPDFPath_GetPathSegment(path.handle, i)
         pdfium.FPDFPathSegment_GetPoint(segment, to_x, to_y)
         if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
             outlines.append([])
@@ -354,11 +346,11 @@ def _outlines(path: PdfObject, placement: PdfMatrix) -> list[list[tuple[float, f
     return outlines
 
 
-def _rules(path: PdfObject, placement: PdfMatrix, is_stroked: bool) -> list[Box]:
+def _rules(path: Drawing, is_stroked: bool) -> list[Box]:
     """一次画的东西里横的和竖的线, 只填色的只有细条才是线, 别的是底纹"""
 
     boxes = []
-    for points in _outlines(path, placement):
+    for points in _outlines(path):
         boxes += [_around(pair) for pair in pairwise(points)] if is_stroked else [_around(points)]
     return [box for box in boxes if min(box.width, box.height) < THIN < max(box.width, box.height)]
 
