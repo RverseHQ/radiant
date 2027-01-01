@@ -11,7 +11,8 @@ from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import LEADER, Line, is_wide
 from radiant.pdf.margins import Margins
-from radiant.pdf.page import Page, read_page
+from radiant.pdf.notes import read_separators, split_notes
+from radiant.pdf.page import Box, Page, read_page
 from radiant.pdf.paragraphs import join
 from radiant.pdf.spread import stitch
 from radiant.pdf.tables import Item, Table, lines_in, read_items
@@ -37,12 +38,14 @@ def read(data: bytes) -> str:
 
     items: list[list[Item]] = [[] for _ in range(len(file))]
     widths = [0.0] * len(file)
+    separators: list[list[Box]] = [[] for _ in range(len(file))]
     watermarks = Watermarks()
     for i in chain(range(len(file)), watermarks.missed()):  # 看到后面才认出水印的页, 最后重读一遍
         page = _read_page(file, i)
         watermarks.lift(page, i + 1)
         items[i] = read_items(page, i + 1)
         widths[i] = page.width
+        separators[i] = read_separators(page)
     if not any(widths):
         raise DamagedError("没有一页读得出")
 
@@ -50,7 +53,8 @@ def read(data: bytes) -> str:
     parts = [margins.split(page) for page in items]
     bodies = [body for _, body, _ in parts]
     layouts = Layouts([lines_in(body) for body in bodies], widths)
-    bodies = stitch(bodies, layouts)
+    bodies, notes = zip(*map(split_notes, bodies, separators), strict=True)
+    bodies = stitch(list(bodies), layouts)
     blocks = join([item for body in bodies for item in body], layouts)
     headings = Headings(blocks, layouts)
 
@@ -62,9 +66,10 @@ def read(data: bytes) -> str:
             pages[block[0].page - 1].append(headings.mark(block) + _write(block))
 
     document = []
-    for number, (header, _, footer) in enumerate(parts, 1):
+    for number, ((header, _, footer), below) in enumerate(zip(parts, notes, strict=True), 1):
         document.append(f"<!-- 第 {number} 页 -->")
         document += _write_all(header, layouts) + pages[number - 1]
+        document += [_write(block) for block in join(below, layouts) if not isinstance(block, Table)]
         document += _write_all([*footer, *watermarks.first_seen(number)], layouts)
     # pdfium 把超出两个字节的字拆成两半给出来
     return ("\n\n".join(document) + "\n").encode("utf-16", "surrogatepass").decode("utf-16", "replace")
