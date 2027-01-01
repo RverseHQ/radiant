@@ -11,21 +11,88 @@
 
 </div>
 
-把 Office 文件和 PDF 如实读成 Markdown：人打开看到什么，就读出什么。给 AI 和全文搜索用，目前支持 Word（docx、doc、RTF）、xlsx 和 PDF，按内容辨认，不看扩展名。
+**Word 打开看到什么，就读出什么。**
+
+把 Word、Excel 和 PDF 读成 Markdown，给 AI 和全文搜索用。一个函数，没有选项，不用装 Office。
+
+<img src="assets/demo.png" width="800" alt="Word 里的一份合同，带自动编号、修订、批注、合并的格、删除线、上标和脚注">
+
+```markdown
+# 设备采购合同
+
+第一条 乙方应在~~三十~~十五日内交货，逾期每日按总价的千分之一[^批注1]支付违约金。
+
+[^批注1]: 李四：法务：上限要写明
+
+第二条 货物清单如下，绝缘电阻不低于 10⁶ Ω。
+
+| 类别 | 名称 | 数量 | 单价（元） |
+| --- | --- | --- | --- |
+| 机房设备 | 交换机 | 2 | 12,000.00 |
+|  | 配电柜 | 1 | ~~旧价 9,800~~ 8,600.00 |
+
+第三条 质保期三年[^1]，自验收合格之日起算。
+
+[^1]: 易损件除外。
+```
+
+“第一条”是 Word 自动编的，文件里没有这三个字。作废的“三十”还在，但标明了作废。10⁶ 没有读成 106。
+
+## 用法
+
+需要 Python 3.14，只依赖 `pypdfium2`：
+
+```sh
+uv add git+https://github.com/RverseHQ/radiant
+```
 
 ```python
 import radiant
 
-text = radiant.read(open("合同.docx", "rb").read())
+text = radiant.read(open("合同.doc", "rb").read())
 ```
 
-`.doc` 从 Word 1 存的到现在存的都能读。里面其实是别的东西也照样读：RTF、网页（很多系统“导出 Word”就是这样做的）、单个文件的网页（MHTML）、Word 2003 XML 和写成一个 XML 的 docx。
-
-没有选项，需要 Python 3.14，只依赖 `pypdfium2`。读不了就抛 `radiant.ReadError`，消息说明原因，分三种：
+读不了就抛 `radiant.ReadError`，消息说明原因，分三种：
 
 - `EncryptedError`：有密码
 - `UnsupportedError`：不是支持的格式
 - `DamagedError`：是支持的格式，但内容读不通
+
+## 读得广
+
+支持 docx、doc、RTF、xlsx 和 PDF，按内容辨认，不看扩展名。这对 `.doc` 尤其要紧，同一个扩展名，里面可能是：
+
+| 里面其实是 | 哪里来的 |
+| --- | --- |
+| Word 97 到现在的二进制格式 | Word 和 WPS。国内网站上的这种文件，85% 是 WPS 存的 |
+| Word 1 到 Word 95 的二进制格式 | 老档案 |
+| 网页、单个文件的网页（MHTML） | 业务系统的“导出 Word” |
+| RTF | 报表工具、写字板 |
+| Word 2003 XML、写成一个 XML 的 docx | 套模板的系统 |
+| docx | 改了扩展名 |
+
+## 读得准
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/accuracy-dark.svg">
+  <img src="assets/accuracy-light.svg" width="800" alt="1422 份没见过的 .doc，1408 份和 Word 逐字一致，占 99.0%；Word 导出的 490 万字里读到了 99.94%">
+</picture>
+
+这 1422 份来自国内政府和高校的网站，开发时一直封存，只用来验收。裁判是 Word，用了两次：
+
+- **逐字一致**：让 Word 另存成 docx，两份读出来一个字、一个标记都不差才算
+- **读到的字**：让 Word 直接导出纯文本，逐字去找。没找到的 0.06% 主要是有意不写的页码、各节重复的页眉和注的标记
+
+仓库里另有一百多份[样本](tests/README.md)，每份都有一个别的样本没有的难处，期望的结果大多也是问 Word 和 Excel 得来的。
+
+## 读得快
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/speed-dark.svg">
+  <img src="assets/speed-light.svg" width="800" alt="3676 份文件的耗时分布：一半在 1.5 毫秒内，九成在 7.4 毫秒内，99% 在 59 毫秒内">
+</picture>
+
+同一批来源的 3676 份文件，一个点是 4 份。全部读完 17 秒，没有一份读不了。单进程，Intel Core Ultra 5 325，每份读三次取最快。代码全是 Python，只用标准库。xlsx 和 PDF 不在其中。
 
 ## 读出来的样子
 
