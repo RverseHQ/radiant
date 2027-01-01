@@ -183,6 +183,15 @@ def _text(code: int, font: str) -> str:
     return text
 
 
+def _font_name(name: bytes) -> str:
+    """该用 UTF-8, 但不少中文软件直接写 GBK"""
+
+    try:
+        return name.decode()
+    except UnicodeDecodeError:
+        return name.decode("gb18030", "replace")
+
+
 def _style(textpage: ctypes._Pointer, i: int) -> Style:
     """第 i 个字的样子"""
 
@@ -190,7 +199,7 @@ def _style(textpage: ctypes._Pointer, i: int) -> Style:
     pdfium.FPDFText_GetMatrix(textpage, i, matrix)
     name = ctypes.create_string_buffer(128)
     pdfium.FPDFText_GetFontInfo(textpage, i, name, 128, None)
-    font = SUBSET.sub("", name.value.decode("utf-8", "replace"))
+    font = SUBSET.sub("", _font_name(name.value))
     mode = pdfium.FPDFTextObj_GetTextRenderMode(pdfium.FPDFText_GetTextObject(textpage, i))
     return Style(
         size=round(pdfium.FPDFText_GetFontSize(textpage, i) * math.hypot(matrix.c, matrix.d), 1),
