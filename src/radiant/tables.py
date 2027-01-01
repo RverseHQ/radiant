@@ -45,13 +45,6 @@ class Tables:
         self.enter(depth)
         self.open[-1].end_row(row)
 
-    def hang(self, depth: int, paragraph: Element) -> None:
-        """挂在行尾上的图形, 归到最后一格"""
-
-        self.enter(depth)
-        cells = self.open[-1].cells
-        (cells[-1] if cells else self.parent).append(paragraph)
-
     def enter(self, depth: int) -> None:
         """进到或回到某一层表格"""
 
@@ -106,6 +99,8 @@ class Table:
         if not self.cells:
             return
 
+        self.cells[-1].extend(self.cell)  # 最后一格后面还有的, 比如挂在行尾上的图形
+        self.cell = Element("tc")
         if settings.identity != self.identity:
             self.finish()
             self.identity = settings.identity
@@ -116,7 +111,7 @@ class Table:
         for n, (cell, (across, down)) in enumerate(zip(self.cells, [*settings.merges, *[NOT_MERGED] * len(self.cells)])):
             right = settings.edges[n + 1 : n + 2]
             if across == "continue" and beside:  # 并进了左边的格, 中间那条边也就没有了
-                edges[-1:] = right or edges[-1:]
+                edges[-1:] = right
                 continue
             beside = across
             edges += right

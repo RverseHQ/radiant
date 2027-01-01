@@ -79,7 +79,7 @@ class Stories:
                 depth = settings.get("depth", settings.get("in_table", 0)) & 0xFF  # 坏文件里可能写着几百万层
                 if depth and (settings.get("ends_row") or settings.get("ends_inner_row")):
                     if mark in self.anchors:
-                        tables.hang(depth, self.paragraph(start, mark, settings))
+                        tables.add(self.paragraph(start, mark, settings), depth, ends_cell=False)
                     tables.end_row(depth, read_row(settings, last_settings))
                 else:
                     ends_cell = character == "\x07" or bool(settings.get("ends_inner_cell"))
