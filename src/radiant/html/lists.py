@@ -93,19 +93,17 @@ def read_level(settings: Settings, depth: int) -> dict[str, object]:
 
     format = settings.get("mso-level-number-format", "decimal")
     first, *rest = format.split("-")
-    details: dict[str, object] = {
+    restart = settings.get("mso-level-reset-level")
+    if settings.get("mso-level-numbering") == "continue":
+        restart = "level1"  # 从不重新开始
+    return {
         "start": start(settings),
         "numFmt": FORMATS.get(format, first + "".join(map(str.capitalize, rest))),
         "lvlText": plain(settings.get("mso-level-text", f"%{depth + 1}.")),
         "suff": "nothing" if settings.get("mso-level-suffix") == "none" else "tab",
+        "isLgl": 1 if settings.get("mso-level-legal-format") == "yes" else None,
+        "lvlRestart": int(restart.removeprefix("level")) - 1 if restart else None,  # Word 写的比 docx 里的多一
     }
-    if settings.get("mso-level-legal-format") == "yes":
-        details["isLgl"] = 1
-    if settings.get("mso-level-numbering") == "continue":
-        details["lvlRestart"] = 0
-    elif "mso-level-reset-level" in settings:
-        details["lvlRestart"] = int(settings["mso-level-reset-level"].removeprefix("level")) - 1  # Word 写的比 docx 里的多一
-    return details
 
 
 def start(settings: Settings) -> str:

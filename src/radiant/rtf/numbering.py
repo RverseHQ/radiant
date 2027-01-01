@@ -1,7 +1,7 @@
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.numbering import FORMATS
-from radiant.lists import add_level, add_list
+from radiant.docx.numerals import FORMATS
+from radiant.lists import add_level, add_list, read_label
 from radiant.rtf.fonts import Fonts
 from radiant.rtf.groups import Group, children, numbers
 
@@ -78,20 +78,12 @@ def read_level(group: Group, fonts: Fonts) -> dict[str, object]:
 
     about = numbers(group)
     text, places = fonts.inside(group, "leveltext"), fonts.inside(group, "levelnumbers")
-    size, text = text[:1], text[1:]
-    details = {
+    size = ord(text[:1] or "\0")
+    return {
         "start": about.get("levelstartat", 0),
         "numFmt": FORMATS.get(about.get("levelnfc", 0), "decimal"),
-        # places 列着第几个字是编号, 那里写的是第几级
-        "lvlText": "".join(
-            f"%{ord(character) + 1}" if chr(n) in places else character
-            for n, character in enumerate(text[: ord(size or "\0")], 1)
-            if chr(n) in places or character >= " "
-        ),
+        "lvlText": read_label(text[1 : 1 + size], {*map(ord, places)}),
         "suff": "nothing" if about.get("levelfollow") == 2 else "tab",
+        "isLgl": 1 if about.get("levellegal") else None,
+        "lvlRestart": 0 if about.get("levelnorestart") else None,
     }
-    if about.get("levellegal"):
-        details["isLgl"] = 1
-    if about.get("levelnorestart"):
-        details["lvlRestart"] = 0
-    return details
