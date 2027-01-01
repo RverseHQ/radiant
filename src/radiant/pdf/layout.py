@@ -72,7 +72,8 @@ class Layouts:
             for line in page:
                 if line.cell:
                     cells[line.cell] = min(line.left - line.cell.left, cells.get(line.cell, math.inf))
-        self.padding = _usual([(CELL_PADDING, len(cells) / 2), *((gap, 1) for gap in cells.values() if gap >= 0)])
+        usual = _usual([(CELL_PADDING, len(cells) / 2), *((gap, 1) for gap in cells.values() if gap >= 0)])
+        self.padding = CELL_PADDING if abs(usual - CELL_PADDING) < EVEN else usual
         """格里的字离边框多远, 一份文件里多半都一样. 居中的格各不相同, 看不出来就用默认值"""
 
     def __getitem__(self, line: Line) -> Layout:
