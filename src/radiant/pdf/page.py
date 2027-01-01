@@ -146,11 +146,6 @@ def read_page(page: PdfPage) -> Page:
     characters = _characters(ctypes.addressof(textpage.raw.contents), textpage.count_chars(), sight, inks)
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
-    # 事后盖的水印画不画空格和正文无关
-    if not any(
-        c.text.isspace() and not c.style.translucent and not c.style.pale for c in characters if c.style.angle == upright
-    ):
-        characters += _guess_blanks(characters)
     return _enlarge(
         Page(
             page.get_height() if upright in (90, 270) else page.get_width(),
@@ -227,16 +222,6 @@ def _thicken(text: object) -> None:
     fast.FPDFTextObj_SetTextRenderMode(text, pdfium.FPDF_TEXTRENDERMODE_STROKE)
     fast.FPDFPageObj_SetStrokeWidth(text, 1)
     fast.FPDFPageObj_SetMatrix(text, matrix)  # 这时才重新算有多大
-
-
-def _guess_blanks(characters: list[Character]) -> list[Character]:
-    """有的软件不画空格, 西文换了一行就当行末有一个"""
-
-    return [
-        replace(before, left=before.right, text=" ")
-        for before, after in pairwise(characters)
-        if before.bottom != after.bottom and not is_wide(before.text) and not is_wide(after.text)
-    ]
 
 
 def is_wide(text: str) -> bool:

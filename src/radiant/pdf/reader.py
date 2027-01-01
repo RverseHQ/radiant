@@ -26,6 +26,9 @@ BULLET = re.compile(rf"^[•●⚫◆▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 WRITTEN = {pdfium.FPDF_ANNOT_FREETEXT, pdfium.FPDF_ANNOT_STAMP, pdfium.FPDF_ANNOT_WIDGET}
 """写着字或者盖着图的批注"""
 
+CLOCK = re.compile(r"\d{1,2}:\d\d")
+"""时刻, 和前面的日期总隔着空格"""
+
 
 def read(data: bytes) -> str:
     """把 PDF 读成 Markdown, 内容和人打开时看到的一致"""
@@ -145,7 +148,8 @@ def _write(paragraph: list[Line], in_cell: bool = False) -> str:
     text = paragraph[0].text
     for above, line in pairwise(paragraph):
         # 西文在空格处换行, 接回来要补上。有的软件在中文的行末也画一个空格, 那不算
-        is_spaced = above.ends_in_space and above.text[-1] != "-" and not is_wide(above.text[-1]) and not is_wide(line.text[0])
+        is_apart = above.ends_in_space or CLOCK.match(line.text) is not None
+        is_spaced = is_apart and above.text[-1] != "-" and not is_wide(above.text[-1]) and not is_wide(line.text[0])
         text += " " * is_spaced + line.text
     text = LEADER.sub("\t", text)
     if BULLET.match(text):

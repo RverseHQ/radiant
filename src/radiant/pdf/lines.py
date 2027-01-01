@@ -43,6 +43,10 @@ UNREADABLE = re.compile(f"{UNKNOWN}[{UNKNOWN} ]*{UNKNOWN}")
 BOLD_SHIFT = 0.12
 """字体没有粗体时把字错开这么多再画一遍, 单位是字"""
 
+WIDE = r"\u2e80-\uffef"
+WORDS = re.compile(rf"[^\W\d_{WIDE}][,.;:]? [^\W\d_{WIDE}]|[\s{WIDE}][^\W\d_{WIDE}]+[,.;:]?$")
+"""看得出是一个个西文词的行: 词之间有空格, 或者最后一个词前面还有别的字"""
+
 SENTENCE_END = "。！？"
 """一句话的结尾"""
 
@@ -56,7 +60,7 @@ class Line(Box):
     style: Style
     """大多数字的样子"""
     ends_in_space: bool
-    """行末画了空格。西文的词写不下也会从中间断开, 那就没有"""
+    """换行处有一个空格。有的软件不画, 但西文句子总是在空格处换行, 只有一行放不下的长词才从中间断开"""
     first_word: float
     """第一个词的宽度, 上一行剩下的地方不够放才会换行"""
     hanging: float
@@ -245,6 +249,7 @@ def _raise_powers(row: list[Character]) -> list[Character]:
 
 def _line(strings: list[list[Character]], number: int, cell: Cell | None, area: Area | None) -> Line:
     row = _visible(strings)
+    text = UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip()
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
         left=row[0].left,
@@ -252,9 +257,10 @@ def _line(strings: list[list[Character]], number: int, cell: Cell | None, area: 
         right=row[-1].right,
         top=max(c.top for c in row),
         page=number,
-        text=UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip(),
+        text=text,
         style=styles.most_common(1)[0][0],
-        ends_in_space=any(c.text.isspace() and c.left > row[-1].left for string in strings for c in string),
+        ends_in_space=WORDS.search(text) is not None
+        or any(c.text.isspace() and c.left > row[-1].left for string in strings for c in string),
         first_word=_first_word(row),
         hanging=_hanging(row),
         columns=[after.left for before, after in pairwise(row) if after.left - before.right > after.style.size],
