@@ -1,5 +1,6 @@
 import struct
 from collections.abc import Iterator
+from itertools import chain
 
 from radiant.doc.binary import number
 
@@ -39,19 +40,18 @@ def is_dot(place: bytes) -> bool:
     return right - left <= 1 and bottom - top <= 1
 
 
-def shapes(data: bytes) -> Iterator[tuple[int, list[int] | None]]:
-    """里面的一个个或一组组形状: 编号, 里面的图片和文本框, 看不见的是 None"""
+def shapes(data: bytes) -> Iterator[tuple[int, list[int]]]:
+    """里面的一个个或一组组形状: 编号, 和里面看得见的图片与文本框"""
 
     for kind, _, content in records(data):
-        if kind == GROUP:  # 一组的编号和藏没藏写在它的第一个形状上
-            members = list(shapes(content))
-            name, own = members[0]
-            yield name, None if own is None else [thing for _, things in members for thing in things or ()]
+        if kind == GROUP:
+            names, things = zip(*shapes(content))
+            yield names[0], [*chain(*things)]  # 一组的编号写在它的第一个形状上
         elif kind == SHAPE:
             yield shape(content)
 
 
-def shape(data: bytes) -> tuple[int, list[int] | None]:
+def shape(data: bytes) -> tuple[int, list[int]]:
     """一个形状"""
 
     name, things, is_seen = 0, [], True
@@ -67,7 +67,7 @@ def shape(data: bytes) -> tuple[int, list[int] | None]:
             is_seen = is_seen and look.get(VISIBILITY, 0) & HIDDEN != HIDDEN
         elif kind == TEXTBOX and not number(content[:2]):  # 不是 0 的是接着上一个框往下写
             things.append(number(content[2:4]))
-    return name, things if is_seen else None
+    return name, things if is_seen else []
 
 
 def drawings(data: bytes) -> dict[int, list[int]]:
@@ -79,7 +79,7 @@ def drawings(data: bytes) -> dict[int, list[int]]:
         size = number(data[at + 5 : at + 9])
         for kind, _, content in records(data[at + 9 : at + 9 + size]):
             if kind == GROUP:
-                found |= {name: things or [] for name, things in shapes(content)}
+                found |= shapes(content)
         at += 9 + size
     return found
 

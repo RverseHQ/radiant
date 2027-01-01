@@ -14,9 +14,8 @@ from radiant.docx.styles import Styles
 from radiant.forms import read_form
 from radiant.tables import Row, Tables
 
-CONTROLS = re.compile(r"([\x00-\x1f])")
-CONTROLS_AND_SYMBOLS = re.compile(r"([\x00-\x1f(])")
-"""要单独处理的字, 后一种用在插入过符号的地方"""
+CONTROLS = re.compile(r"([\x00-\x1f(])")
+"""要单独处理的字"""
 
 SPECIAL = {"\t": "tab", "\v": "br", "\f": "br", "\r": "br", "\x0e": "br", "\x1e": "noBreakHyphen"}
 """有自己的元素的字"""
@@ -110,8 +109,7 @@ class Stories:
             run = SubElement(SubElement(element, "del") if look.get("deleted") else element, "r")
             run.append(self.run_settings(look, style))
             run.extend(self.anchors.get(left, ()))
-            special = CONTROLS_AND_SYMBOLS if "symbol" in look else CONTROLS
-            for text in special.split(self.word.characters[left:right]):
+            for text in CONTROLS.split(self.word.characters[left:right]):
                 if text:
                     self.add_text(run, text, look)
         if mark in self.anchors:
