@@ -250,7 +250,7 @@ class Reader:
                             shown = capitals(shown)
                 if is_raised and shown:
                     shown = raise_up(shown)
-                if self.fields.codes:
+                if shown and self.fields.codes:
                     shown = self.fields.keep(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
