@@ -14,6 +14,18 @@ if TYPE_CHECKING:
 LAYOUTS = {"s", "outlinelevel", "ls", "ilvl", "itap"}
 """影响读出什么的段落设置"""
 
+MARGINS = {
+    "header": ("headerReference", "default"),
+    "headerr": ("headerReference", "default"),
+    "headerl": ("headerReference", "even"),
+    "headerf": ("headerReference", "first"),
+    "footer": ("footerReference", "default"),
+    "footerr": ("footerReference", "default"),
+    "footerl": ("footerReference", "even"),
+    "footerf": ("footerReference", "first"),
+}
+"""各种页眉页脚的组"""
+
 
 class Story:
     """把一组里的内容写成 docx 那样的段落和表格"""
@@ -126,8 +138,8 @@ class Story:
                 package.numbering.add_lists(group, package.fonts)
             case "pn":
                 self.old_list = package.numbering.old_list(group, package.fonts)
-            case "header" | "headerl" | "headerr" | "headerf" | "footer" | "footerl" | "footerr" | "footerf":
-                package.add_margin(group)
+            case _ if group.name in MARGINS:
+                package.add_margin(package.section, *MARGINS[group.name], Story(package, Element("margin")).read_all(group))
             case "footnote":
                 self.read_note(group)
             case "atnauthor":

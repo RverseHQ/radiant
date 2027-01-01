@@ -5,55 +5,30 @@ from radiant.rtf.fonts import Fonts
 from radiant.rtf.groups import Group, numbers, parse
 from radiant.rtf.numbering import Numbering
 from radiant.rtf.story import Story
-
-MARGINS = {
-    "header": ("headerReference", "default"),
-    "headerr": ("headerReference", "default"),
-    "headerl": ("headerReference", "even"),
-    "headerf": ("headerReference", "first"),
-    "footer": ("footerReference", "default"),
-    "footerr": ("footerReference", "default"),
-    "footerl": ("footerReference", "even"),
-    "footerf": ("footerReference", "first"),
-}
-"""各种页眉页脚的组"""
+from radiant.translation import Translation
 
 HEADING = re.compile(r"(?:heading|标题) ([1-9])\s*(?:,|$)|(?:title|标题)\s*(?:,|$)", re.IGNORECASE)
 """标题样式的名字, 逗号后面是别名"""
 
 
-class Package:
-    """把 RTF 翻译成 docx 的各个部件, 只写读法会看的元素"""
+class Package(Translation):
+    """把 RTF 翻译成 docx 的各个部件"""
 
     def __init__(self, data: bytes) -> None:
+        super().__init__()
         self.fonts = Fonts()
         self.headings = {n: n - 1 for n in range(1, 10)}
         """标题样式是第几级, 从 0 开始。没有样式表时 Word 用自带的, 前九个就是标题"""
         self.numbering = Numbering()
-        self.parts = {kind: Element(kind) for kind in ("footnotes", "endnotes", "comments", "styles", "settings")}
         self.parts["numbering"] = self.numbering.root
-        self.linked: dict[str, tuple[str, str]] = {}
-        self.margins: dict[str, Element] = {}
-        """各个页眉页脚"""
         self.section = Element("sectPr")
         """现在这一节的设置"""
         self.has_footnotes = False
         """文件头说明了脚注放在哪里"""
 
-        self.root = Element("document", space="preserve")
         body = SubElement(self.root, "body")
         Story(self, body).read_all(parse(data))
         body.append(self.section)
-
-    def part(self, kind: str) -> Element:
-        """某一种部件, 没用到就是空的"""
-
-        return self.parts[kind]
-
-    def parse(self, path: str) -> Element:
-        """一个页眉或页脚"""
-
-        return self.margins[path]
 
     def add_styles(self, group: Group) -> None:
         """样式表。段落和文字的设置都直接写在正文里, 所以只要知道哪些样式是标题"""
@@ -68,15 +43,6 @@ class Package:
 
         ended, self.section = self.section, Element("sectPr")
         return ended
-
-    def add_margin(self, group: Group) -> None:
-        """一个页眉或页脚"""
-
-        tag, kind = MARGINS[group.name]
-        path = str(len(self.margins))
-        self.linked[path] = tag, path
-        self.margins[path] = Story(self, Element("margin")).read_all(group)
-        SubElement(self.section, tag, type=kind, id=path)
 
     def add_note(self, kind: str, group: Group, author: str = "") -> Element:
         """一条注, 返回正文里的标记"""

@@ -6,6 +6,7 @@ from radiant.html.builder import NOTES, Builder
 from radiant.html.conditions import choose
 from radiant.html.css import Settings, Sheet
 from radiant.html.lists import Lists
+from radiant.translation import Translation
 
 STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
 """一段样式表"""
@@ -30,12 +31,13 @@ MARGINS = {
 """页面设置里的几种页眉页脚"""
 
 
-class Package:
+class Package(Translation):
     """把网页翻译成 docx 的各个部件"""
 
     def __init__(self, source: str, others: list[str]) -> None:
         """others 是同一份文件里的其他网页, Word 把页眉页脚存在那里"""
 
+        super().__init__()
         source = choose(source)
         self.sheet = Sheet("\n".join(STYLE.findall(source)))
         self.lists = Lists(self.sheet)
@@ -44,18 +46,14 @@ class Package:
         for other in others:
             elsewhere |= self.build(choose(other)).margins
 
-        self.parts = {"numbering": self.lists.root, "styles": Element("styles"), **page.notes}
-        self.parts["settings"] = settings = Element("settings")
+        self.parts |= {"numbering": self.lists.root, **page.notes}
         if self.sheet.special.get("@page", {}).get("mso-facing-pages") == "yes":
-            SubElement(settings, "evenAndOddHeaders")
+            SubElement(self.parts["settings"], "evenAndOddHeaders")
         for mark in page.references:  # 找不到内容的注, Word 当成空的
             notes = self.parts[NOTES[mark.tag.removesuffix("Reference")]]
             if all(note.get("id") != mark.get("id") for note in notes):
                 SubElement(notes, "note", id=mark.get("id", ""), author="")
 
-        self.linked: dict[str, tuple[str, str]] = {}
-        self.margins: dict[str, Element] = {}
-        self.root = Element("document", space="preserve")
         self.root.append(page.body)
         for n, (_, page_settings) in reversed([*enumerate(page.pages)]):
             section = self.add_section(page_settings, page.margins, elsewhere)
@@ -65,16 +63,6 @@ class Package:
                 ending = Element("p")
                 SubElement(ending, "pPr").append(section)
                 page.body.insert(page.pages[n + 1][0], ending)
-
-    def part(self, kind: str) -> Element:
-        """某一种部件, 没用到就是空的"""
-
-        return self.parts[kind]
-
-    def parse(self, path: str) -> Element:
-        """一个页眉或页脚"""
-
-        return self.margins[path]
 
     def build(self, source: str) -> Builder:
         """读一个网页"""
@@ -94,8 +82,5 @@ class Package:
             *address, piece = settings.get(name, "").split() or [""]
             margin = (elsewhere if address else here).get(piece)
             if margin is not None:
-                path = str(len(self.margins))
-                self.margins[path] = margin
-                self.linked[path] = tag, path
-                SubElement(section, tag, type=kind, id=path)
+                self.add_margin(section, tag, kind, margin)
         return section
