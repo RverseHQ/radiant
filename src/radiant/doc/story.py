@@ -54,8 +54,8 @@ class Stories:
         """每一节到哪里为止, 和这一节的设置"""
         self.known: dict[tuple[int, int | str], Element] = {}
         """写好的设置, 一份文档里只有几种, 大家共用"""
-        self.fields: list[Element] = []
-        """还没结束的各层域最近的一个标记, 是开头就还在读代码"""
+        self.field = Element("fldChar")
+        """最近的一个域的开头"""
 
     def anchor(self, at: int, element: Element) -> None:
         """在某个位置放一个注或图形, 那里的字从这里断开"""
@@ -69,7 +69,6 @@ class Stories:
     def fill(self, parent: Element, start: int, end: int) -> Element:
         """把这一段位置里的段落和表格放进去"""
 
-        self.fields = []
         tables = Tables(parent)
         last_settings: Settings = {}
         first, last = (bisect_left(self.paragraphs, at, key=lambda paragraph: paragraph[0]) for at in (start, end))
@@ -145,29 +144,20 @@ class Stories:
             code, font = divmod(look["symbol"], 1 << 16)
             SubElement(run, "sym", font=self.word.fonts[font], char=f"{code:X}")
         elif text >= " ":
-            is_code = self.fields and self.fields[-1].get("fldCharType") == "begin"
-            SubElement(run, "instrText" if is_code else "t").text = text
+            SubElement(run, "t").text = text
         elif text in FIELD_MARKS and look.get("is_special"):
-            self.add_field_mark(run, FIELD_MARKS[text])
+            mark = SubElement(run, "fldChar", fldCharType=FIELD_MARKS[text])
+            if FIELD_MARKS[text] == "begin":
+                self.field = mark
         elif text in SPECIAL:
             SubElement(run, SPECIAL[text])
         elif text == DATA_MARK and "data" in look:
             at = look["data"]
             data = self.word.data[at : at + number(self.word.data[at : at + 4])]  # 开头是整块的长度
             if look.get("is_field_data"):
-                if self.fields:
-                    read_form(self.fields[-1], data[number(data[4:6]) :])
+                read_form(self.field, data[number(data[4:6]) :])
             elif look.get("is_object") or data and is_picture(data):  # 对象的图和它自己存在一起
                 SubElement(run, "pic")
-
-    def add_field_mark(self, run: Element, kind: str) -> None:
-        """域的开头, 代码和结果的分界, 或结尾"""
-
-        mark = SubElement(run, "fldChar", fldCharType=kind)
-        if kind != "begin" and self.fields:
-            self.fields.pop()
-        if kind != "end":
-            self.fields.append(mark)
 
 
 def read_row(settings: Settings, last: Settings) -> Row:

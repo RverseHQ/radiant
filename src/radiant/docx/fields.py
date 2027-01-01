@@ -40,6 +40,11 @@ class Fields:
 
         return any(self.codes)
 
+    def is_in_code(self) -> bool:
+        """现在读到的字是不是代码, 不管写在哪种元素里"""
+
+        return bool(self.in_result) and not self.in_result[-1]
+
     def keep(self, shown: str) -> str:
         """还在读外层的代码时, 里层显示出来的字也只是代码的一部分, 比如按钮上的公式编号"""
 

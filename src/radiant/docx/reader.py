@@ -231,6 +231,8 @@ class Reader:
                 match element.tag:
                     case "fldChar" | "instrText" | "delInstrText":
                         shown = self.fields.read(element)
+                    case "t" | "delText" if self.fields.is_in_code():
+                        shown = self.fields.read(element)
                     case _ if "vanish" in switches:
                         pass
                     case "txbxContent":
