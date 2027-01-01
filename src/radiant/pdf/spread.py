@@ -118,7 +118,7 @@ def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
 
 
 def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -> bool:
-    """一行是不是被分页拆成了两半: 后一半没有行头, 又顶多一格有字, 或者有字的格都接着前一半的话"""
+    """一行是不是被分页拆成了两半: 后一半没有行头, 又顶多一格有字, 或者有一格接着前一半的话"""
 
     uppers = _bottom_row(above)
     has_head = len(lowers) > 1 and below.cells[lowers[0]]
@@ -126,8 +126,10 @@ def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) 
         return False
 
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
-    is_merged = len({cell.row for cell in uppers}) > 1  # 竖着合并的行头, 下面几行本来就空着
-    return len(pairs) <= 1 and not is_merged or all(a and _reads_on(a, b, layouts) for a, b in pairs)
+    reads_on = [bool(a) and _reads_on(a, b, layouts) for a, b in pairs]
+    # 竖着合并的行头, 下面几行本来就空着, 所以要每一格都接得上
+    is_merged = len({cell.row for cell in uppers}) > 1 or len({cell.bottom for cell in lowers}) > 1
+    return all(reads_on) if is_merged else len(pairs) <= 1 or any(reads_on)
 
 
 def _reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
