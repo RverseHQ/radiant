@@ -72,7 +72,7 @@ def symbols(font: str, text: str) -> str:
     return shown
 
 
-def standard(private: re.Match[str]) -> str:
+def standard(text: str) -> str:
     """私用区的字换成标准的, 不知道是什么的在屏幕上是空白, 去掉"""
 
-    return STANDARD.get(private[0], "")
+    return PRIVATE.sub(lambda private: STANDARD.get(private[0], ""), text)
