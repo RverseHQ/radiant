@@ -13,9 +13,10 @@ def stitch(pages: list[list[Item]], layouts: Layouts) -> list[list[Item]]:
     """接上跨页的表格, 每页还是一张。只是边框的拆掉, 看得出是表头又没有再印的补上"""
 
     frames = set()
+    length = _length([item for page in pages for item in page])
     for run in _runs(pages):
         _mend(run, layouts)
-        frame = _frame(run, layouts)
+        frame = _frame(run, length, layouts)
         if frame:
             frames.add(frame)
         else:
@@ -90,21 +91,22 @@ def _runs(pages: list[list[Item]]) -> list[list[Table]]:
     return runs
 
 
-def _frame(run: list[Table], layouts: Layouts) -> Cell | None:
-    """只是给正文镶的边, 正文是哪一格: 里面不止一段, 旁边顶多有个标签, 字又比整张表其余的加起来还多"""
+def _frame(run: list[Table], length: int, layouts: Layouts) -> Cell | None:
+    """只是给正文镶的边, 正文是哪一格: 里面不止一段, 字比整张表其余的加起来还多, 旁边有标签的比全文其余的还多"""
 
     contents = [(table, cell) for table in run for cell in table.cells]
-    sizes = {cell: sum(len(line.text) for line in lines_in(table.cells[cell])) for table, cell in contents}
+    sizes = {cell: _length(table.cells[cell]) for table, cell in contents}
     table, cell = max(contents, key=lambda pair: sizes[pair[1]])
-    if sizes[cell] * 2 <= sum(sizes.values()) or not _is_open(table, cell):
+    beside = sum(other.bottom < cell.top and other.top > cell.bottom for other in table.cells) - 1
+    if beside > 1 or sizes[cell] * 2 <= (length if beside else sum(sizes.values())):
         return None
     return cell if len(join(table.cells[cell], layouts)) > 1 or len(sizes) == 1 else None
 
 
-def _is_open(table: Table, cell: Cell) -> bool:
-    """旁边顶多还有一格"""
+def _length(items: list[Item]) -> int:
+    """有多少字"""
 
-    return sum(other.bottom < cell.top and other.top > cell.bottom for other in table.cells) <= 2
+    return sum(len(line.text) for line in lines_in(items))
 
 
 def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
