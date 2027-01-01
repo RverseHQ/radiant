@@ -35,7 +35,6 @@ NAMES = {
     0x8418: "frame_x",
     0x8419: "frame_y",
     0x6649: "depth",
-    0x664A: "deeper",
     0x300A: "titlePg",
     0x3014: "margin_kinds",
     0x260B: "old_level",
@@ -105,8 +104,6 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
         for cleared in CLEARED.get(name, ()):
             found.pop(cleared, None)
         found[name] = value if name in RAW else number(value)
-        if name == "deeper":  # 比原来深几层, 离开表格是负数
-            found["depth"] = found.get("depth", found.get("in_table", 0)) + found.pop(name)
         if found.get(name) == SAME_AS_STYLE and name in (*SWITCHES, "deleted", "added"):
             del found[name]
     return found

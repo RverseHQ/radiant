@@ -17,17 +17,13 @@ SUPERSCRIPT = 1
 def paragraph_settings(settings: Settings) -> Element:
     """段落的设置写成 pPr"""
 
-    element = Element("pPr")
-    for name in ("pStyle", "outlineLvl"):
-        if name in settings:
-            SubElement(element, name, val=str(settings[name]))
-    if "ilvl" in settings or "numId" in settings:
-        numbered = SubElement(element, "numPr")
-        if "ilvl" in settings:
-            SubElement(numbered, "ilvl", val=str(settings["ilvl"]))
-        if "numId" in settings:
-            n = settings["numId"]
-            SubElement(numbered, "numId", val=str(min(n, 0x10000 - n)))  # 负数也是这个列表, 只是缩进不跟着它
+    element, numbered = Element("pPr"), Element("numPr")
+    for parent, names in ((element, ("pStyle", "outlineLvl")), (numbered, ("ilvl", "numId"))):
+        for name in names:
+            if name in settings:
+                SubElement(parent, name, val=str(settings[name]))
+    if len(numbered):
+        element.append(numbered)
     return element
 
 
