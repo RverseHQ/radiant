@@ -16,16 +16,16 @@ def spelled_out(formula: Element) -> Element:
     settings = f"{formula.tag}Pr"
     before, between, after = marks(formula.tag, {look.tag: look.get("val", "") for look in formula.iterfind(f"{settings}/*")})
     spelled = Element("e")
-    _write(spelled, before)
+    write(spelled, before)
     for n, part in enumerate(part for part in formula if part.tag != settings):
         if n:
-            _write(spelled, between)
+            write(spelled, between)
         spelled.append(part)
-    _write(spelled, after)
+    write(spelled, after)
     return spelled
 
 
-def _write(parent: Element, text: str) -> None:
+def write(parent: Element, text: str) -> None:
     """加上几个字"""
 
     SubElement(SubElement(parent, "r"), "t").text = text

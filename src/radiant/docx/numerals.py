@@ -42,13 +42,13 @@ def numeral(n: int, format: str | None) -> str:
         case "lowerRoman":
             return roman(n).lower()
         case "upperLetter":
-            return _letters(n)
+            return letters(n)
         case "lowerLetter":
-            return _letters(n).lower()
+            return letters(n).lower()
         case "decimalZero":
             return f"{n:02}"
         case "ordinal":
-            return f"{n}{_ordinal_suffix(n)}"
+            return f"{n}{ordinal_suffix(n)}"
         case "decimalFullWidth":
             return str(n).translate(FULL_WIDTH)
         case "numberInDash":
@@ -56,9 +56,9 @@ def numeral(n: int, format: str | None) -> str:
         case "chineseCounting" if n >= 100:  # 一百以上只逐位念
             return str(n).translate(CHINESE)
         case "chineseCounting" | "chineseCountingThousand" | "japaneseCounting":
-            return _chinese(n, "〇一二三四五六七八九", "千百十")
+            return chinese(n, "〇一二三四五六七八九", "千百十")
         case "chineseLegalSimplified":
-            return _chinese(n, "零壹贰叁肆伍陆柒捌玖", "仟佰拾")
+            return chinese(n, "零壹贰叁肆伍陆柒捌玖", "仟佰拾")
         case _ if format in LISTED and 1 <= n <= len(LISTED[format]):
             return LISTED[format][n - 1]
     return str(n)
@@ -74,7 +74,7 @@ def roman(n: int) -> str:
     return text
 
 
-def _ordinal_suffix(n: int) -> str:
+def ordinal_suffix(n: int) -> str:
     """英文序数的词尾, 11 到 13 都是 th"""
 
     if n % 100 in (11, 12, 13):
@@ -82,14 +82,14 @@ def _ordinal_suffix(n: int) -> str:
     return {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
 
-def _letters(n: int) -> str:
+def letters(n: int) -> str:
     """Z 之后是 AA、BB, 不是 AA、AB"""
 
     repeat, position = divmod(n - 1, 26)
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[position] * (repeat + 1)
 
 
-def _chinese(n: int, digits: str, units: str) -> str:
+def chinese(n: int, digits: str, units: str) -> str:
     """中文数字, 连着的几个零只读一个, 十几读作“十几”而不是“一十几”"""
 
     if n > 9999:

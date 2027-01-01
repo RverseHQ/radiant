@@ -149,7 +149,7 @@ class Numbering:
 
         series = self.series.get(value(self.lists[list_id], "abstractNumId"))
         if series is None:
-            return _plain(depth)
+            return plain(depth)
         list_style = value(series, "numStyleLink")
         if list_style:
             return self.level(value(self.styles.inherit(list_style, "pPr/numPr/numId")), depth)
@@ -163,7 +163,7 @@ class Numbering:
         return int(start or 0)
 
 
-def _plain(depth: int) -> Element:
+def plain(depth: int) -> Element:
     """系列没有定义时 Word 用的格式: 每级都是 1. 2. 3."""
 
     level = Element("lvl")

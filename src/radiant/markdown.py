@@ -37,7 +37,7 @@ def inline(text: str) -> str:
         text = re.sub(rf"{STRIKE}([\s{BR}]*)(.*?)([\s{BR}]*){STRIKE_END}", rf"\1{STRIKE}\2{STRIKE_END}\3", text)
         text = text.replace(STRIKE + STRIKE_END, "")
     text = text.strip(" \t\u3000\xa0" + BR)
-    text = INLINE_MARKUP.sub(_escape, text)
+    text = INLINE_MARKUP.sub(escape, text)
     return text if text.isprintable() else text.translate(MARKUP)
 
 
@@ -45,7 +45,7 @@ def escape_start(line: str) -> str:
     """转义行首的标记"""
 
     markup = LINE_MARKUP.match(line)
-    return _escape(markup) + line[markup.end() :] if markup else line
+    return escape(markup) + line[markup.end() :] if markup else line
 
 
 def write_table(rows: list[list[str]]) -> str:
@@ -60,5 +60,5 @@ def write_table(rows: list[list[str]]) -> str:
     return "\n".join(lines)
 
 
-def _escape(match: re.Match[str]) -> str:
+def escape(match: re.Match[str]) -> str:
     return "".join(f"\\{character}" for character in match[0])

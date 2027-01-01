@@ -57,7 +57,7 @@ class Fields:
             case "begin":
                 self.codes.append("")
                 self.in_result.append(False)
-                return _form(mark)
+                return form(mark)
             case None if not self.codes:  # 不在域里的代码就是普通文字
                 return mark.text or ""
             case _ if not self.codes:
@@ -103,7 +103,7 @@ def without_unfinished(parent: Element) -> Element:
     return parent
 
 
-def _form(begin: Element) -> str:
+def form(begin: Element) -> str:
     """老式的复选框和下拉框没有结果, 勾没勾, 选了哪个写在域的开头"""
 
     box = find(begin, "ffData/checkBox")
