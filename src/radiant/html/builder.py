@@ -66,8 +66,8 @@ class Builder:
         self.opens = [Open("", self.body)]
         self.writer = Writer(self.opens)
         self.notes = {kind: Element(kind) for kind in NOTES.values()}
-        self.references: list[Element] = []
-        """正文里注的标记"""
+        self.comments = 0
+        """正文里有几个批注的标记"""
         self.margins: dict[str, Element] = {}
         """页眉页脚, 按编号找"""
         self.sections: list[tuple[Element, Settings]] = []
@@ -256,10 +256,11 @@ class Builder:
             self.notes["comments"][-1].set("author", plain(settings["mso-comment-author"]))
         if not top.in_note:
             if special == "comment":
-                self.refer("comment", str(sum(mark.tag == "commentReference" for mark in self.references)))
+                writer.add("commentReference", id=str(self.comments))
+                self.comments += 1
             for kind in ("footnote", "endnote"):
                 if f"mso-{kind}-id" in settings:
-                    self.refer(kind, settings[f"mso-{kind}-id"])
+                    writer.add(f"{kind}Reference", id=settings[f"mso-{kind}-id"])
 
         if settings.get("mso-element") in FIELD_MARKS:
             writer.add_field_mark(FIELD_MARKS[settings["mso-element"]])
@@ -275,11 +276,6 @@ class Builder:
             top.unseen = True
         elif "mso-spacerun" in settings:
             top.spaces = "run"
-
-    def refer(self, kind: str, name: str) -> None:
-        """引用一条注"""
-
-        self.references.append(self.writer.add(f"{kind}Reference", id=name))
 
     def start_shape(self, tag: str, attributes: dict[str, str]) -> None:
         """图形照原样写成 docx 里的旧式图形, 里面的文本框另放段落"""

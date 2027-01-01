@@ -1,7 +1,7 @@
 import re
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.html.builder import NOTES, Builder
+from radiant.html.builder import Builder
 from radiant.html.conditions import choose
 from radiant.html.css import Sheet
 from radiant.html.lists import Lists
@@ -42,10 +42,6 @@ class Package(Translated):
         self.parts |= {"numbering": self.lists.root, **page.notes}
         if self.sheet.special.get("@page", {}).get("mso-facing-pages") == "yes":
             SubElement(self.part("settings"), "evenAndOddHeaders")
-        for kind, part in NOTES.items():  # 找不到内容的注, Word 当成空的
-            found = {note.get("id") for note in self.parts[part]}
-            for name in {mark.get("id", "") for mark in page.references if mark.tag == f"{kind}Reference"} - found:
-                SubElement(self.parts[part], "note", id=name, author="")
 
         self.root.append(page.body)
         for section, settings in page.sections:

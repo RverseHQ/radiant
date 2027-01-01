@@ -22,21 +22,17 @@ class Notes:
         """尾注, 写在文末"""
 
     def take(self, mark: Element) -> Element:
-        """取走标记指向的内容。只给一次, 坏文件里的注互相套着也停得下来"""
+        """取走标记指向的注, 找不到就当它是空的。只给一次, 坏文件里的注互相套着也停得下来"""
 
-        note = self.contents[mark.tag][mark.get("id")]
-        content = Element("content")
-        content.extend(note)
-        del note[:]
-        return content
+        return self.contents[mark.tag].pop(mark.get("id"), Element("note", author=""))
 
-    def add(self, mark: Element, text: str) -> str:
+    def add(self, tag: str, author: str | None, text: str) -> str:
         """记下一条注, 返回正文里的标记"""
 
-        self.counts[mark.tag] += 1
-        n = self.counts[mark.tag]
+        self.counts[tag] += 1
+        n = self.counts[tag]
         lines = self.nearby
-        match mark.tag:
+        match tag:
             case "footnoteReference":
                 label = str(n)
             case "endnoteReference":
@@ -44,7 +40,7 @@ class Notes:
                 lines = self.at_end
             case _:
                 label = f"批注{n}"
-                text = f"{self.contents[mark.tag][mark.get('id')].get('author')}：{text}"
+                text = f"{author}：{text}"
         lines.append(f"[^{label}]: {text}")
         return f"{NOTE}{label}]"
 
