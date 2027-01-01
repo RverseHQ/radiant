@@ -1,6 +1,8 @@
+import math
 from collections import defaultdict
 from itertools import pairwise
 
+from radiant.pdf.grid import Cell
 from radiant.pdf.lines import CLOSING, Line, is_wide
 
 type Column = tuple[int, int] | None
@@ -65,6 +67,13 @@ class Layouts:
         """各页的纸多宽"""
         self.pages = [[line for line in page if not line.is_alone] for page in pages]
         self.found: dict[object, Layout] = {}
+        cells: dict[Cell, float] = {}
+        for page in self.pages:
+            for line in page:
+                if line.cell:
+                    cells[line.cell] = min(line.left - line.cell.left, cells.get(line.cell, math.inf))
+        self.padding = _usual([(CELL_PADDING, len(cells) / 2), *((gap, 1) for gap in cells.values() if gap >= 0)])
+        """格里的字离边框多远, 一份文件里多半都一样. 居中的格各不相同, 看不出来就用默认值"""
 
     def __getitem__(self, line: Line) -> Layout:
         """一行字所在的版式"""
@@ -79,10 +88,7 @@ class Layouts:
 
         page = [other for other in self.pages[line.page - 1] if other.cell is line.cell and other.area is line.area]
         if line.cell:
-            cell = line.cell
-            gaps = [gap for other in page for gap in (other.left - cell.left, cell.right - other.right) if gap > 0]
-            padding = min([CELL_PADDING, *gaps])
-            return Layout(cell.left + padding, cell.right - padding, page)
+            return Layout(line.cell.left + self.padding, line.cell.right - self.padding, page)
         if line.area:
             return Layout(line.area.left, _right(page, line.area.right, line.area.width), page)
 
@@ -112,7 +118,8 @@ def _usual(weighted: list[tuple[float, float]]) -> float:
         for near in range(round(value) - 1, round(value) + 2):
             totals[near] += weight
     best = max(totals, key=lambda near: totals[near], default=0)
-    return max((value for value, _ in weighted if abs(value - best) < EVEN), default=0)
+    near = [(value, weight) for value, weight in weighted if abs(value - best) < EVEN]
+    return sum(value * weight for value, weight in near) / (sum(weight for _, weight in near) or 1)
 
 
 def _right(lines: list[Line], default: float, width: float, page: int = 0) -> float:
