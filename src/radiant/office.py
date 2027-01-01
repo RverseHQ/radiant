@@ -44,11 +44,36 @@ HTML = re.compile(
 MHTML = re.compile(rb"\s*(?:[\w-]+:.*\n(?:[ \t].*\n)*)*?Content-Type:\s*(?:multipart/|text/html)", re.IGNORECASE)
 """单个文件的网页的开头: 一行行邮件头, 说里面有网页"""
 
+UNPACKED = 200 << 20
+"""压缩包里要看的部件一共最多这么大, 正常的文件远远用不到, 而几百 KB 的压缩炸弹展开有几个 GB"""
+
 READERS = {"document": docx.read, "workbook": xlsx.read}
 """主部件的根元素说明是哪种文件"""
 
 
-def read(data: bytes) -> str:
+class Unpacker:
+    """从压缩包里取部件, 嵌在里面的整份文件也算在一起, 所以套着自己也停得下来"""
+
+    def __init__(self) -> None:
+        self.room = UNPACKED
+
+    def open(self, archive: ZipFile, path: str) -> bytes:
+        """一个部件"""
+
+        size = archive.getinfo(path).file_size
+        self.spend(size)
+        with archive.open(path) as part:
+            return part.read(size)  # 不写大小的话, 说小了的部件也会先整个展开
+
+    def spend(self, size: int) -> None:
+        """又多了这么多内容"""
+
+        self.room -= size
+        if self.room < 0:
+            raise DamagedError("展开后太大")
+
+
+def read(data: bytes, unpacker: Unpacker | None = None) -> str:
     """把 Word 或 xlsx 读成 Markdown, .doc 里面实际是 RTF、网页或 XML 的也行"""
 
     if data.startswith(OLD):
@@ -70,10 +95,10 @@ def read(data: bytes) -> str:
     if MHTML.match(head):
         return html.read_mhtml(data)
 
-    return read_package(unzip(data))
+    return read_package(unzip(data, unpacker))
 
 
-def unzip(data: bytes) -> Package:
+def unzip(data: bytes, unpacker: Unpacker | None) -> Package:
     """打开一个压缩包, 嵌在正文里的整份文件先读成 Markdown"""
 
     try:
@@ -83,18 +108,24 @@ def unzip(data: bytes) -> Package:
             raise DamagedError("文件损坏或不完整") from e
         raise UnsupportedError("不是 Office 文件或 PDF") from e
 
-    package = Package(archive.NameToInfo, lambda path: parse_xml(archive.read(path)))
+    unpacker = unpacker or Unpacker()
+    package = Package(archive.NameToInfo, lambda path: parse_xml(unpacker.open(archive, path)))
     chunks = {name: path for name, (kind, path) in package.linked.items() if kind == "aFChunk"}
+    texts: dict[str, str] = {}
     for element in package.root.iter("altChunk") if chunks else ():
-        element.text = read_chunk(archive.read(chunks[element.attrib["id"]]))
+        path = chunks[element.attrib["id"]]
+        if path not in texts:
+            texts[path] = read_chunk(unpacker.open(archive, path), unpacker)
+        element.text = texts[path]
+        unpacker.spend(len(texts[path]) * 4)  # 一个字最多占四个字节
     return package
 
 
-def read_chunk(data: bytes) -> str:
+def read_chunk(data: bytes, unpacker: Unpacker) -> str:
     """嵌在正文里的整份文件, Word 打开时才并进来, 可以是它认识的任何格式, 都不是就是纯文本"""
 
     try:
-        return read(data)
+        return read(data, unpacker)
     except UnsupportedError:
         return "\n\n".join(escape_start(inline(line)) for line in decode(data).splitlines())
 
