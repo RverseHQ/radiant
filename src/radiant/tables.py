@@ -127,10 +127,11 @@ class Table:
     def finish(self) -> None:
         """写出整张表。各行的边合起来才是表的列, 所以一格占几列要全部读完才知道"""
 
+        beside = {pair for _, edges in self.rows for pair in pairwise(sorted({*edges}))}  # 同一行里的两条边, 再近也是两条
         grid: list[int] = []
         for edge in sorted({edge for _, edges in self.rows for edge in edges}):
             is_near = grid and edge - grid[-1] < SAME_EDGE
-            if not is_near or any({edge, grid[-1]} <= {*edges} for _, edges in self.rows):
+            if not is_near or (grid[-1], edge) in beside:
                 grid.append(edge)
 
         if self.rows:
