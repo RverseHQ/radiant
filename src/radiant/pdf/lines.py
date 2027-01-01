@@ -101,22 +101,59 @@ def alone(text: str, box: Box, number: int) -> Line:
 def _rows(characters: list[Character]) -> list[list[Character]]:
     """把高低差不多的字归成一行"""
 
-    rows: list[list[Character]] = []
-    for character in sorted(characters, key=lambda c: -c.middle):
-        if rows and rows[-1][0].bottom < character.middle < rows[-1][0].top:
-            rows[-1].append(character)
+    rows: list[list[list[Character]]] = []
+    bases: list[Character] = []
+    """每行最大的字, 上标下标和它比高低"""
+    for string in sorted(_strings(characters), key=lambda string: -_base(string).middle):
+        base = _base(string)
+        if rows and _is_level(bases[-1], base):
+            rows[-1].append(string)
+            bases[-1] = max(bases[-1], base, key=lambda c: c.style.size)
         else:
-            rows.append([character])
-    return [_visible(row) for row in rows if any(not c.text.isspace() for c in row)]
+            rows.append([string])
+            bases.append(base)
+    return [_visible(row) for row in rows if any(not c.text.isspace() for string in row for c in string)]
 
 
-def _visible(row: list[Character]) -> list[Character]:
+def _strings(characters: list[Character]) -> list[list[Character]]:
+    """一个紧挨着一个画的字。上标下标大小不同, 高低也不同, 挨着谁就和谁在一行"""
+
+    strings: list[list[Character]] = []
+    last = None
+    for c in characters:
+        if last and abs(c.left - last.right) < c.style.size * 0.2 and _is_beside(last, c):
+            strings[-1].append(c)
+        else:
+            strings.append([c])
+        last = c
+    return strings
+
+
+def _is_beside(last: Character, c: Character) -> bool:
+    if c.style.size == last.style.size:
+        return c.middle == last.middle
+    return c.bottom < last.top and c.top > last.bottom
+
+
+def _base(string: list[Character]) -> Character:
+    """最大的字, 一样大的是第一个"""
+
+    return max(string, key=lambda c: c.style.size)
+
+
+def _is_level(some: Character, other: Character) -> bool:
+    """各自的正中都在对方的上下之间"""
+
+    return some.bottom < other.middle < some.top and (other.bottom < some.middle < other.top or other.text == " ")
+
+
+def _visible(strings: list[list[Character]]) -> list[Character]:
     """从左到右排好, 去掉空白和为了加粗错开一点重复画的字, 看得出的空格补在后一个字前面"""
 
     visible: list[Character] = []
     spaced: set[int] = set()
     """前面画了空格的字"""
-    for character in sorted(row, key=lambda c: c.left):
+    for character in sorted((c for string in strings for c in string), key=lambda c: c.left):
         last = visible[-1] if visible else None
         if character.text.isspace():
             spaced.add(len(visible))
