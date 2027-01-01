@@ -12,6 +12,8 @@ from unicodedata import category, normalize
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfMatrix, PdfObject, PdfPage
 
+from radiant.pdf.box import Box
+from radiant.pdf.sight import Sight
 from radiant.symbols import symbol
 
 SUBSET = re.compile(r"^[A-Z]{6}\+")
@@ -30,30 +32,6 @@ text_object_at = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int
     ctypes.cast(pdfium.FPDFText_GetTextObject, ctypes.c_void_p).value or 0
 )
 """第几个字是哪一次画的, 只要地址, 比 pypdfium2 包好的指针快一倍"""
-
-
-@dataclass(slots=True, eq=False)
-class Box:
-    """页面上的一块, 单位是磅, 原点在左下角"""
-
-    left: float
-    bottom: float
-    right: float
-    top: float
-
-    @property
-    def width(self) -> float:
-        return self.right - self.left
-
-    @property
-    def height(self) -> float:
-        return self.top - self.bottom
-
-    @property
-    def middle(self) -> float:
-        """上下的正中"""
-
-        return (self.bottom + self.top) / 2
 
 
 class Style(NamedTuple):
@@ -93,45 +71,46 @@ class Page:
 
 
 def read_page(page: PdfPage) -> Page:
-    """读出页面上画的东西"""
+    """读出页面上看得见的东西"""
 
-    textpage = page.get_textpage()
-    characters = list(_characters(textpage.raw, textpage.count_chars()))
-    angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0)
-    upright = max(angles, key=lambda angle: angles[angle], default=0)
-
-    images, rules, has_drawings = [], [], False
+    sight = Sight(Box(*page.get_bbox()))
+    blanks, rules, has_drawings = [], [], False
     for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
-        box = Box(*drawing.get_bounds())
-        if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
-            if box.left == box.right and box.bottom == box.top:
-                characters.append(_blank(drawing))
-            continue
         placement = _placement(drawing)
-        box = Box(*placement.on_rect(box.left, box.bottom, box.right, box.top))
-        is_image = drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE
-        if not is_image:
-            rules += [_turn(rule, upright) for rule in _rules(drawing, placement)]
+        box = Box(*placement.on_rect(*drawing.get_bounds()))
+        if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
+            sight.write(drawing, box, placement)
+            if box.left == box.right and box.bottom == box.top:
+                blanks.append(_blank(drawing, placement))
+            continue
+        if drawing.type == pdfium.FPDF_PAGEOBJ_PATH:
+            sight.fill(drawing, box)
+            rules += _rules(drawing, placement)
         elif max(box.width, box.height) > THIN:
-            images.append(_turn(box, upright))
+            sight.pictures.append(box)
         else:  # 点线上的点
-            rules.append(_turn(box, upright))
+            rules.append(box)
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
+    textpage = page.get_textpage()
+    characters = list(_characters(textpage.raw, textpage.count_chars(), sight))
+    angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0)
+    upright = max(angles, key=lambda angle: angles[angle], default=0)
+    characters += blanks
     if not any(c.text.isspace() for c in characters):
         characters += _guess_blanks(characters)
     return Page(
         page.get_height() if upright in (90, 270) else page.get_width(),
         [c for c in characters if c.style.angle == upright],
         [c for c in characters if c.style.angle != upright],
-        rules,
-        images,
+        [_turn(rule, upright) for rule in rules],
+        [_turn(picture, upright) for picture in sight.pictures],
         has_drawings,
     )
 
 
-def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
-    """按画的顺序给出每个字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
+def _characters(textpage: ctypes._Pointer, count: int, sight: Sight) -> Iterator[Character]:
+    """按画的顺序给出每个看得见的字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
 
     styles: dict[int | None, Style] = {}
     advance = pdfium.FS_RECTF()
@@ -148,6 +127,8 @@ def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
         if source not in styles:  # 一次画出来的字样子都相同
             styles[source] = _style(textpage, i)
         style = styles[source]
+        if not sight.shows(source, Box(left, bottom, right, top)):
+            continue
         # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
         if (source, bottom) != last:
             pdfium.FPDFText_GetCharOrigin(textpage, i, to_x, to_y)
@@ -160,10 +141,10 @@ def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
         yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
 
 
-def _blank(drawing: PdfObject) -> Character:
+def _blank(drawing: PdfObject, placement: PdfMatrix) -> Character:
     """单独画的空格, 没有墨, pdfium 不当它是字"""
 
-    matrix = drawing.get_matrix().multiply(_placement(drawing))
+    matrix = drawing.get_matrix().multiply(placement)
     style = Style(0, "", False, round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360, False)
     box = _turn(Box(matrix.e, matrix.f, matrix.e, matrix.f), style.angle)
     return Character(box.left, box.bottom, box.right, box.top, " ", style)
