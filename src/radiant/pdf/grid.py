@@ -13,6 +13,9 @@ NEAR = 4
 FLAWS = 1 / 20
 """表格偶尔少画一段线, 流程图则到处围不成方格"""
 
+SIDES = 4
+"""至少四条线才围得出一格, 更少的是页眉下面的横线之类"""
+
 type Place = tuple[int, int]
 """第几行第几列"""
 
@@ -112,10 +115,11 @@ def _distinct_groups[T](groups: Iterable[T]) -> list[T]:
 def _grid(across: list[Box], down: list[Box]) -> Grid | None:
     """一组线围成的格子, 围不成方格的就没有, 比如流程图"""
 
-    # 最外面的边可以不画, 线到哪里表格就到哪里
-    lines = across + down
-    xs = _distinct([min(line.left for line in lines), *(line.left for line in down), max(line.right for line in lines)])
-    ys = _distinct([min(line.bottom for line in lines), *(line.bottom for line in across), max(line.top for line in lines)])
+    if len(across) + len(down) < SIDES:
+        return None
+
+    xs = _positions([line.left for line in down], across)
+    ys = _positions([line.bottom for line in across], [_flip(line) for line in down])
     ys.reverse()
     places = [(row, column) for row in range(len(ys) - 1) for column in range(len(xs) - 1)]
     walls = {place for line in across for place in _crossed(line, ys, _middles(xs))}
@@ -138,6 +142,14 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
     beside = [((r, c) in fences) != (cells[r, c - 1] is cell) for (r, c), cell in cells.items() if c]
     is_right = above + beside
     return Grid(xs, ys, cells) if cells and is_right.count(False) <= len(is_right) * FLAWS else None
+
+
+def _positions(lines: list[float], crossing: list[Box]) -> list[float]:
+    """一个方向的线的位置。最外面的边可以不画, 有两条线伸到哪里表格就到哪里, 只有一条的是流程图的箭头"""
+
+    start = sorted(line.left for line in crossing)[:2][-1]
+    end = sorted(line.right for line in crossing)[-2:][0]
+    return _distinct([min(start, *lines), *lines, max(end, *lines)])
 
 
 def _crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
