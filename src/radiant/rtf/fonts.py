@@ -1,33 +1,10 @@
 from typing import NamedTuple
 
+from radiant.charsets import CHINESE, CODECS, WESTERN
 from radiant.rtf.groups import Group, Word, children, plain
-
-CODECS = {
-    2: "latin-1",
-    77: "mac_roman",
-    128: "cp932",
-    129: "cp949",
-    130: "johab",
-    134: "gb18030",
-    136: "cp950",
-    161: "cp1253",
-    162: "cp1254",
-    163: "cp1258",
-    177: "cp1255",
-    178: "cp1256",
-    186: "cp1257",
-    204: "cp1251",
-    222: "cp874",
-    238: "cp1250",
-    255: "cp437",
-}
-"""字体的字符集用什么编码, 没列的不说明编码"""
 
 ANSI, SYMBOL = 0, 2
 """西文字体, 和符号字体的字符集, 后一种一个字节是一个图形"""
-
-CHINESE = "gb18030"
-WESTERN = "cp1252"
 
 PAGES = {437, 850, 874, 932, 949, 950, *range(1250, 1259)}
 """Word 认得的代码页, 中文的除外"""

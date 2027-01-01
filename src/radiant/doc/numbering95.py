@@ -1,9 +1,10 @@
 from typing import NamedTuple
 from xml.etree.ElementTree import Element, SubElement
 
+from radiant.charsets import WESTERN
 from radiant.doc.binary import number
 from radiant.doc.settings import Settings
-from radiant.doc.word95 import WESTERN, Word95
+from radiant.doc.word95 import Word95
 from radiant.docx.autonumbers import OUTLINE as AUTONUMBER_OUTLINE
 from radiant.docx.numerals import FORMATS
 from radiant.lists import add_level, add_list

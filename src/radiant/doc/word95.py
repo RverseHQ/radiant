@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from functools import cached_property
 from typing import ClassVar
 
+from radiant.charsets import CHINESE, CODECS, WESTERN, guess
 from radiant.doc.binary import number, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
@@ -15,28 +16,7 @@ LATER = {"comment_range_names", "comment_ranges", "comment_range_ends"}
 MOVED = {"drawing_marks": 38, "margin_drawing_marks": 39}
 """在文件头里换过位置的表"""
 
-WESTERN = "cp1252"
-"""西文的编码"""
-
-ENCODINGS = {
-    77: "mac_roman",
-    128: "cp932",
-    129: "cp949",
-    134: "gbk",
-    136: "cp950",
-    161: "cp1253",
-    162: "cp1254",
-    163: "cp1258",
-    177: "cp1255",
-    178: "cp1256",
-    186: "cp1257",
-    204: "cp1251",
-    222: "cp874",
-    238: "cp1250",
-}
-"""那时的字用各国自己的编码存, 是哪一种要看字体的字符集, 没列的是西文"""
-
-EAST_ASIAN = "cp932", "cp949", "gbk", "cp950"
+EAST_ASIAN = "cp932", "cp949", CHINESE, "cp950"
 """一个字可能占两个字节的编码"""
 
 
@@ -127,17 +107,17 @@ class Word95(Word97):
         return strings(self.table("fonts")[2:])
 
     @cached_property
-    def encodings(self) -> dict[int, str]:
-        """用各个字体的字是什么编码"""
+    def encodings(self) -> dict[int, str | None]:
+        """用各个字体的字是什么编码, 没说明的是空的"""
 
-        return {n: ENCODINGS.get(font[3], WESTERN) for n, font in enumerate(self.font_table)}
+        return {n: CODECS.get(font[3]) for n, font in enumerate(self.font_table)}
 
     @cached_property
     def fonts(self) -> list[str]:
         """各个字体的名字"""
 
         fonts = zip(self.font_table, self.encodings.values())
-        return [font[5:].decode(encoding, "replace").partition("\0")[0] for font, encoding in fonts]
+        return [font[5:].decode(encoding or WESTERN, "replace").partition("\0")[0] for font, encoding in fonts]
 
     @cached_property
     def style_settings(self) -> dict[int, Settings]:
@@ -174,6 +154,7 @@ class Word95(Word97):
             encoding = next((encoding for encoding in self.encodings.values() if encoding in EAST_ASIAN), WESTERN)
             return "".join(wide_character(code, encoding) for (code,) in struct.iter_unpack("<H", data))
 
+        unsaid = guess(data, WESTERN)
         paragraphs = [*self.stretches("paragraphs")]
         ends = [end for _, end, _ in paragraphs]
         texts = []
@@ -182,7 +163,7 @@ class Word95(Word97):
                 n = bisect_right(ends, start)
                 stop = end if "font" in look else min(end, ends[n])
                 font = (self.style_settings.get(paragraphs[n][2]["pStyle"], {}) | look).get("font", 0)
-                texts.append(decode(data[start:stop], self.encodings.get(font, WESTERN)))
+                texts.append(decode(data[start:stop], self.encodings.get(font) or unsaid))
                 start = stop
         return "".join(texts)
 

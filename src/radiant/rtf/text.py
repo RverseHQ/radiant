@@ -1,6 +1,7 @@
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.rtf.fonts import WESTERN, Fonts
+from radiant.charsets import WESTERN
+from radiant.rtf.fonts import Fonts
 
 SWITCHES = {"strike": "strike", "striked": "dstrike", "v": "vanish", "caps": "caps", "scaps": "smallCaps"}
 """影响读出什么的文字设置"""
