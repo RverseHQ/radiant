@@ -183,6 +183,9 @@ class Reader:
         label = self.numbering.label(*member, about, style) if member and not is_break(paragraph, about) else ""
         self.autonumbers.start(about, style)
         text, boxes = self.text(paragraph, style)
+        if not (begun or label or text):
+            return boxes
+
         if begun:  # 编号和标题都看前一段, 这一段的编号不显示
             line = begun._replace(text=begun.text + text)
         else:
@@ -225,7 +228,7 @@ class Reader:
         text, boxes = "", []
         for run, deleted in runs(paragraph):
             switches, font, is_raised = self.styles.look(settings(run), style)
-            struck = deleted or not STRIKES.isdisjoint(switches)
+            struck = deleted or switches & STRIKES
             for element in contents(run):
                 shown = ""
                 match element.tag:
@@ -241,7 +244,7 @@ class Reader:
                         text += self.notes.add(element, "<br>".join(self.lines(self.notes.content(element))))
                     case _:
                         shown = character(element, font, self.spaces)
-                        if not CAPITALS.isdisjoint(switches):
+                        if switches & CAPITALS:
                             shown = capitals(shown)
                 if is_raised and shown:
                     shown = raise_up(shown)

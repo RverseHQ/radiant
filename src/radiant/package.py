@@ -124,10 +124,10 @@ def parse_xml(data: bytes) -> Element:
 def find(element: Element, path: str) -> Element | None:
     """和 element.find 结果相同, 但标准库遇到 a/b 这种路径会慢几倍"""
 
-    step, _, rest = path.partition("/")
-    if not rest:
-        return element.find(step)
+    if "/" not in path:
+        return element.find(path)
 
+    step, _, rest = path.partition("/")
     for child in element.findall(step):  # 公式的 run 有两个 rPr, 所以每个都要看
         found = find(child, rest)
         if found is not None:
@@ -138,12 +138,14 @@ def find(element: Element, path: str) -> Element | None:
 def value(element: Element | None, path: str = "") -> str | None:
     """元素自己或它下级的 val 属性, OOXML 的设置大多写在这里"""
 
-    found = find(element, path) if element is not None and path else element
-    return None if found is None else found.get("val")
+    if path and element is not None:
+        element = find(element, path)
+    return None if element is None else element.get("val")
 
 
 def switch(element: Element | None, path: str = "") -> bool:
     """开关设置, 只写元素不写 val 就是打开"""
 
-    found = find(element, path) if element is not None and path else element
-    return found is not None and found.get("val") not in ("0", "false", "off")
+    if path and element is not None:
+        element = find(element, path)
+    return element is not None and element.get("val") not in ("0", "false", "off")
