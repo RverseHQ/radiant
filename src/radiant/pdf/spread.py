@@ -178,28 +178,18 @@ def _header(table: Table) -> list[list[Cell]]:
 
 
 def _stands_out(table: Table, header: list[list[Cell]]) -> bool:
-    """表头和下面的行一眼看得出不同: 每格都有字, 而且和同一栏下面的字样子不同, 或者只有它格格居中"""
+    """表头和下面的行一眼看得出不同: 每格都有字, 而且和同一栏下面的字样子不同"""
 
     heads = [line for row in header for cell in row for line in lines_in(table.cells[cell])]
     columns: dict[int, list[Line]] = {}
     for cell, items in table.cells.items():
         if cell.row >= len(header):
             columns.setdefault(cell.column, []).extend(lines_in(items))
-    below = [line for lines in columns.values() for line in lines]
     if not all(table.cells[cell] for row in header for cell in row):
         return False
 
     usual = {(column, mode(line.style for line in lines)) for column, lines in columns.items() if lines}
-    if not any((line.cell.column, line.style) in usual for line in heads if line.cell):
-        return True
-    return all(map(_is_centered, heads)) and sum(map(_is_centered, below)) < len(below) / 2
-
-
-def _is_centered(line: Line) -> bool:
-    """在格里左右居中"""
-
-    cell = line.cell
-    return cell is not None and abs(line.left - cell.left - (cell.right - line.right)) < line.style.size
+    return not any((line.cell.column, line.style) in usual for line in heads if line.cell)
 
 
 def _texts(table: Table, rows: list[list[Cell]]) -> list[list[str]]:
