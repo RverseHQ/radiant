@@ -51,7 +51,7 @@ def read(data: bytes) -> str:
     if not any(widths):
         raise DamagedError("没有一页读得出")
 
-    margins = Margins(items)
+    margins = Margins(items, pdfium.FPDFCatalog_IsTagged(file))
     parts = [margins.split(page) for page in items]
     bodies = [body for _, body, _ in parts]
     layouts = Layouts([lines_in(body) for body in bodies], widths)

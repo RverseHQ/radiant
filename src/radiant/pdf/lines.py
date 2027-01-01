@@ -7,7 +7,7 @@ from statistics import median_low
 from radiant.docx.powers import SUPERSCRIPTS
 from radiant.pdf.columns import Area, read_blocks, read_columns
 from radiant.pdf.grid import Cell
-from radiant.pdf.page import UNKNOWN, Box, Character, Style, is_wide
+from radiant.pdf.page import UNKNOWN, Box, Character, Picture, Style, is_wide
 
 OPENING = "（《“‘【〔「『［([<"
 """不能放在行尾的标点"""
@@ -114,10 +114,11 @@ def column_at(columns: list[Area], box: Box) -> Area | None:
     return next((c for c in columns if c.left <= x <= c.right and c.bottom <= box.middle <= c.top), None)
 
 
-def alone(text: str, box: Box, number: int, content: int = 0) -> Line:
+def alone(text: str, box: Box, number: int) -> Line:
     """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
-    style = Style(0, "", False, 0, False)
+    content, artifact = (box.content, box.artifact) if isinstance(box, Picture) else (0, False)
+    style = Style(0, "", False, 0, False, artifact=artifact)
     return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True, content)
 
 

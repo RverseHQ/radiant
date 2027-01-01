@@ -13,7 +13,7 @@ import pypdfium2.raw as pdfium
 from pypdfium2 import PdfPage
 
 from radiant.pdf.box import Box
-from radiant.pdf.drawings import Drawing, is_artifact, read_drawings
+from radiant.pdf.drawings import Drawing, read_drawings
 from radiant.pdf.fast import Handle, fast
 from radiant.pdf.ink import BLACK, Ink, read_ink
 from radiant.pdf.sight import Sight
@@ -82,6 +82,8 @@ class Picture(Box):
 
     content: int
     """在文件里占多少字节, 用来认出是不是同一张"""
+    artifact: bool
+    """文件自己说不是正文"""
 
 
 @dataclass(slots=True)
@@ -114,7 +116,7 @@ def read_page(page: PdfPage) -> Page:
         if drawing.kind == pdfium.FPDF_PAGEOBJ_TEXT:
             source = drawing.handle
             ink = read_ink(drawing)
-            inks[source] = ink, drawing.group.is_artifact or is_artifact(drawing.handle)
+            inks[source] = ink, drawing.is_artifact
             sight.write(source, drawing, ink)
             if box.left == box.right and box.bottom == box.top:
                 _thicken(drawing.handle)
@@ -134,7 +136,7 @@ def read_page(page: PdfPage) -> Page:
             continue
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
             content = fast.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
-            pictures.append(Picture(box.left, box.bottom, box.right, box.top, content))
+            pictures.append(Picture(box.left, box.bottom, box.right, box.top, content, drawing.is_artifact))
         else:
             rules.append(box)
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
@@ -154,7 +156,7 @@ def read_page(page: PdfPage) -> Page:
             [c for c in characters if c.style.angle == upright],
             [c for c in characters if c.style.angle != upright],
             [_turn(rule, upright) for rule in rules],
-            [Picture(box.left, box.bottom, box.right, box.top, p.content) for p in pictures for box in [_turn(p, upright)]],
+            [_turn(picture, upright) for picture in pictures],
             [_turn(curve, upright) for curve in curves],
             has_drawings,
         )
@@ -222,10 +224,10 @@ def _thicken(text: object) -> None:
     """没有墨的一串字 pdfium 读字时会跳过, 给它描一圈边就读得到了。多半是单独画的空格, 也可能是字体里缺了字形的字"""
 
     matrix = pdfium.FS_MATRIX()
-    pdfium.FPDFPageObj_GetMatrix(text, matrix)
-    pdfium.FPDFTextObj_SetTextRenderMode(text, pdfium.FPDF_TEXTRENDERMODE_STROKE)
-    pdfium.FPDFPageObj_SetStrokeWidth(text, 1)
-    pdfium.FPDFPageObj_SetMatrix(text, matrix)  # 这时才重新算有多大
+    fast.FPDFPageObj_GetMatrix(text, matrix)
+    fast.FPDFTextObj_SetTextRenderMode(text, pdfium.FPDF_TEXTRENDERMODE_STROKE)
+    fast.FPDFPageObj_SetStrokeWidth(text, 1)
+    fast.FPDFPageObj_SetMatrix(text, matrix)  # 这时才重新算有多大
 
 
 def _guess_blanks(characters: list[Character]) -> list[Character]:
@@ -363,7 +365,7 @@ def _around(points: Iterable[tuple[float, float]]) -> Box:
     return Box(min(xs), min(ys), max(xs), max(ys))
 
 
-def _turn(box: Box, angle: int) -> Box:
+def _turn[T: Box](box: T, angle: int) -> T:
     """绕原点顺时针转, 转了这么多度的字就正了"""
 
     if angle == 0:
@@ -373,4 +375,4 @@ def _turn(box: Box, angle: int) -> Box:
     x, y = (box.left + box.right) / 2, box.middle
     x, y = x * cos + y * sin, y * cos - x * sin
     width, height = (box.height, box.width) if angle in (90, 270) else (box.width, box.height)
-    return Box(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+    return replace(box, left=x - width / 2, bottom=y - height / 2, right=x + width / 2, top=y + height / 2)

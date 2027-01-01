@@ -19,8 +19,10 @@ SAME = 0.5
 class Margins:
     """页眉页脚: 从纸边往里数, 前后页的同一个位置也有的行, 或者文件自己说不是正文的"""
 
-    def __init__(self, pages: list[list[Item]]) -> None:
+    def __init__(self, pages: list[list[Item]], is_tagged: bool) -> None:
         self.pages = pages
+        self.is_tagged = is_tagged
+        """文件标明了哪些是正文, 就不用猜。样表每页底下的落款也重复, 猜会猜错"""
         self.written: set[object] = set()
         self.headers: set[tuple[str, int]] = set()
         """写过的页眉在多高的地方"""
@@ -58,8 +60,8 @@ class Margins:
         return count
 
     def is_margin(self, line: Item, is_footer: bool) -> bool:
-        if _is_artifact(line):
-            return True
+        if self.is_tagged or _is_artifact(line):
+            return _is_artifact(line)
         # 换了一节, 左右的边距不同了, 页眉的高低和写的还是一样
         if not is_footer and isinstance(line, Line) and (line.text, round(line.middle)) in self.headers:
             return True

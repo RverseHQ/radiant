@@ -81,14 +81,14 @@ def _unusual(styles: Counter[Style]) -> set[Style]:
 
 
 def _is_over_body(style: Style, page: Page) -> bool:
-    """和别的字或者表格的线叠在一起, 或者文件说它不是正文, 却又夹在正文中间。正常排版的字不会这样"""
+    """和别的字叠在一起, 或者文件说它不是正文, 却又夹在正文中间。正常排版的字不会这样"""
 
     marks = [c for c in page.characters if c.style == style]
     others = [c for c in page.characters if c.style != style and not c.style.pale and not c.text.isspace()]
     body = [c.middle for c in others if not c.style.artifact]
     if style.artifact and body and any(min(body) < c.middle < max(body) for c in marks):
         return True
-    cores = [_core(box) for box in [*others, *page.rules]]
+    cores = [_core(box) for box in others]
     return any(mark.touches(core) for mark in [_core(c) for c in marks if not c.text.isspace()] for core in cores)
 
 
@@ -114,19 +114,10 @@ def _look(picture: Picture) -> Look:
 
 
 def _read_marks(marks: list[Character], number: int) -> list[Line]:
-    """水印的各行。铺得很密时上下两行会叠在一起, 所以铺了几遍的照着画的顺序读, 接着往右画的算一串"""
+    """水印的各行, 转的角度不同的分开读"""
 
-    strokes: list[list[Character]] = []
-    for c in marks:
-        last = strokes[-1][-1] if strokes else None
-        if last and last.style.angle == c.style.angle and last.left <= c.left and last.bottom < c.middle < last.top:
-            strokes[-1].append(c)
-        else:
-            strokes.append([c])
-    lines = [line for stroke in strokes for line in read_lines(stroke, number)]
-    if len({line.text for line in lines}) == len(lines):
-        angles = dict.fromkeys(c.style.angle for c in marks)
-        lines = [line for angle in angles for line in read_lines([c for c in marks if c.style.angle == angle], number)]
+    angles = dict.fromkeys(c.style.angle for c in marks)
+    lines = [line for angle in angles for line in read_lines([c for c in marks if c.style.angle == angle], number)]
     return [replace(line, text=_once(line.text)) for line in lines]
 
 

@@ -89,7 +89,7 @@ def read_items(page: Page, number: int) -> list[Item]:
         cell = _innermost(grids, picture)
         if cell and picture.width * picture.height > cell.width * cell.height:  # 盖在表格上的, 比如印章
             cell = None
-        contents.setdefault(cell, []).append(alone(IMAGE, picture, number, picture.content))
+        contents.setdefault(cell, []).append(alone(IMAGE, picture, number))
 
     for i, grid in enumerate(grids, 1):  # 从小到大, 套在格里的先读好
         box = grid.box
