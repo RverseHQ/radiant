@@ -2,7 +2,7 @@ import ctypes
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import pairwise
@@ -142,7 +142,7 @@ def read_page(page: PdfPage) -> Page:
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     textpage = page.get_textpage()
-    characters = list(_characters(textpage.raw, textpage.count_chars(), sight, inks))
+    characters = _characters(textpage.raw, textpage.count_chars(), sight, inks)
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
     characters += blanks
@@ -183,14 +183,15 @@ def _enlarge(page: Page) -> Page:
 
 def _characters(
     textpage: ctypes._Pointer, count: int, sight: Sight, inks: dict[int | None, tuple[Ink, bool]]
-) -> Iterator[Character]:
-    """按画的顺序给出每个看得见的字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
+) -> list[Character]:
+    """按画的顺序, 每个看得见的字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
 
+    characters: list[Character] = []
     styles: dict[int | None, Style] = {}
     advance = pdfium.FS_RECTF()
     x, y = ctypes.c_double(), ctypes.c_double()
     to_advance, to_x, to_y = ctypes.byref(advance), ctypes.byref(x), ctypes.byref(y)
-    last = None
+    last_level = last_place = None
     baseline = 0.0
     for i in range(count):
         pdfium.FPDFText_GetLooseCharBox(textpage, i, to_advance)
@@ -204,17 +205,22 @@ def _characters(
         if not sight.shows(source, Box(left, bottom, right, top)):
             continue
         # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
-        if (source, bottom) != last:
+        if (source, bottom) != last_level:
             pdfium.FPDFText_GetCharOrigin(textpage, i, to_x, to_y)
             baseline = _turn(Box(x.value, y.value, x.value, y.value), style.angle).bottom
-            last = source, bottom
+            last_level = source, bottom
         if style.angle:
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
         text = _text(pdfium.FPDFText_GetUnicode(textpage, i), style.font)
         if text == UNKNOWN and _is_blank(textpage, i):
             text = " "
-        yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
+        if (source, left, right, bottom) == last_place:  # 连字 ﬀ 是一个字, 写着两个字母
+            characters[-1].text += text
+            continue
+        last_place = source, left, right, bottom
+        characters.append(Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style))
+    return characters
 
 
 def _blank(drawing: PdfObject, placement: PdfMatrix) -> Character:
