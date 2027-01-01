@@ -184,9 +184,13 @@ def _visible(row: list[Character]) -> list[Character]:
     usual_wide = _usual([gap for gap, count in gaps if count == 2])
     usual_narrow = _usual([gap for i, (gap, count) in enumerate(gaps, 1) if count == 0 and i not in spaced])
     for i, (gap, count) in enumerate(gaps, 1):
+        is_drawn = i in spaced
+        # 标点自己就占着一块空白, 空着的括号除外
+        if not is_drawn and (visible[i - 1].text[-1] in OPENING) != (visible[i].text in CLOSING):
+            continue
         # 没有画空格的, 离得远了看上去也有空格。中文和西文之间本来就会空出四分之一到半个字
         least, usual = ((0.15, usual_narrow), (0.6, 0), (0.4, usual_wide))[count]
-        if gap > usual + visible[i].style.size * (0.1 if i in spaced else least):
+        if gap > usual + visible[i].style.size * (0.1 if is_drawn else least):
             visible[i] = replace(visible[i], text=" " + visible[i].text)
     return _raise_powers(visible)
 
