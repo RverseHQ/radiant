@@ -6,10 +6,11 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cache
 from itertools import pairwise
+from typing import NamedTuple
 from unicodedata import category, normalize
 
 import pypdfium2.raw as pdfium
-from pypdfium2 import PdfObject, PdfPage, PdfTextPage
+from pypdfium2 import PdfObject, PdfPage
 
 from radiant.symbols import symbol
 
@@ -24,6 +25,11 @@ RADICALS = str.maketrans("⺠⻄⻅⻆⻉⻋⻓⻔⻘⻚⻛⻜⻝⻢⻣⻥⻦⻨
 
 THIN = 3
 """细到看上去是一条线"""
+
+text_object_at = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)(
+    ctypes.cast(pdfium.FPDFText_GetTextObject, ctypes.c_void_p).value or 0
+)
+"""第几个字是哪一次画的, 只要地址, 比 pypdfium2 包好的指针快一倍"""
 
 
 @dataclass(slots=True, eq=False)
@@ -50,8 +56,7 @@ class Box:
         return (self.bottom + self.top) / 2
 
 
-@dataclass(slots=True, frozen=True)
-class Style:
+class Style(NamedTuple):
     """字的样子"""
 
     size: float
@@ -88,7 +93,8 @@ class Page:
 def read_page(page: PdfPage) -> Page:
     """读出页面上画的东西"""
 
-    characters = list(_characters(page.get_textpage()))
+    textpage = page.get_textpage()
+    characters = list(_characters(textpage.raw, textpage.count_chars()))
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
 
@@ -113,27 +119,34 @@ def read_page(page: PdfPage) -> Page:
     )
 
 
-def _characters(textpage: PdfTextPage) -> Iterator[Character]:
-    """按画的顺序给出每个字, 各自转正"""
+def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
+    """按画的顺序给出每个字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
 
     styles: dict[int | None, Style] = {}
     advance = pdfium.FS_RECTF()
     x, y = ctypes.c_double(), ctypes.c_double()
-    for i in range(textpage.count_chars()):
-        if pdfium.FPDFText_IsGenerated(textpage, i):  # pdfium 猜的空格和换行
+    to_advance, to_x, to_y = ctypes.byref(advance), ctypes.byref(x), ctypes.byref(y)
+    last = None
+    baseline = 0.0
+    for i in range(count):
+        pdfium.FPDFText_GetLooseCharBox(textpage, i, to_advance)
+        left, bottom, right, top = advance.left, advance.bottom, advance.right, advance.top
+        if left == right and pdfium.FPDFText_IsGenerated(textpage, i):  # pdfium 猜的空格和换行, 都没有宽度
             continue
-        source = pdfium.FPDFText_GetTextObject(textpage, i)
-        address = ctypes.cast(source, ctypes.c_void_p).value
-        if address not in styles:  # 一次画出来的字样子都相同
-            styles[address] = _style(textpage, i)
-        style = styles[address]
-        pdfium.FPDFText_GetLooseCharBox(textpage, i, advance)
-        box = _turn(Box(advance.left, advance.bottom, advance.right, advance.top), style.angle)
-        # 有的字体把自己的高度说错了, 所以只信基线
-        pdfium.FPDFText_GetCharOrigin(textpage, i, x, y)
-        baseline = _turn(Box(x.value, y.value, x.value, y.value), style.angle).bottom
+        source = text_object_at(textpage, i)
+        if source not in styles:  # 一次画出来的字样子都相同
+            styles[source] = _style(textpage, i)
+        style = styles[source]
+        # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
+        if (source, bottom) != last:
+            pdfium.FPDFText_GetCharOrigin(textpage, i, to_x, to_y)
+            baseline = _turn(Box(x.value, y.value, x.value, y.value), style.angle).bottom
+            last = source, bottom
+        if style.angle:
+            box = _turn(Box(left, bottom, right, top), style.angle)
+            left, right = box.left, box.right
         text = _text(pdfium.FPDFText_GetUnicode(textpage, i), style.font)
-        yield Character(box.left, baseline - style.size * 0.2, box.right, baseline + style.size * 0.8, text, style)
+        yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
 
 
 @cache
@@ -150,7 +163,7 @@ def _text(code: int, font: str) -> str:
     return text
 
 
-def _style(textpage: PdfTextPage, i: int) -> Style:
+def _style(textpage: ctypes._Pointer, i: int) -> Style:
     """第 i 个字的样子"""
 
     matrix = pdfium.FS_MATRIX()
@@ -182,10 +195,11 @@ def _outlines(path: PdfObject) -> list[list[tuple[float, float]]]:
 
     matrix = path.get_matrix()
     x, y = ctypes.c_float(), ctypes.c_float()
+    to_x, to_y = ctypes.byref(x), ctypes.byref(y)
     outlines: list[list[tuple[float, float]]] = []
     for i in range(pdfium.FPDFPath_CountSegments(path)):
         segment = pdfium.FPDFPath_GetPathSegment(path, i)
-        pdfium.FPDFPathSegment_GetPoint(segment, x, y)
+        pdfium.FPDFPathSegment_GetPoint(segment, to_x, to_y)
         if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
             outlines.append([])
         outlines[-1].append(matrix.on_point(x.value, y.value))
