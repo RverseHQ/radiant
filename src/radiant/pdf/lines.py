@@ -93,7 +93,7 @@ class Line(Box):
 def read_lines(characters: list[Character], number: int, cell: Cell | None = None) -> list[Line]:
     """第几页的一处地方从上到下的各行, 分栏的一栏一栏读"""
 
-    rows = _rows(characters)
+    rows = read_rows(characters)
     inked = [sorted((c for string in row for c in string if not c.text.isspace()), key=lambda c: c.left) for row in rows]
     columns = [] if cell else read_columns(inked)
     if not cell:
@@ -104,7 +104,7 @@ def read_lines(characters: list[Character], number: int, cell: Cell | None = Non
     parts: dict[Area | None, list[Character]] = {}
     for c in characters:
         parts.setdefault(column_at(columns, c), []).append(c)
-    return [_line(row, number, cell, area) for area, part in parts.items() for row in _rows(part)]
+    return [_line(row, number, cell, area) for area, part in parts.items() for row in read_rows(part)]
 
 
 def column_at(columns: list[Area], box: Box) -> Area | None:
@@ -121,7 +121,7 @@ def alone(text: str, box: Box, number: int, content: int = 0) -> Line:
     return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True, content)
 
 
-def _rows(characters: list[Character]) -> list[list[list[Character]]]:
+def read_rows(characters: list[Character]) -> list[list[list[Character]]]:
     """把高低差不多的几串字归成一行"""
 
     rows: list[list[list[Character]]] = []

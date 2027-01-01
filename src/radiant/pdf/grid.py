@@ -53,8 +53,8 @@ class Grid:
 def read_grids(rules: list[Box]) -> list[Grid]:
     """页面上的线围成的格子"""
 
-    across = _join([rule for rule in rules if rule.height < NEAR])
-    down = [_flip(line) for line in _join([_flip(rule) for rule in rules if rule.width < NEAR])]
+    across = join_rules([rule for rule in rules if rule.height < NEAR])
+    down = [_flip(line) for line in join_rules([_flip(rule) for rule in rules if rule.width < NEAR])]
     grids = [_grid(*group) for group in _connected(across, down)]
     return [grid for grid in grids if grid]
 
@@ -65,7 +65,7 @@ def _flip(box: Box) -> Box:
     return Box(box.bottom, box.left, box.top, box.right)
 
 
-def _join(rules: list[Box]) -> list[Box]:
+def join_rules(rules: list[Box]) -> list[Box]:
     """每格各画一段的横线接成一条"""
 
     levels: list[list[Box]] = []

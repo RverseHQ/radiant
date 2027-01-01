@@ -5,6 +5,7 @@ from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, read_grids
 from radiant.pdf.lines import CLOSING, Line, alone, column_at, read_lines
 from radiant.pdf.page import THIN, Box, Character, Page
+from radiant.pdf.ruled import read_ruled
 
 type Item = Line | Table
 """从上往下读时遇到的东西"""
@@ -70,7 +71,8 @@ def lines_in(items: list[Item]) -> list[Line]:
 def read_items(page: Page, number: int) -> list[Item]:
     """第几页从上到下的各行、图片和表格, 只有图和认不出字的页是一张图片"""
 
-    grids = sorted(read_grids(page.rules), key=lambda grid: grid.box.width * grid.box.height)
+    grids = read_grids(page.rules)
+    grids = sorted([*grids, *read_ruled(page.rules, page.characters, grids)], key=lambda grid: grid.box.width * grid.box.height)
 
     characters: dict[Cell | None, list[Character]] = {}
     for c in page.characters:
