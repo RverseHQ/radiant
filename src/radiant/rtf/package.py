@@ -1,4 +1,3 @@
-import re
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.rtf.fonts import Fonts
@@ -7,8 +6,8 @@ from radiant.rtf.numbering import Numbering
 from radiant.rtf.story import Story
 from radiant.translation import Translation
 
-HEADING = re.compile(r"(?:heading|标题) ([1-9])\s*(?:,|$)|(?:title|标题)\s*(?:,|$)", re.IGNORECASE)
-"""标题样式的名字, 逗号后面是别名"""
+HEADINGS = [f"heading {n}" for n in range(1, 10)]
+"""没有样式表时 Word 用自带的, 前九个就是标题"""
 
 
 class Package(Translation):
@@ -17,10 +16,10 @@ class Package(Translation):
     def __init__(self, data: bytes) -> None:
         super().__init__()
         self.fonts = Fonts()
-        self.headings = {n: n - 1 for n in range(1, 10)}
-        """标题样式是第几级, 从 0 开始。没有样式表时 Word 用自带的, 前九个就是标题"""
         self.numbering = Numbering()
         self.parts["numbering"] = self.numbering.root
+        for n, name in enumerate(HEADINGS, 1):
+            self.add_style(n, name)
         self.section = Element("sectPr")
         """现在这一节的设置"""
         self.has_footnotes = False
@@ -31,12 +30,17 @@ class Package(Translation):
         body.append(self.section)
 
     def add_styles(self, group: Group) -> None:
-        """样式表。段落和文字的设置都直接写在正文里, 所以只要知道哪些样式是标题"""
+        """样式表。段落和文字的设置都直接写在正文里, 所以只要样式的名字, 逗号后面是别名"""
 
-        self.headings = {}
+        self.parts["styles"].clear()
         for style in group:
-            if isinstance(style, Group) and (heading := HEADING.match(self.fonts.plain(style).strip(" ;"))):
-                self.headings[numbers(style).get("s", -1)] = int(heading[1] or 1) - 1
+            if isinstance(style, Group) and "s" in (about := numbers(style)):
+                self.add_style(about["s"], self.fonts.plain(style).split(",")[0].strip(" ;"))
+
+    def add_style(self, n: int, name: str) -> None:
+        """一个段落样式"""
+
+        SubElement(SubElement(self.parts["styles"], "style", styleId=str(n)), "name", val=name)
 
     def end_section(self) -> Element:
         """现在这一节的设置, 换下一节"""

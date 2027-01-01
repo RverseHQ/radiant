@@ -11,7 +11,10 @@ from radiant.tables import Tables
 if TYPE_CHECKING:
     from radiant.rtf.package import Package
 
-LAYOUTS = {"s", "outlinelevel", "ls", "ilvl", "itap"}
+PARAGRAPH_SETTINGS = {"s": "pStyle", "outlinelevel": "outlineLvl"}
+"""和 docx 只是名字不同的段落设置"""
+
+LAYOUTS = {*PARAGRAPH_SETTINGS, "ls", "ilvl", "itap"}
 """影响读出什么的段落设置"""
 
 MARGINS = {
@@ -235,9 +238,9 @@ class Story:
         """一段读完了, depth 不为空就是一格也读完了"""
 
         about = Element("pPr")
-        level = self.package.headings.get(self.layout.get("s", 0), self.layout.get("outlinelevel"))
-        if level is not None:
-            SubElement(about, "outlineLvl", val=str(level))
+        for name, tag in PARAGRAPH_SETTINGS.items():
+            if name in self.layout:
+                SubElement(about, tag, val=str(self.layout[name]))
         if self.old_list is None:
             self.package.numbering.old = None
         name = str(self.layout.get("ls", self.old_list))
