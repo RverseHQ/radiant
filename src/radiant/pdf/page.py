@@ -14,6 +14,7 @@ from pypdfium2 import PdfPage
 
 from radiant.pdf.box import Box
 from radiant.pdf.drawings import Drawing, is_artifact, read_drawings
+from radiant.pdf.fast import Handle, fast
 from radiant.pdf.ink import BLACK, Ink, read_ink
 from radiant.pdf.sight import Sight
 from radiant.symbols import STANDARD, SYMBOLS, symbol
@@ -47,11 +48,6 @@ TILE = 12
 
 CURVED = 12
 """转成曲线的一个字至少有这么多个点, 圆角的框没有"""
-
-text_object_at = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)(
-    ctypes.cast(pdfium.FPDFText_GetTextObject, ctypes.c_void_p).value or 0
-)
-"""第几个字是哪一次画的, 只要地址, 比 pypdfium2 包好的指针快一倍"""
 
 
 class Style(NamedTuple):
@@ -116,7 +112,7 @@ def read_page(page: PdfPage) -> Page:
     for drawing in read_drawings(page):
         box = drawing.box
         if drawing.kind == pdfium.FPDF_PAGEOBJ_TEXT:
-            source = ctypes.addressof(drawing.handle.contents)
+            source = drawing.handle
             ink = read_ink(drawing)
             inks[source] = ink, drawing.group.is_artifact or is_artifact(drawing.handle)
             sight.write(source, drawing, ink)
@@ -137,14 +133,14 @@ def read_page(page: PdfPage) -> Page:
         elif drawing.kind != pdfium.FPDF_PAGEOBJ_IMAGE:
             continue
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
-            content = pdfium.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
+            content = fast.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
             pictures.append(Picture(box.left, box.bottom, box.right, box.top, content))
         else:
             rules.append(box)
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     textpage = page.get_textpage()
-    characters = _characters(textpage.raw, textpage.count_chars(), sight, inks)
+    characters = _characters(ctypes.addressof(textpage.raw.contents), textpage.count_chars(), sight, inks)
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
     # 事后盖的水印画不画空格和正文无关
@@ -182,9 +178,7 @@ def _enlarge(page: Page) -> Page:
     return page
 
 
-def _characters(
-    textpage: ctypes._Pointer, count: int, sight: Sight, inks: dict[int | None, tuple[Ink, bool]]
-) -> list[Character]:
+def _characters(textpage: Handle, count: int, sight: Sight, inks: dict[int | None, tuple[Ink, bool]]) -> list[Character]:
     """按画的顺序, 每个看得见的字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
 
     characters: list[Character] = []
@@ -195,11 +189,11 @@ def _characters(
     last_level = last_place = None
     baseline = 0.0
     for i in range(count):
-        pdfium.FPDFText_GetLooseCharBox(textpage, i, to_advance)
+        fast.FPDFText_GetLooseCharBox(textpage, i, to_advance)
         left, bottom, right, top = advance.left, advance.bottom, advance.right, advance.top
-        if left == right and pdfium.FPDFText_IsGenerated(textpage, i):  # pdfium 猜的空格和换行, 都没有宽度
+        if left == right and fast.FPDFText_IsGenerated(textpage, i):  # pdfium 猜的空格和换行, 都没有宽度
             continue
-        source = text_object_at(textpage, i)
+        source = fast.FPDFText_GetTextObject(textpage, i)
         if source not in styles:  # 一次画出来的字样子都相同
             styles[source] = _style(textpage, i, *inks.get(source, (BLACK, False)))
         style = styles[source]
@@ -207,13 +201,13 @@ def _characters(
             continue
         # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
         if (source, bottom) != last_level:
-            pdfium.FPDFText_GetCharOrigin(textpage, i, to_x, to_y)
+            fast.FPDFText_GetCharOrigin(textpage, i, to_x, to_y)
             baseline = _turn(Box(x.value, y.value, x.value, y.value), style.angle).bottom
             last_level = source, bottom
         if style.angle:
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
-        text = _text(pdfium.FPDFText_GetUnicode(textpage, i), style.font)
+        text = _text(fast.FPDFText_GetUnicode(textpage, i), style.font)
         if text == UNKNOWN and _is_blank(textpage, i):
             text = " "
         if (source, left, right, bottom) == last_place:  # 连字 ﬀ 是一个字, 写着两个字母
@@ -270,11 +264,11 @@ def _text(code: int, font: str) -> str:
     return UNKNOWN if category(text) in ("Cc", "Cn") and not text.isspace() else text
 
 
-def _is_blank(textpage: ctypes._Pointer, i: int) -> bool:
+def _is_blank(textpage: Handle, i: int) -> bool:
     """第 i 个字没有墨"""
 
     left, right, bottom, top = (ctypes.c_double() for _ in range(4))
-    pdfium.FPDFText_GetCharBox(textpage, i, left, right, bottom, top)
+    fast.FPDFText_GetCharBox(textpage, i, left, right, bottom, top)
     return left.value == right.value or bottom.value == top.value
 
 
@@ -287,18 +281,18 @@ def _font_name(name: bytes) -> str:
         return SUBSET.sub("", name.decode("gb18030", "replace"))
 
 
-def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style:
+def _style(textpage: Handle, i: int, ink: Ink, artifact: bool) -> Style:
     """第 i 个字的样子"""
 
     matrix = pdfium.FS_MATRIX()
-    pdfium.FPDFText_GetMatrix(textpage, i, matrix)
+    fast.FPDFText_GetMatrix(textpage, i, matrix)
     name = ctypes.create_string_buffer(128)
-    pdfium.FPDFText_GetFontInfo(textpage, i, name, 128, None)
-    text = pdfium.FPDFText_GetTextObject(textpage, i)
+    fast.FPDFText_GetFontInfo(textpage, i, name, 128, None)
+    text = fast.FPDFText_GetTextObject(textpage, i)
     if name.value.startswith(ANONYMOUS):
-        pdfium.FPDFFont_GetFamilyName(pdfium.FPDFTextObj_GetFont(text), name, 128)
-    mode = pdfium.FPDFTextObj_GetTextRenderMode(text)
-    size = pdfium.FPDFText_GetFontSize(textpage, i)
+        fast.FPDFFont_GetFamilyName(fast.FPDFTextObj_GetFont(text), name, 128)
+    mode = fast.FPDFTextObj_GetTextRenderMode(text)
+    size = fast.FPDFText_GetFontSize(textpage, i)
     return _look(size, matrix.a, matrix.b, matrix.c, matrix.d, name.value, mode, ink, artifact)
 
 
@@ -325,16 +319,16 @@ def _drawn(path: Drawing) -> tuple[bool, bool]:
     """有没有填色, 有没有描边"""
 
     fill, stroke = ctypes.c_int(), ctypes.c_int()
-    pdfium.FPDFPath_GetDrawMode(path.handle, fill, stroke)
+    fast.FPDFPath_GetDrawMode(path.handle, fill, stroke)
     return bool(fill.value), bool(stroke.value)
 
 
 def _is_curved(path: Drawing) -> bool:
     """弯弯曲曲, 像一个字"""
 
-    count = pdfium.FPDFPath_CountSegments(path.handle)
-    segments = (pdfium.FPDFPath_GetPathSegment(path.handle, i) for i in range(count))
-    return count >= CURVED and any(pdfium.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
+    count = fast.FPDFPath_CountSegments(path.handle)
+    segments = (fast.FPDFPath_GetPathSegment(path.handle, i) for i in range(count))
+    return count >= CURVED and any(fast.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
 
 
 def _outlines(path: Drawing) -> list[list[tuple[float, float]]]:
@@ -344,10 +338,10 @@ def _outlines(path: Drawing) -> list[list[tuple[float, float]]]:
     x, y = ctypes.c_float(), ctypes.c_float()
     to_x, to_y = ctypes.byref(x), ctypes.byref(y)
     outlines: list[list[tuple[float, float]]] = []
-    for i in range(pdfium.FPDFPath_CountSegments(path.handle)):
-        segment = pdfium.FPDFPath_GetPathSegment(path.handle, i)
-        pdfium.FPDFPathSegment_GetPoint(segment, to_x, to_y)
-        if pdfium.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
+    for i in range(fast.FPDFPath_CountSegments(path.handle)):
+        segment = fast.FPDFPath_GetPathSegment(path.handle, i)
+        fast.FPDFPathSegment_GetPoint(segment, to_x, to_y)
+        if fast.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
             outlines.append([])
         outlines[-1].append(matrix.on_point(x.value, y.value))
     return outlines

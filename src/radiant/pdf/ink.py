@@ -1,9 +1,8 @@
 import ctypes
 from typing import NamedTuple
 
-import pypdfium2.raw as pdfium
-
 from radiant.pdf.drawings import Drawing
+from radiant.pdf.fast import fast
 
 WHITE = 250
 """红绿蓝都有这么亮, 在白纸上就看不出来"""
@@ -43,6 +42,6 @@ def read_ink(drawing: Drawing) -> Ink:
     """填的颜色, 一组东西可以整组变淡"""
 
     red, green, blue, opacity = (ctypes.c_uint() for _ in range(4))
-    pdfium.FPDFPageObj_GetFillColor(drawing.handle, red, green, blue, opacity)
+    fast.FPDFPageObj_GetFillColor(drawing.handle, red, green, blue, opacity)
     most = 254 if drawing.group.is_faded else 255
     return Ink(red.value, green.value, blue.value, min(opacity.value, most))
