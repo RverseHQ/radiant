@@ -6,6 +6,7 @@ from pypdfium2 import PdfDocument, PdfiumError, PdfPage
 
 from radiant.errors import DamagedError, EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
+from radiant.pdf.garbled import hide_garbled
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import LEADER, Line, is_wide
@@ -65,16 +66,19 @@ def read(data: bytes) -> str:
         document.append(f"<!-- 第 {number} 页 -->")
         document += _write_all(header, layouts) + pages[number - 1]
         document += _write_all([*footer, *watermarks.first_seen(number)], layouts)
-    return "\n\n".join(document) + "\n"
+    # pdfium 把超出两个字节的字拆成两半给出来
+    return ("\n\n".join(document) + "\n").encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 def _read_page(file: PdfDocument, i: int) -> Page:
     """坏掉的页打开时是空白, 当成认不出的图"""
 
     try:
-        return read_page(_open(file, i))
+        page = read_page(_open(file, i))
     except PdfiumError:
         return Page(0, [], [], [], [], [], has_drawings=True)
+    hide_garbled(page)
+    return page
 
 
 def _open(file: PdfDocument, i: int) -> PdfPage:

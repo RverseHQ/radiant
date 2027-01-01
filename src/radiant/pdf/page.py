@@ -15,7 +15,7 @@ from pypdfium2 import PdfMatrix, PdfObject, PdfPage
 from radiant.pdf.box import Box
 from radiant.pdf.ink import BLACK, Ink, is_artifact, read_ink
 from radiant.pdf.sight import Sight
-from radiant.symbols import symbol
+from radiant.symbols import STANDARD, SYMBOLS, symbol
 
 SUBSET = re.compile(r"^[A-Z]{6}\+")
 """字体名前面的编号, 表示只嵌入了用到的字"""
@@ -25,6 +25,9 @@ SYMBOL_FONTS = {"Wingdings-Regular": "Wingdings", "Wingdings2": "Wingdings 2", "
 
 RADICALS = str.maketrans("⺠⻄⻅⻆⻉⻋⻓⻔⻘⻚⻛⻜⻝⻢⻣⻥⻦⻨⻩⻬⻮⻰", "民西见角贝车长门青页风飞食马骨鱼鸟麦黄齐齿龙")
 """有的字体把字写成长得一样的部首, 这些是 Unicode 没有规定对应关系的"""
+
+UNKNOWN = "\ufffd"
+"""字体没有说明是什么的字"""
 
 THIN = 3
 """细到看上去是一条线"""
@@ -181,6 +184,8 @@ def _characters(
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
         text = _text(pdfium.FPDFText_GetUnicode(textpage, i), style.font)
+        if text == UNKNOWN and _is_blank(textpage, i):
+            text = " "
         yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
 
 
@@ -218,9 +223,23 @@ def _text(code: int, font: str) -> str:
         return "-"
     if "\u2e80" <= text <= "\u2fdf":
         return normalize("NFKC", text).translate(RADICALS)
-    if category(text) in ("Cc", "Co") and not text.isspace():
-        return symbol(SYMBOL_FONTS.get(font, font), code)
-    return text
+    font = SYMBOL_FONTS.get(font, font)
+    # 符号字体的字有的写成普通字母, Symbol 里别的字已经是对的
+    if (font in SYMBOLS or font.startswith("Wingdings")) and (
+        text.isascii() and text.isalpha() or font != "Symbol" and code < 0x100 and not text.isspace()
+    ):
+        return symbol(font, code)
+    if category(text) == "Co":
+        return STANDARD.get(text) or symbol(font, code)
+    return UNKNOWN if category(text) in ("Cc", "Cn") and not text.isspace() else text
+
+
+def _is_blank(textpage: ctypes._Pointer, i: int) -> bool:
+    """第 i 个字没有墨"""
+
+    left, right, bottom, top = (ctypes.c_double() for _ in range(4))
+    pdfium.FPDFText_GetCharBox(textpage, i, left, right, bottom, top)
+    return left.value == right.value or bottom.value == top.value
 
 
 def _font_name(name: bytes) -> str:

@@ -7,7 +7,7 @@ from statistics import median_low
 from radiant.docx.powers import SUPERSCRIPTS
 from radiant.pdf.columns import Area, read_columns
 from radiant.pdf.grid import Cell
-from radiant.pdf.page import Box, Character, Style, is_wide
+from radiant.pdf.page import UNKNOWN, Box, Character, Style, is_wide
 
 OPENING = "（《“‘【〔「『［([<"
 """不能放在行尾的标点"""
@@ -29,6 +29,9 @@ PAGE_NUMBER = re.compile(r"[^\w%]*(\d{1,4}|[ivxIVX]+)[^\w%]*|\W*第?\s*\d+\s*(�
 
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""
+
+UNREADABLE = re.compile(f"{UNKNOWN}[{UNKNOWN} ]*{UNKNOWN}")
+"""一串认不出的字"""
 
 SENTENCE_END = "。！？"
 """一句话的结尾"""
@@ -216,7 +219,7 @@ def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | N
         right=row[-1].right,
         top=max(c.top for c in row),
         page=number,
-        text="".join(c.text for c in row).strip(),
+        text=UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip(),
         style=styles.most_common(1)[0][0],
         ends_in_space=any(c.text.isspace() and c.left > row[-1].left for c in drawn),
         first_word=_first_word(row),

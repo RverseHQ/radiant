@@ -1,17 +1,7 @@
-from unicodedata import category
-
 from radiant.pdf.page import Box, Character, Page, Picture
 
 ICON = 12
 """比一个字还小的图多半是装饰"""
-
-
-def is_garbled(page: Page) -> bool:
-    """字体没有说明各个字是什么, 就会读出别的文字的字母。正常的中文页几乎没有"""
-
-    texts = [c.text for c in page.characters if not c.text.isspace()]
-    strange = [t for t in texts if category(t)[0] in "LM" and not t.encode("gbk", "ignore") or t == "\ufffd"]
-    return len(strange) > len(texts) / 10
 
 
 def visible_pictures(page: Page) -> list[Picture]:
