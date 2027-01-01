@@ -80,6 +80,8 @@ class Character(Box):
 class Page:
     """一页上画的东西, 已经转到大多数字是正的方向"""
 
+    width: float
+    """纸的宽度"""
     characters: list[Character]
     tilted: list[Character]
     """方向和大多数字不同的, 各自转正"""
@@ -111,6 +113,7 @@ def read_page(page: PdfPage) -> Page:
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     return Page(
+        page.get_height() if upright in (90, 270) else page.get_width(),
         [c for c in characters if c.style.angle == upright],
         [c for c in characters if c.style.angle != upright],
         rules,

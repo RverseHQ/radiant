@@ -10,12 +10,15 @@ from radiant.pdf.page import Box, Character, Page, Style
 OPENING = "（《“‘【〔「『([<"
 """不能放在行尾的标点"""
 
-CLOSING = "，。、；：？！）》”’】〕」』,.;:?!)]>%"
+ENDING = "）》”’】〕」』)]>"
+"""和上面的一一对应"""
+
+CLOSING = "，。、；：？！,.;:?!%" + ENDING
 """不能放在行首的标点"""
 
 LABEL = re.compile(
-    r"([（(]?\d{1,2}[)）、.．](?!\d)|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
-    r"|第[\d一二三四五六七八九十百]+[章节条]|附件\d*|(?!\d+[:：]\d|\w+://)\w{2,8}[:：](?=.)|[①-⑳•●⚫◆■▪➢❖·√-])+"
+    r"([（(]?\d{1,2}[)）、.．](?!\d)|[（(]?[a-zA-Z][)）]|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
+    r"|第[\d一二三四五六七八九十百]+[章节条]|附件\d*|(?!\d+[:：]\d|\w+://)\w{2,8}[:：](?=.)|[①-⒇•●⚫◆■▪➢❖·√-])+"
 )
 """段落开头的编号和“附件：”“抄送：”, 时间和网址里的冒号不算"""
 
@@ -44,8 +47,8 @@ class Line(Box):
     """第一个词的宽度, 上一行剩下的地方不够放才会换行"""
     hanging: float
     """编号后面第一个字的位置, 没有编号就是第一个字的位置"""
-    gaps: int
-    """空了一个字以上的地方有几处, 没画线的表格会有好几处"""
+    columns: list[float]
+    """空了一个字以上再接着写的地方, 没画线的表格上下几行会对齐"""
     cell: Cell | None
     """在表格的哪一格里"""
     is_alone: bool
@@ -92,7 +95,7 @@ def alone(text: str, box: Box, number: int) -> Line:
     """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, text, style, 0, 0, 0, None, True)
+    return Line(box.left, box.top, box.right, box.top, number, text, style, 0, 0, [], None, True)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
@@ -148,7 +151,7 @@ def _line(row: list[Character], number: int, cell: Cell | None) -> Line:
         style=styles.most_common(1)[0][0],
         first_word=_first_word(row),
         hanging=_hanging(row),
-        gaps=sum(after.left - before.right > after.style.size for before, after in pairwise(row)),
+        columns=[after.left for before, after in pairwise(row) if after.left - before.right > after.style.size],
         cell=cell,
         is_alone=False,
     )

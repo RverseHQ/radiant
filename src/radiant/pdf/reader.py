@@ -28,16 +28,17 @@ def read(data: bytes) -> str:
             raise EncryptedError("文件有密码") from e
         raise
 
-    items, tilted = [], []
+    items, tilted, widths = [], [], []
     for number, sheet in enumerate(sheets, 1):
         page = read_page(sheet)
         items.append(read_items(page, number))
         tilted.append(read_tilted(page, number))
+        widths.append(page.width)
 
     margins = Margins(items)
     parts = [margins.split(page) for page in items]
     bodies = [body for _, body, _ in parts]
-    layouts = Layouts([lines_in(body) for body in bodies])
+    layouts = Layouts([lines_in(body) for body in bodies], widths)
     bodies = stitch(bodies, layouts)
     blocks = join([item for body in bodies for item in body], layouts)
     headings = Headings([block for block in blocks if not isinstance(block, Table)], layouts)
