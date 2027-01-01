@@ -240,7 +240,7 @@ class Reader:
                     case "txbxContent":
                         boxes += self.lines(element)
                     case "footnoteReference" | "endnoteReference" | "commentReference":
-                        text += self.notes.add(element, "<br>".join(self.lines(self.notes.content(element))))
+                        text += self.notes.add(element, "<br>".join(self.lines(self.notes.take(element))))
                     case _:
                         shown = character(element, font, self.spaces)
                         if switches & CAPITALS:

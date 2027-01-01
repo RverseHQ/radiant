@@ -21,10 +21,14 @@ class Notes:
         self.at_end: list[str] = []
         """尾注, 写在文末"""
 
-    def content(self, mark: Element) -> Element:
-        """标记指向的内容"""
+    def take(self, mark: Element) -> Element:
+        """取走标记指向的内容。只给一次, 坏文件里的注互相套着也停得下来"""
 
-        return self.contents[mark.tag][mark.get("id")]
+        note = self.contents[mark.tag][mark.get("id")]
+        content = Element("content")
+        content.extend(note)
+        del note[:]
+        return content
 
     def add(self, mark: Element, text: str) -> str:
         """记下一条注, 返回正文里的标记"""
@@ -40,7 +44,7 @@ class Notes:
                 lines = self.at_end
             case _:
                 label = f"批注{n}"
-                text = f"{self.content(mark).get('author')}：{text}"
+                text = f"{self.contents[mark.tag][mark.get('id')].get('author')}：{text}"
         lines.append(f"[^{label}]: {text}")
         return f"{NOTE}{label}]"
 
