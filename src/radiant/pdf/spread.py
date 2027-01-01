@@ -118,11 +118,14 @@ def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
 
 
 def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -> bool:
-    """一行是不是被分页拆成了两半: 后一半没有行头, 又顶多一格有字, 或者有一格接着前一半的话"""
+    """一行是不是被分页拆成了两半: 后一半的行头空着, 或者是前一半行头的尾巴, 又顶多一格有字, 或者有一格接着前一半的话"""
 
     uppers = _bottom_row(above)
-    has_head = len(lowers) > 1 and below.cells[lowers[0]]
-    if not _is_aligned(uppers, lowers) or has_head:
+    if not _is_aligned(uppers, lowers):
+        return False
+
+    head, tail = above.cells[uppers[0]], below.cells[lowers[0]]
+    if len(lowers) > 1 and tail and not (head and _is_tail(head, tail) and _reads_on(head, tail, layouts)):
         return False
 
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
@@ -130,6 +133,13 @@ def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) 
     # 竖着合并的行头, 下面几行本来就空着, 所以要每一格都接得上
     is_merged = len({cell.row for cell in uppers}) > 1 or len({cell.bottom for cell in lowers}) > 1
     return all(reads_on) if is_merged else len(pairs) <= 1 or any(reads_on)
+
+
+def _is_tail(head: list[Item], tail: list[Item]) -> bool:
+    """行头没写完的尾巴比前面短, 一样宽或者数字开头的是下一行的行头, 比如“拟稿人”和“联系人”"""
+
+    above, below = lines_in(head)[-1], lines_in(tail)
+    return below[-1].width < above.width - above.style.size and not below[0].text[0].isdigit()
 
 
 def _reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
