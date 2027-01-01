@@ -44,8 +44,8 @@ HTML = re.compile(
 MHTML = re.compile(rb"\s*(?:[\w-]+:.*\n(?:[ \t].*\n)*)*?Content-Type:\s*(?:multipart/|text/html)", re.IGNORECASE)
 """单个文件的网页的开头: 一行行邮件头, 说里面有网页"""
 
-UNPACKED = 200 << 20
-"""压缩包里要看的部件一共最多这么大, 正常的文件远远用不到, 而几百 KB 的压缩炸弹展开有几个 GB"""
+UNPACKED = 64 << 20
+"""压缩包里要看的部件展开后一共最多这么大, 读起来要占二三十倍的内存。平常的文件不到它的四分之一, 压缩炸弹有几个 GB"""
 
 READERS = {"document": docx.read, "workbook": xlsx.read}
 """主部件的根元素说明是哪种文件"""
