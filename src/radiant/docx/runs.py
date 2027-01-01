@@ -45,6 +45,13 @@ def contents(parent: Element) -> Iterator[Element]:
                 yield from contents(element[0])
             case "txbxContent":
                 yield element
+            case "t" if len(element):  # 套模板导出的文件常把换行直接写在字中间
+                yield element
+                for mark in element:
+                    yield mark
+                    rest = Element("t", element.attrib)
+                    rest.text = mark.tail
+                    yield rest
             case _:
                 yield element
                 if len(element):
