@@ -14,6 +14,10 @@ INLINE_MARKUP = re.compile(
 )
 """原文里会被读成行内标记的字。每一种都以固定的字开头, re 才能直接跳到那里, 快四倍"""
 
+BLANK = rf"[\s{BR}]"
+STRUCK = re.compile(rf"{STRIKE}({BLANK}*+)((?:[^\s{BR}{STRIKE_END}]++|{BLANK}++(?!{STRIKE_END}))*+)({BLANK}*+){STRIKE_END}")
+"""一截作废的字, 和它首尾的空白"""
+
 LINE_MARKUP = re.compile(r"(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|-(?=-+$))")
 """原文里在行首会被读成标题、引用、列表或分隔线的字"""
 
@@ -40,7 +44,7 @@ def inline(text: str) -> str:
     if STRIKE in text:
         text = text.replace(STRIKE_END + STRIKE, "")
         # ~~ 紧挨着空白就不生效, 所以把空白挪到外面
-        text = re.sub(rf"{STRIKE}([\s{BR}]*)(.*?)([\s{BR}]*){STRIKE_END}", rf"\1{STRIKE}\2{STRIKE_END}\3", text)
+        text = STRUCK.sub(rf"\1{STRIKE}\2{STRIKE_END}\3", text)
         text = text.replace(STRIKE + STRIKE_END, "")
     text = text.strip(" \t\u3000\xa0" + BR)
     text = INLINE_MARKUP.sub(escape, text)
