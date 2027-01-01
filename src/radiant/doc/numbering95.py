@@ -5,6 +5,7 @@ from radiant.doc.binary import number
 from radiant.doc.numbering import FORMATS
 from radiant.doc.settings import Settings
 from radiant.doc.word95 import WESTERN, Word95
+from radiant.docx.autonumbers import OUTLINE as AUTONUMBER_OUTLINE
 
 NUMBER, BULLET, SKIPPED = 10, 11, 12
 """段落的编号有几种: 接着数, 项目符号, 自己不编但也不打断。1 到 9 是大纲的各级"""
@@ -25,17 +26,7 @@ class Level(NamedTuple):
     start: int = 1
 
 
-DEFAULT_OUTLINE = [
-    Level("upperRoman", "%1."),
-    Level("upperLetter", "%2."),
-    Level("decimal", "%3."),
-    Level("lowerLetter", "%4)"),
-    Level("decimal", "(%5)"),
-    Level("lowerLetter", "(%6)"),
-    Level("lowerRoman", "(%7)"),
-    Level("lowerLetter", "(%8)"),
-    Level("lowerRoman", "(%9)"),
-]
+DEFAULT_OUTLINE = [Level(format, shape.format(f"%{n}")) for n, (format, shape) in zip(OUTLINE, AUTONUMBER_OUTLINE)]
 """一节没有规定大纲的写法时用的"""
 
 type Running = dict[str, tuple[object, int]]

@@ -1,4 +1,3 @@
-import re
 import struct
 from bisect import bisect_right
 from collections.abc import Iterator
@@ -36,9 +35,6 @@ ENCODINGS = {
     238: "cp1250",
 }
 """那时的字用各国自己的编码存, 是哪一种要看字体的字符集, 没列的是西文"""
-
-CHINESE = re.compile(rb"(?:[\x00-\x7f]++|[\xa1-\xf7][\xa1-\xfe])*+")
-"""全文的字节不是英文就是两两成对的国标汉字, 那么即使字体没写明, 也是中文"""
 
 EAST_ASIAN = "cp932", "cp949", "gbk", "cp950"
 """一个字可能占两个字节的编码"""
@@ -178,20 +174,15 @@ class Word95(Word97):
             encoding = next((encoding for encoding in self.encodings.values() if encoding in EAST_ASIAN), WESTERN)
             return "".join(wide_character(code, encoding) for (code,) in struct.iter_unpack("<H", data))
 
-        encodings = self.encodings
-        if CHINESE.fullmatch(data):
-            encodings = {n: "gbk" if encoding == WESTERN else encoding for n, encoding in encodings.items()}
         paragraphs = [*self.stretches("paragraphs")]
         ends = [end for _, end, _ in paragraphs]
         texts = []
         for start, end, look in self.stretches("characters"):
-            if "rStyle" in look:
-                look = self.style_settings.get(look["rStyle"], {}) | look
             while start < end:
                 n = bisect_right(ends, start)
                 stop = end if "font" in look else min(end, ends[n])
                 font = (self.style_settings.get(paragraphs[n][2]["pStyle"], {}) | look).get("font", 0)
-                texts.append(decode(data[start:stop], encodings.get(font, WESTERN)))
+                texts.append(decode(data[start:stop], self.encodings.get(font, WESTERN)))
                 start = stop
         return "".join(texts)
 

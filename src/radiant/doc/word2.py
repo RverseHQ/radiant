@@ -38,11 +38,7 @@ class Word2(Word95):
         """一张表的起点和长度"""
 
         n = TABLES[name][0]
-        if n > 36:
-            return 0, 0  # 那时没有
-
-        start, size = struct.unpack_from("<IH", self.main, 88 + n * self.TABLE_ENTRY)
-        return start, number(self.main[start : start + 2]) if name == "fonts" else size  # 字体表的长度有时只写在自己开头
+        return struct.unpack_from("<IH", self.main, 88 + n * self.TABLE_ENTRY) if n <= 36 else (0, 0)  # 后面的那时没有
 
     def read_section(self, end: int, about: bytes) -> Settings:
         """一节的设置, 前面一个字节是长度"""
@@ -89,18 +85,7 @@ class Word2(Word95):
     def styles(self) -> list[Style | None]:
         """正文, 各级标题, 和自己建的, 其中只有叫 Title 的是标题"""
 
-        builtin = [0, *HEADINGS, *(TITLE if name == b"Title" else 0 for name in self.style_names)]
-        return [Style(n, NO_BASE) for n in builtin]
-
-    @cached_property
-    def style_names(self) -> list[bytes]:
-        """自己建的样式的名字, 前面还有内置的, 开头写着有几个"""
-
         data = self.table("styles")
-        names = []
-        at = 4
-        while at < 2 + number(data[2:4]):
-            size = data[at] % 255  # 255 是这个位置没有样式
-            names.append(data[at + 1 : at + 1 + size])
-            at += 1 + size
-        return names[number(data[:2]) + 1 :]
+        names = strings(data[4 : 2 + number(data[2:4])].replace(b"\xff", b"\0"))  # FF 是这个位置没有样式
+        own = names[number(data[:2]) + 1 :]  # 前面的是内置的
+        return [Style(n, NO_BASE) for n in (0, *HEADINGS, *(TITLE if name == b"Title" else 0 for name in own))]
