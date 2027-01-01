@@ -4,8 +4,8 @@ from collections.abc import Iterator
 from radiant.doc.binary import number
 from radiant.doc.settings import CELLS, SHORT
 
-PLAIN, SYMBOL = 83, 74
-"""清除文字格式和符号, 值后来都多了一个字节"""
+SYMBOL = 74
+"""符号, 值后来多了一个字节"""
 
 NUMBER, OUTLINE = 12, 133
 """一段的编号和一节的大纲编号的写法"""
@@ -13,7 +13,7 @@ NUMBER, OUTLINE = 12, 133
 ROW, OLDER_ROW = 190, 188
 """一行各格的边与合并, 长度占两个字节, 还多算一"""
 
-SAME = 24, 25, 65, 66, 71, 75, 83, 87, 90, 91, 92, 104, 117
+SAME = 24, 25, 65, 66, 71, 75, 87, 90, 91, 92, 104, 117
 """快速保存的短代码就是从前的代码, 这些的意思一直没变"""
 
 CODES = {code: SHORT[code] for code in SAME} | {
@@ -79,7 +79,7 @@ def split(data: bytes, renumbered: dict[int, int]) -> Iterator[tuple[int, bytes]
 
         if code == ROW:
             value = modern_row(value)
-        elif code in (PLAIN, SYMBOL):
+        elif code == SYMBOL:
             value += b"\0"
         elif code in (NUMBER, OUTLINE):
             value = bytes([size]) + value

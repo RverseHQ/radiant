@@ -17,7 +17,6 @@ NAMES = {
     0x083B: "caps",
     0x083C: "vanish",
     0x0855: "is_special",
-    0x2A33: "plain",
     0x2A48: "vertAlign",
     0x2A53: "dstrike",
     0x4A30: "rStyle",
@@ -56,7 +55,6 @@ SHORT = {
     0x42: 0x0801,
     0x47: 0x0806,
     0x4B: 0x080A,
-    0x53: 0x2A33,
     0x57: 0x0837,
     0x5A: 0x083A,
     0x5B: 0x083B,
@@ -80,11 +78,8 @@ SWITCHES = "strike", "dstrike", "vanish", "caps", "smallCaps"
 SAME_AS_STYLE, OPPOSITE_TO_STYLE = 0x80, 0x81
 """开关和修订标记除了开和关, 还可以跟着样式走"""
 
-CLEARED = {
-    "pStyle": ("outlineLvl", "numId", "ilvl"),
-    "plain": ("rStyle", "font", "vertAlign", *SWITCHES),
-}
-"""换段落样式或清除文字格式时, 前面写的这些作废"""
+OF_STYLE = "outlineLvl", "numId", "ilvl"
+"""换段落样式时, 前面写的这些作废"""
 
 SIZES = 1, 1, 2, 4, 2, 2, 0, 3
 """值占几个字节, 由代码的最高三位决定, 0 是长度写在值前面"""
@@ -101,8 +96,8 @@ def read_settings(data: bytes, elsewhere: bytes = b"") -> Settings:
 
     found: Settings = {}
     for name, value in split(data, elsewhere):
-        for cleared in CLEARED.get(name, ()):
-            found.pop(cleared, None)
+        for replaced in OF_STYLE if name == "pStyle" else ():
+            found.pop(replaced, None)
         found[name] = value if name in RAW else number(value)
         if found.get(name) == SAME_AS_STYLE and name in (*SWITCHES, "deleted", "added"):
             del found[name]
