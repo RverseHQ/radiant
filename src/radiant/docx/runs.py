@@ -56,7 +56,7 @@ def is_unseen(drawing: Element) -> bool:
 
     extent, about = drawing.find("extent"), drawing.find("docPr")
     if extent is not None and about is not None:  # 新的写法, 大小的单位是 12700 分之一磅
-        return about.get("hidden") in ("1", "true") or max(int(extent.get("cx", 0)), int(extent.get("cy", 0))) < POINT
+        return max(int(extent.get("cx", 0)), int(extent.get("cy", 0))) < POINT
 
     look = dict(setting.split(":", 1) for setting in drawing.get("style", "").split(";") if ":" in setting)
     return look.get("visibility") == "hidden" or DOT >= {look.get("width"), look.get("height")}

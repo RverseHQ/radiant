@@ -83,10 +83,9 @@ SAME_AS_STYLE, OPPOSITE_TO_STYLE = 0x80, 0x81
 
 CLEARED = {
     "pStyle": ("outlineLvl", "numId", "ilvl"),
-    "rStyle": ("font", "vertAlign", *SWITCHES),
     "plain": ("rStyle", "font", "vertAlign", *SWITCHES),
 }
-"""换段落样式或文字样式, 或者清除文字格式时, 前面写的这些作废"""
+"""换段落样式或清除文字格式时, 前面写的这些作废"""
 
 SIZES = 1, 1, 2, 4, 2, 2, 0, 3
 """值占几个字节, 由代码的最高三位决定, 0 是长度写在值前面"""
