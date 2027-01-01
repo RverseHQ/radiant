@@ -49,7 +49,7 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
     is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
     """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
     distance = last.middle - line.middle if last.page == line.page else 0
-    if distance > layout.pitch(size) * (1.5 if is_full else 1.2):
+    if distance > layout.pitch(size) * 1.8:
         return False
 
     def starts_at(x: float) -> bool:
