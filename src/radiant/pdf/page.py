@@ -26,6 +26,12 @@ SYMBOL_FONTS = {"Wingdings-Regular": "Wingdings", "Wingdings2": "Wingdings 2", "
 RADICALS = str.maketrans("⺠⻄⻅⻆⻉⻋⻓⻔⻘⻚⻛⻜⻝⻢⻣⻥⻦⻨⻩⻬⻮⻰", "民西见角贝车长门青页风飞食马骨鱼鸟麦黄齐齿龙")
 """有的字体把字写成长得一样的部首, 这些是 Unicode 没有规定对应关系的"""
 
+TINY = 6
+"""正文比这还小, 就是缩印的"""
+
+READABLE = 10.5
+"""平常的字号, 五号"""
+
 UNKNOWN = "\ufffd"
 """字体没有说明是什么的字"""
 
@@ -142,15 +148,34 @@ def read_page(page: PdfPage) -> Page:
         c.text.isspace() and not c.style.translucent and not c.style.pale for c in characters if c.style.angle == upright
     ):
         characters += _guess_blanks(characters)
-    return Page(
-        page.get_height() if upright in (90, 270) else page.get_width(),
-        [c for c in characters if c.style.angle == upright],
-        [c for c in characters if c.style.angle != upright],
-        [_turn(rule, upright) for rule in rules],
-        [Picture(box.left, box.bottom, box.right, box.top, p.content) for p in pictures for box in [_turn(p, upright)]],
-        [_turn(curve, upright) for curve in curves],
-        has_drawings,
+    return _enlarge(
+        Page(
+            page.get_height() if upright in (90, 270) else page.get_width(),
+            [c for c in characters if c.style.angle == upright],
+            [c for c in characters if c.style.angle != upright],
+            [_turn(rule, upright) for rule in rules],
+            [Picture(box.left, box.bottom, box.right, box.top, p.content) for p in pictures for box in [_turn(p, upright)]],
+            [_turn(curve, upright) for curve in curves],
+            has_drawings,
+        )
     )
+
+
+def _enlarge(page: Page) -> Page:
+    """大表缩印在一页上, 字比线缝还密。放大到平常的字号, 后面就都一样读"""
+
+    sizes = Counter(c.style.size for c in page.characters if not c.text.isspace())
+    usual = max(sizes, key=lambda size: sizes[size], default=0)
+    if not 0 < usual < TINY:
+        return page
+
+    scale = READABLE / usual
+    for box in [*page.characters, *page.tilted, *page.rules, *page.images, *page.curves]:
+        box.left, box.bottom, box.right, box.top = (x * scale for x in (box.left, box.bottom, box.right, box.top))
+    for c in [*page.characters, *page.tilted]:
+        c.style = c.style._replace(size=round(c.style.size * scale, 1))
+    page.width *= scale
+    return page
 
 
 def _characters(

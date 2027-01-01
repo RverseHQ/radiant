@@ -138,7 +138,7 @@ def _strings(characters: list[Character]) -> list[list[Character]]:
     strings: list[list[Character]] = []
     last = None
     for c in characters:
-        if last and abs(c.left - last.right) < c.style.size * 0.2 and _is_beside(last, c):
+        if last and abs(c.left - last.right) < max(c.style.size, last.style.size) * 0.3 and _is_beside(last, c):
             strings[-1].append(c)
         else:
             strings.append([c])
