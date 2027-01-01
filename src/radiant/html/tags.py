@@ -20,8 +20,9 @@ TOKEN = re.compile(
 )
 """一个标签或注释, 其余都是字。没有写完的, 从这里到最后都看不见"""
 
-REFERENCE = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*)[;=]?", re.ASCII)
-"""属性里的实体"""
+ENTITY = re.compile("&([a-zA-Z][a-zA-Z0-9]*)")
+ENTITIES = {name.rstrip(";") for name in html5}
+"""实体的名字。标准库见到开头像的就认, &lt5 也当成小于号, Word 要整个对上"""
 
 RAW = {"script", "style", "xmp", "iframe", "noembed", "noframes", "textarea", "title", "plaintext"}
 """里面写的都是字, 到它的结尾为止"""
@@ -44,6 +45,7 @@ class Tag:
 def split(source: str) -> Iterator[Tag | str]:
     """把网页切成标签和它们之间的字"""
 
+    source = ENTITY.sub(lambda entity: entity[0] if entity[1] in ENTITIES else f"&amp;{entity[1]}", source)
     known: dict[str, Tag] = {}
     """一份网页几千个标签, 不同的往往只有几百个"""
     at = 0
@@ -82,14 +84,7 @@ def read_tag(text: str, name: str, is_end: bool) -> Tag:
     for attribute in ATTRIBUTES.finditer(text, 1 + is_end + len(name)):
         value = attribute[2] or ""
         value = value[1:-1] if value[:1] in ("'", '"') else value
-        attributes.setdefault(attribute[1].lower(), REFERENCE.sub(read_reference, value))
+        attributes.setdefault(attribute[1].lower(), unescape(value))
         end = attribute.end()
     # 没有引号的值后面紧跟着的斜线, 是值的一部分
     return Tag(name, attributes, is_end, text.endswith("/>") and end < len(text) - 1)
-
-
-def read_reference(reference: re.Match[str]) -> str:
-    """属性里的实体名字要整个对上, 不然网址里的参数也会被当成实体"""
-
-    name = reference[0][1:]
-    return unescape(reference[0]) if name[0] == "#" or name in html5 else reference[0]

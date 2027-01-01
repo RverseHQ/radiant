@@ -1,5 +1,4 @@
 import re
-from html.entities import html5
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.builder import NOTES, Builder
@@ -15,10 +14,6 @@ HTML = re.compile(r"<html\b", re.IGNORECASE)
 """网页从这里开始, 写在前面的看不见"""
 
 BODY = re.compile(r"<body\b", re.IGNORECASE)
-
-ENTITY = re.compile("&([a-zA-Z][a-zA-Z0-9]*)")
-ENTITIES = {name.rstrip(";") for name in html5}
-"""实体的名字。标准库见到开头像的就认, &lt5 也当成小于号, Word 要整个对上"""
 
 MARGINS = {
     "mso-even-header": ("headerReference", "even"),
@@ -67,7 +62,6 @@ class Package(Translation):
     def build(self, source: str) -> Builder:
         """读一个网页"""
 
-        source = ENTITY.sub(lambda entity: entity[0] if entity[1] in ENTITIES else f"&amp;{entity[1]}", source)
         start = HTML.search(source)
         builder = Builder(self.sheet, self.lists, has_body=BODY.search(source) is not None)
         builder.read(source[start.start() :] if start else source)
