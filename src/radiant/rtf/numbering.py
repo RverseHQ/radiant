@@ -37,23 +37,18 @@ class Numbering:
     def add_lists(self, table: Group, fonts: Fonts) -> None:
         """引用系列的列表, 可以单独改掉几级"""
 
-        series = {item.get("abstractNumId") for item in self.root}
         for item in children(table, "listoverride"):
             about = numbers(item)
-            if str(about.get("listid")) not in series:
-                continue
-
             name = str(about.get("ls", 0))
             self.names.add(name)
-            element = add_list(self.root, name, str(about["listid"]))
+            element = add_list(self.root, name, str(about.get("listid")))
             for depth, change in enumerate(children(item, "lfolevel")):
-                levels = children(change, "listlevel")
                 override = SubElement(element, "lvlOverride", ilvl=str(depth))
-                for level in levels:
+                for level in children(change, "listlevel"):
                     add_level(override, depth, read_level(level, fonts))
-                if "listoverridestartat" in numbers(change):  # 格式也换了的话, 从几开始写在新格式里
-                    starts = [numbers(place).get("levelstartat") for place in (change, *levels)]
-                    SubElement(override, "startOverride", val=str(next(filter(None, starts), 0)))
+                start = numbers(change)
+                if "listoverridestartat" in start:
+                    SubElement(override, "startOverride", val=str(start.get("levelstartat", 0)))
 
     def old_list(self, group: Group, fonts: Fonts) -> str:
         """老式编号没有列表, 每段都写着自己的格式。返回这一段算在哪个列表里, 不显示编号的是空的"""
