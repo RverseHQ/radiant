@@ -14,7 +14,7 @@ def read(data: bytes) -> str:
 def read_mhtml(data: bytes) -> str:
     """把存成单个文件的网页读成 Markdown"""
 
-    pages = [decode(*page) for page in split(data)]
+    pages = [decode(page) for page in split(data)]
     if not pages:
         raise UnsupportedError("是邮件, 里面没有网页")
     return docx.read(Package(pages[0], pages[1:]))

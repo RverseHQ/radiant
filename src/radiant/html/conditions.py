@@ -1,6 +1,6 @@
 import re
 
-VERSIONS = {"mso": 16, "vml": 1, "msequation": 12, "true": 1}
+VERSIONS = {"mso": 16, "vml": 1, "msequation": 12}
 """Word 认得的几样东西, 和它报的版本。以 support 开头的它也都支持"""
 
 UNSUPPORTED = {"supportlists", "supportmisalignedrows"}
@@ -23,7 +23,7 @@ MARK = re.compile(
 """条件注释的开头和结尾"""
 
 QUESTION = re.compile(r"[\s(]*(!?)[\s(]*(?:(gte?|lte?)\s+)?(\w+)\s*([\d.]*)")
-"""一个条件: 取反, 比较, 问什么, 版本"""
+"""一个条件: 取反, 比较, 问什么, 版本。几个连起来的只看第一个"""
 
 
 def choose(source: str) -> str:
@@ -47,13 +47,7 @@ def choose(source: str) -> str:
 def holds(condition: str, knows_shapes: bool) -> bool:
     """条件成不成立"""
 
-    return any(all(answer(one, knows_shapes) for one in both.split("&")) for both in condition.split("|"))
-
-
-def answer(question: str, knows_shapes: bool) -> bool:
-    """回答一个条件"""
-
-    found = QUESTION.match(question)
+    found = QUESTION.match(condition)
     if found is None:
         return False
     negated, compare, name, version = found.groups()
