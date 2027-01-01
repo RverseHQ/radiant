@@ -20,6 +20,9 @@ from radiant.symbols import STANDARD, SYMBOLS, symbol
 SUBSET = re.compile(r"^[A-Z]{6}\+")
 """字体名前面的编号, 表示只嵌入了用到的字"""
 
+ANONYMOUS = b"CIDFont+"
+"""Windows 自带的 PDF 打印机把字体都改名叫 CIDFont+F1 这样, 真名只在嵌入的字体里"""
+
 SYMBOL_FONTS = {"Wingdings-Regular": "Wingdings", "Wingdings2": "Wingdings 2", "SymbolMT": "Symbol"}
 """符号字体在 PDF 里的名字 -> 在 Word 里的名字"""
 
@@ -283,8 +286,11 @@ def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style
     pdfium.FPDFText_GetMatrix(textpage, i, matrix)
     name = ctypes.create_string_buffer(128)
     pdfium.FPDFText_GetFontInfo(textpage, i, name, 128, None)
+    text = pdfium.FPDFText_GetTextObject(textpage, i)
+    if name.value.startswith(ANONYMOUS):
+        pdfium.FPDFFont_GetFamilyName(pdfium.FPDFTextObj_GetFont(text), name, 128)
     font = SUBSET.sub("", _font_name(name.value))
-    mode = pdfium.FPDFTextObj_GetTextRenderMode(pdfium.FPDFText_GetTextObject(textpage, i))
+    mode = pdfium.FPDFTextObj_GetTextRenderMode(text)
     size = pdfium.FPDFText_GetFontSize(textpage, i)
     return Style(
         size=round(abs(size) * math.hypot(matrix.c, matrix.d), 1),
