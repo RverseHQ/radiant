@@ -6,9 +6,6 @@ from radiant.rtf.numbering import Numbering
 from radiant.rtf.story import Story
 from radiant.translation import Translation
 
-HEADINGS = [f"heading {n}" for n in range(1, 10)]
-"""没有样式表时 Word 用自带的, 前九个就是标题"""
-
 
 class Package(Translation):
     """把 RTF 翻译成 docx 的各个部件"""
@@ -18,8 +15,8 @@ class Package(Translation):
         self.fonts = Fonts()
         self.numbering = Numbering()
         self.parts["numbering"] = self.numbering.root
-        for n, name in enumerate(HEADINGS, 1):
-            self.add_style(n, name)
+        for n in range(1, 10):  # 没有样式表时 Word 用自带的, 前九个就是标题
+            self.add_style(n, f"heading {n}")
         self.section = Element("sectPr")
         """现在这一节的设置"""
         self.has_footnotes = False
