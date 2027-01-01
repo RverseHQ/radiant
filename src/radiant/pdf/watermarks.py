@@ -50,7 +50,7 @@ class Watermarks:
             _look(picture): alone(IMAGE, picture, number) for picture in pictures if _look(picture) in self.known
         }
         cores = [_core(c) for c in page.characters if not c.text.isspace()] if page.curves else []
-        if any(_core(curve).touches(core) for curve in page.curves for core in cores):
+        if any(curve.touches(core) for curve in map(_core, page.curves) for core in cores):
             shape = frozenset((round(curve.width), round(curve.height)) for curve in page.curves)
             found[shape] = alone(IMAGE, page.curves[0], number)
 
@@ -87,7 +87,7 @@ def _is_over_body(style: Style, page: Page) -> bool:
     if style.artifact and body and any(min(body) < c.middle < max(body) for c in marks):
         return True
     cores = [_core(box) for box in [*others, *page.rules]]
-    return any(_core(c).touches(core) for c in marks if not c.text.isspace() for core in cores)
+    return any(mark.touches(core) for mark in [_core(c) for c in marks if not c.text.isspace()] for core in cores)
 
 
 def _core(box: Box) -> Box:

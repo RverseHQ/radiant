@@ -41,11 +41,18 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
 
     columns: list[Area] = []
     start = 0
+    spaces = [_spaces(row) for row in rows]
+    failed: set[tuple[int, int]] = set()
+    """切不开的几行, 表格里每一行的每个空白都会再碰到"""
     for i, row in enumerate(rows):
         for gap in _gaps(row, GUTTER) if i >= start else []:
-            below, gutter = _follow(rows[i:], gap)
-            above, _ = _follow(rows[start : i + 1][::-1], gutter)
-            found = _split(rows[i + 1 - above : i + below], place)
+            below, gutter = _follow(rows[i:], spaces[i:], gap)
+            above, _ = _follow(rows[start : i + 1][::-1], spaces[start : i + 1][::-1], gutter)
+            band = i + 1 - above, i + below
+            if band in failed or band[1] - band[0] < ROWS:
+                continue
+            failed.add(band)
+            found = _split(rows[slice(*band)], place)
             if found:
                 columns += found
                 start = i + below
@@ -100,13 +107,18 @@ def _is_article(rows: list[Row], full: list[float]) -> bool:
     return len(full) >= ROWS and sum(full) * 2 > sum(map(_width, rows))
 
 
-def _follow(rows: list[Row], gap: Gap) -> tuple[int, Gap]:
+def _spaces(row: Row) -> list[Gap]:
+    """一行里空着的地方, 连同两头"""
+
+    return [(float("-inf"), row[0].left), *_gaps(row, OVERHANG), (row[-1].right, float("inf"))]
+
+
+def _follow(rows: list[Row], spaces: list[list[Gap]], gap: Gap) -> tuple[int, Gap]:
     """第一行里的空白贯穿几行, 剩下多宽"""
 
     for count, (last, row) in enumerate(pairwise(rows), 1):
         size = row[0].style.size
-        spaces = [(float("-inf"), row[0].left), *_gaps(row, OVERHANG), (row[-1].right, float("inf"))]
-        shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in spaces), key=lambda space: space[1] - space[0])
+        shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in spaces[count]), key=lambda space: space[1] - space[0])
         if shared[1] - shared[0] < OVERHANG * size or not _is_close(last, row):
             return count, gap
         gap = shared
