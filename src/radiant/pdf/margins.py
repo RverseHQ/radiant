@@ -37,41 +37,39 @@ class Margins:
         """页眉、正文、页脚, 前面写过的页眉页脚不再写, 页码不写"""
 
         numbers = self.page_numbers(page)
-        top = self.count_margin(page, range(len(page)), numbers)
+        header = self.read_margin(page, range(len(page)), numbers, is_footer=False)
         # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
-        below = [i for i in range(top, len(page)) if not any(isinstance(item, Table) for item in page[i:])]
-        bottom = len(page) - self.count_margin(page, reversed(below), numbers, is_footer=True)
+        tables = [i for i, item in enumerate(page) if isinstance(item, Table)]
+        below = range(max([-1, *header, *tables]) + 1, len(page))
+        footer = self.read_margin(page, reversed(below), numbers, is_footer=True)[::-1]
 
-        header, body, footer = ([i for i in part if i not in numbers] for part in (range(top), [], range(bottom, len(page))))
-        if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文
-            body = [i for i in header + footer if not _is_artifact(page[i])]
-            header, footer = [i for i in header if i not in body], [i for i in footer if i not in body]
+        body = [i for i in range(len(page)) if i not in header and i not in footer]
+        if not body:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文
+            body = [i for i in header + footer if i not in numbers and not _is_artifact(page[i])]
+        header, footer = ([i for i in part if i not in numbers and i not in body] for part in (header, footer))
         self.headers |= {(page[i].text, round(page[i].middle)) for i in header if page[i].text != IMAGE}
-        return (
-            self.unwritten(self.without_number(page[i]) for i in header),
-            [page[i] for i in body] or page[top:bottom],
-            self.unwritten(self.without_number(page[i]) for i in footer),
-        )
+        return self.unwritten(page[i] for i in header), [page[i] for i in body], self.unwritten(page[i] for i in footer)
 
-    def count_margin(self, page: list[Item], order: Iterable[int], numbers: dict[int, int], is_footer: bool = False) -> int:
-        """从纸边数起有几行页眉页脚, 页码只会有一个"""
+    def read_margin(self, page: list[Item], order: Iterable[int], numbers: dict[int, int], is_footer: bool) -> list[int]:
+        """从纸边数起哪些行是页眉页脚, 页码只会有一个, 图不挡着后面的"""
 
-        number, count = None, 0
+        number, found = None, []
         for i in order:
             if i in numbers and number in (None, numbers[i]):
                 number = numbers[i]
             elif not self.is_margin(page[i], is_footer):
+                if page[i].text == IMAGE:
+                    continue
                 break
-            count += 1
-        return count
+            found.append(i)
+        return found
 
     def is_margin(self, line: Item, is_footer: bool) -> bool:
-        if self.is_tagged or _is_artifact(line):
-            return _is_artifact(line)
-        # 换了一节, 左右的边距不同了, 页眉的高低和写的还是一样
-        if not is_footer and isinstance(line, Line) and (line.text, round(line.middle)) in self.headers:
+        if _is_artifact(line) or any("\0" in text and (is_footer or TOLD.search(text)) for text in self.repeats(line)):
             return True
-        return any("\0" not in text or is_footer or TOLD.search(text) for text in self.repeats(line))
+        # 换了一节, 左右的边距不同了, 页眉的高低和写的还是一样
+        is_known = not is_footer and isinstance(line, Line) and (line.text, round(line.middle)) in self.headers
+        return not self.is_tagged and (is_known or line.text in self.repeats(line))
 
     def repeats(self, line: Item) -> list[str]:
         """前后页的同一个位置写着同样的字, 每页加一的数换成 \\0"""
@@ -79,11 +77,10 @@ class Margins:
         found = [_matched(line, other) for page in self.nearby(line) for other in page if _is_level(line, other)]
         return [text for text in found if text is not None]
 
-    def without_number(self, line: Item) -> Item:
+    def without_number(self, line: Item) -> str:
         """去掉写在同一行的页码"""
 
-        text = next((text for text in self.repeats(line) if "\0" in text), None)
-        return replace(line, text=RUNNING.sub("", text)) if text and isinstance(line, Line) else line
+        return next((RUNNING.sub("", text) for text in self.repeats(line) if "\0" in text), line.text)
 
     def page_numbers(self, page: list[Item]) -> dict[int, int]:
         """哪些行是页码, 折成两行的后一行指向前一行"""
@@ -111,10 +108,11 @@ class Margins:
 
         fresh = []
         for line in lines:
-            content = line.content if isinstance(line, Line) and line.text == IMAGE else line.text
+            text = self.without_number(line)
+            content = line.content if isinstance(line, Line) and text == IMAGE else text
             if content not in self.written:
                 self.written.add(content)
-                fresh.append(line)
+                fresh.append(replace(line, text=text) if isinstance(line, Line) else line)
         return fresh
 
 
