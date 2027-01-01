@@ -1,13 +1,13 @@
 from xml.etree.ElementTree import Element, SubElement
 
+from radiant.package import Translated
 from radiant.rtf.fonts import Fonts
 from radiant.rtf.groups import Group, numbers, parse
 from radiant.rtf.numbering import Numbering
 from radiant.rtf.story import Story
-from radiant.translation import Translation
 
 
-class Package(Translation):
+class Package(Translated):
     """把 RTF 翻译成 docx 的各个部件"""
 
     def __init__(self, data: bytes) -> None:
@@ -29,7 +29,7 @@ class Package(Translation):
     def add_styles(self, group: Group) -> None:
         """样式表。段落和文字的设置都直接写在正文里, 所以只要样式的名字, 逗号后面是别名"""
 
-        self.parts["styles"].clear()
+        self.part("styles").clear()
         for style in group:
             if isinstance(style, Group) and "s" in (about := numbers(style)):
                 self.add_style(about["s"], self.fonts.plain(style).split(",")[0].strip(" ;"))
@@ -37,7 +37,7 @@ class Package(Translation):
     def add_style(self, n: int, name: str) -> None:
         """一个段落样式"""
 
-        SubElement(SubElement(self.parts["styles"], "style", styleId=str(n)), "name", val=name)
+        SubElement(SubElement(self.part("styles"), "style", styleId=str(n)), "name", val=name)
 
     def end_section(self) -> Element:
         """现在这一节的设置, 换下一节"""
@@ -48,7 +48,7 @@ class Package(Translation):
     def add_note(self, kind: str, group: Group, author: str = "") -> Element:
         """一条注, 返回正文里的标记"""
 
-        notes = self.parts[f"{kind}s"]
+        notes = self.part(f"{kind}s")
         name = str(len(notes))
         note = SubElement(notes, "note", id=name, author=author)
         Story(self, note).read_all(group)

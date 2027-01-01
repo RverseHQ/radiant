@@ -113,7 +113,7 @@ class Story:
             case "titlepg":
                 SubElement(package.section, "titlePg")
             case "facingp":
-                SubElement(package.parts["settings"], "evenAndOddHeaders")
+                SubElement(package.part("settings"), "evenAndOddHeaders")
             case "ansicpg" | "mac" | "pc" | "pca":
                 package.fonts.declare(name, number)
             case "deff":
@@ -139,7 +139,7 @@ class Story:
             case "pn":
                 self.old_list = package.numbering.old_list(group, package.fonts)
             case _ if group.name in MARGINS:
-                package.add_margin(package.section, *MARGINS[group.name], Story(package, Element("margin")).read_all(group))
+                Story(package, package.add_margin(package.section, *MARGINS[group.name])).read_all(group)
             case "footnote":
                 self.read_note(group)
             case "atnauthor":

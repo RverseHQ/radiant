@@ -5,7 +5,7 @@ from radiant.html.builder import NOTES, Builder
 from radiant.html.conditions import choose
 from radiant.html.css import Sheet
 from radiant.html.lists import Lists
-from radiant.translation import Translation
+from radiant.package import Translated
 
 STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
 """一段样式表"""
@@ -24,7 +24,7 @@ MARGINS = {
 """页面设置里的几种页眉页脚"""
 
 
-class Package(Translation):
+class Package(Translated):
     """把网页翻译成 docx 的各个部件"""
 
     def __init__(self, source: str, others: list[str]) -> None:
@@ -41,7 +41,7 @@ class Package(Translation):
 
         self.parts |= {"numbering": self.lists.root, **page.notes}
         if self.sheet.special.get("@page", {}).get("mso-facing-pages") == "yes":
-            SubElement(self.parts["settings"], "evenAndOddHeaders")
+            SubElement(self.part("settings"), "evenAndOddHeaders")
         for mark in page.references:  # 找不到内容的注, Word 当成空的
             notes = self.parts[NOTES[mark.tag.removesuffix("Reference")]]
             if all(note.get("id") != mark.get("id") for note in notes):
@@ -54,7 +54,7 @@ class Package(Translation):
                 *address, piece = settings.get(name, "").split() or [""]  # 写着网址的在其他网页里
                 margin = (elsewhere if address else page.margins).get(piece)
                 if margin is not None:
-                    self.add_margin(section, tag, kind, margin)
+                    self.add_margin(section, tag, kind).extend(margin)
         page.body.extend(section for section, _ in page.sections[-1:])
 
     def build(self, source: str) -> Builder:

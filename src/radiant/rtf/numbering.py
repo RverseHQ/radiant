@@ -1,9 +1,9 @@
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.numbering import FORMATS
+from radiant.lists import add_level, add_list
 from radiant.rtf.fonts import Fonts
 from radiant.rtf.groups import Group, children, numbers
-from radiant.translation import add_level, add_list
 
 OLD_FORMATS = {
     "pnlvlblt": "bullet",

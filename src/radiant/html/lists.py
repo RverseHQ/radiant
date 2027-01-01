@@ -2,7 +2,7 @@ import re
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.css import Settings, Sheet, plain
-from radiant.translation import add_level, add_list
+from radiant.lists import add_level, add_list
 
 FORMATS = {
     "a": "lowerLetter",
