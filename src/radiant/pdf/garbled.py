@@ -12,7 +12,7 @@ def hide_garbled(page: Page) -> None:
     fonts: dict[str, list[str]] = {}
     for c in page.characters:
         if not c.text.isspace():
-            fonts.setdefault(c.style.font, []).append(c.text)
+            fonts.setdefault(c.style.font, []).extend(c.text)
     garbled = {font for font, texts in fonts.items() if _is_garbled(texts)}
     if sum(len(fonts[font]) for font in garbled) > sum(map(len, fonts.values())) / 2:
         page.characters = []
