@@ -28,6 +28,9 @@ RADICALS = str.maketrans("⺠⻄⻅⻆⻉⻋⻓⻔⻘⻚⻛⻜⻝⻢⻣⻥⻦⻨
 THIN = 3
 """细到看上去是一条线"""
 
+TILE = 12
+"""带花样的边框是用小图一段一段拼的, 每段不到这么长。扫描件也会切成细条, 但是长得多"""
+
 text_object_at = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)(
     ctypes.cast(pdfium.FPDFText_GetTextObject, ctypes.c_void_p).value or 0
 )
@@ -86,9 +89,9 @@ def read_page(page: PdfPage) -> Page:
         if drawing.type == pdfium.FPDF_PAGEOBJ_PATH:
             sight.fill(drawing, box)
             rules += _rules(drawing, placement)
-        elif max(box.width, box.height) > THIN:
+        elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
             sight.pictures.append(box)
-        else:  # 点线上的点
+        else:
             rules.append(box)
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
