@@ -1,4 +1,5 @@
 import re
+from bisect import bisect
 from itertools import chain, pairwise
 
 import pypdfium2.raw as pdfium
@@ -7,6 +8,7 @@ from pypdfium2 import PdfDocument, PdfiumError, PdfPage
 from radiant.errors import DamagedError, EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.pdf.garbled import hide_garbled
+from radiant.pdf.grid import NEAR
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import LEADER, Line, is_wide
@@ -117,11 +119,10 @@ def _write_table(table: Table, layouts: Layouts) -> str:
 
     rows = []
     for cells in (table.header, table.cells):
-        columns = sorted({cell.column for cell in cells})
         found: dict[int, list[str]] = {}
         for cell, items in cells.items():
-            row = found.setdefault(cell.row, [""] * len(columns))
-            row[columns.index(cell.column)] = _write_cell(items, layouts)
+            row = found.setdefault(cell.row, [""] * len(table.columns))
+            row[bisect(table.columns, cell.left + NEAR) - 1] = _write_cell(items, layouts)
         rows += found.values()
     return write_table(rows)
 

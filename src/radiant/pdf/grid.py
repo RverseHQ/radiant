@@ -149,7 +149,7 @@ def _positions(lines: list[float], crossing: list[Box]) -> list[float]:
 
     start = sorted(line.left for line in crossing)[:2][-1]
     end = sorted(line.right for line in crossing)[-2:][0]
-    return _distinct([min(start, *lines), *lines, max(end, *lines)])
+    return distinct([min(start, *lines), *lines, max(end, *lines)])
 
 
 def _crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
@@ -165,7 +165,7 @@ def _middles(positions: list[float]) -> list[float]:
     return [(a + b) / 2 for a, b in pairwise(positions)]
 
 
-def _distinct(positions: list[float]) -> list[float]:
+def distinct(positions: list[float]) -> list[float]:
     """去掉挨得很近的"""
 
     found: list[float] = []

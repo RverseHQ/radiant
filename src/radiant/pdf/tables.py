@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from itertools import groupby
 
 from radiant.markdown import IMAGE
-from radiant.pdf.grid import Cell, Grid, read_grids
+from radiant.pdf.grid import Cell, Grid, distinct, read_grids
 from radiant.pdf.lines import CLOSING, Line, alone, column_at, read_lines
 from radiant.pdf.page import THIN, Box, Character, Page
 from radiant.pdf.ruled import read_ruled
@@ -20,6 +20,11 @@ class Table(Box):
     """各格和里面的东西, 一行一行从左到右"""
     header: dict[Cell, list[Item]] = field(default_factory=dict)
     """前面的页上的表头, 这一页没有再印"""
+    columns: list[float] = field(init=False)
+    """各栏的左边, 跨页的表格各页一起数"""
+
+    def __post_init__(self) -> None:
+        self.columns = distinct([cell.left for cell in self.cells])
 
     @property
     def rows(self) -> list[list[Cell]]:

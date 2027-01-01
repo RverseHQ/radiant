@@ -2,7 +2,7 @@ import math
 from itertools import pairwise
 from statistics import mode
 
-from radiant.pdf.grid import NEAR, Cell
+from radiant.pdf.grid import NEAR, Cell, distinct
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import Line
 from radiant.pdf.paragraphs import join
@@ -20,6 +20,7 @@ def stitch(pages: list[list[Item]], layouts: Layouts) -> list[list[Item]]:
             frames.add(frame)
         else:
             _repeat_header(run)
+        _share_columns(run)
     return [[part for item in page for part in _taken_apart(item, frames)] for page in pages]
 
 
@@ -43,6 +44,17 @@ def _mend(run: list[Table], layouts: Layouts) -> None:
         above = table
 
 
+def _share_columns(run: list[Table]) -> None:
+    """有的页少画几条竖线, 各页一起数才对得上。各有各的竖线就是碰巧挨着的两张表"""
+
+    for above, table in pairwise(run):
+        columns = distinct([*above.columns, *table.columns])
+        fewer, more = sorted([len(above.columns), len(table.columns)])
+        if fewer > 1 and len(columns) == more:
+            above.columns[:] = columns
+            table.columns = above.columns
+
+
 def _repeat_header(run: list[Table]) -> None:
     """后面的页没有再印表头, 就补上"""
 
@@ -51,14 +63,14 @@ def _repeat_header(run: list[Table]) -> None:
     if not _stands_out(first, header):
         return
     for table in rest:
-        if table.cells and _is_near(_columns(table), _columns(first)) and not _is_printed(first, header, table):
+        if table.cells and _is_near(table.columns, first.columns) and not _is_printed(first, header, table):
             table.header = {cell: first.cells[cell] for row in header for cell in row}
 
 
 def _is_printed(first: Table, header: list[list[Cell]], table: Table) -> bool:
     """这一页又印了一遍表头"""
 
-    is_same = _is_near(_columns(table), _columns(first))
+    is_same = _is_near(table.columns, first.columns)
     return is_same and _texts(table, table.rows[: len(header)]) == _texts(first, header)
 
 
@@ -191,12 +203,6 @@ def _texts(table: Table, rows: list[list[Cell]]) -> list[list[str]]:
     """几行里各格的字"""
 
     return [["".join(line.text for line in lines_in(table.cells[cell])) for cell in row] for row in rows]
-
-
-def _columns(table: Table) -> list[float]:
-    """各栏的左边"""
-
-    return sorted({cell.left for cell in table.cells})
 
 
 def _bottom_row(table: Table) -> list[Cell]:
