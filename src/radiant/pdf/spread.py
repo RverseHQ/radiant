@@ -31,7 +31,7 @@ def _mend(run: list[Table], layouts: Layouts) -> None:
     header = _header(run[0])
     above = run[0]
     for table in run[1:]:
-        rows = table.rows[len(header) :] if _is_printed(run[0], header, table) else table.rows
+        rows = table.rows[_count_printed(run[0], header, table) :]
         if rows and _is_split(above, table, rows[0], layouts):
             for upper, lower in zip(_bottom_row(above), rows[0], strict=True):
                 for item in table.cells[lower]:
@@ -63,15 +63,17 @@ def _repeat_header(run: list[Table]) -> None:
     if not _stands_out(first, header):
         return
     for table in rest:
-        if table.cells and _is_near(table.columns, first.columns) and not _is_printed(first, header, table):
+        if table.cells and _is_near(table.columns, first.columns) and not _count_printed(first, header, table):
             table.header = {cell: first.cells[cell] for row in header for cell in row}
 
 
-def _is_printed(first: Table, header: list[list[Cell]], table: Table) -> bool:
-    """这一页又印了一遍表头"""
+def _count_printed(first: Table, header: list[list[Cell]], table: Table) -> int:
+    """这一页又印了几行表头, 最上面的大标题可以不印"""
 
-    is_same = _is_near(table.columns, first.columns)
-    return is_same and _texts(table, table.rows[: len(header)]) == _texts(first, header)
+    if not _is_near(table.columns, first.columns):
+        return 0
+    texts = _texts(first, header)
+    return next((n for n in range(len(header), 0, -1) if _texts(table, table.rows[:n]) == texts[-n:]), 0)
 
 
 def _runs(pages: list[list[Item]]) -> list[list[Table]]:
