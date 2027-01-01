@@ -3,8 +3,8 @@ from itertools import groupby
 
 from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, read_grids
-from radiant.pdf.lines import Line, alone, column_at, read_lines
-from radiant.pdf.page import Box, Character, Page
+from radiant.pdf.lines import CLOSING, Line, alone, column_at, read_lines
+from radiant.pdf.page import THIN, Box, Character, Page
 from radiant.pdf.pictures import is_garbled
 
 type Item = Line | Table
@@ -76,7 +76,9 @@ def read_items(page: Page, number: int) -> list[Item]:
 
     characters: dict[Cell | None, list[Character]] = {}
     for c in [] if is_unreadable else page.characters:
-        characters.setdefault(_innermost(grids, c), []).append(c)
+        # 行末的标点可以伸到边线外面, 看它从哪里开始
+        place = Box(c.left, c.bottom, c.left + THIN, c.top) if c.text in CLOSING else c
+        characters.setdefault(_innermost(grids, place), []).append(c)
     contents: dict[Cell | None, list[Item]] = {cell: [*read_lines(row, number, cell)] for cell, row in characters.items()}
     for picture in page.images:
         cell = _innermost(grids, picture)
