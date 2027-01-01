@@ -5,7 +5,7 @@ from itertools import pairwise
 from statistics import median_low
 
 from radiant.docx.powers import SUPERSCRIPTS
-from radiant.pdf.columns import Area, read_columns
+from radiant.pdf.columns import Area, read_blocks, read_columns
 from radiant.pdf.grid import Cell
 from radiant.pdf.page import UNKNOWN, Box, Character, Style, is_wide
 
@@ -91,6 +91,8 @@ def read_lines(characters: list[Character], number: int, cell: Cell | None = Non
     rows = _rows(characters)
     inked = [sorted((c for c in row if not c.text.isspace()), key=lambda c: c.left) for row in rows]
     columns = [] if cell else read_columns(inked)
+    if not cell:
+        columns += read_blocks([row for row in inked if not column_at(columns, row[0])])
     if not columns:
         return [_line(row, number, cell, None) for row in rows]
 

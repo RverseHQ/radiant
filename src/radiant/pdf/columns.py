@@ -9,11 +9,17 @@ GUTTER = 1
 OVERHANG = 0.5
 """行尾的标点可以伸进栏间这么多个字"""
 
-ROWS = 4
+ROWS = 3
 """每一栏至少有这么多行写满了才换的"""
 
 LENGTH = 8
 """写满的行至少这么多个字, 再窄就是表格"""
+
+NARROW = 0.9
+"""只有整页的这么宽"""
+
+INDENT = 2.5
+"""首行最多缩进这么多个字"""
 
 type Row = list[Character]
 """同一行的字, 从左到右"""
@@ -47,24 +53,51 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
     return columns
 
 
+def read_blocks(rows: list[Row]) -> list[Area]:
+    """旁边没有字的一栏, 比整页窄, 换行不看整页的边界: 抄送的单位, 表格下面的说明, 文本框"""
+
+    blocks: list[list[Row]] = []
+    for last, row in pairwise([[], *rows]):
+        if last and abs(row[0].left - blocks[-1][0][0].left) < INDENT * row[0].style.size and _is_close(last, row):
+            blocks[-1].append(row)
+        else:
+            blocks.append([row])
+
+    width = max((row[-1].right for row in rows), default=0) - min((row[0].left for row in rows), default=0)
+    boxes = [_around(block) for block in blocks if _is_article(block, _full(block))]
+    return [box for box in boxes if box.width < width * NARROW]
+
+
 def _split(band: list[Row], place: tuple[float, ...]) -> list[Area]:
     """从贯穿上下的空白切开几行字. 每一栏都有几行写满了才换的, 至少一栏大半是这样, 不然就是表格或并排的落款"""
 
     parts = _cut(band)
     full = [_full(part) for part in parts]
-    if len(parts) == 1 or not any(sum(f) * 2 > sum(map(_width, part)) for f, part in zip(full, parts)):
+    if len(parts) == 1 or not any(map(_is_article, parts, full)):
         return []
 
-    top, bottom = band[0][0].top, band[-1][0].bottom
     columns: list[Area] = []
     for part, lengths in zip(parts, full):
-        box = Area(min(row[0].left for row in part), bottom, max(row[-1].right for row in part), top, ())
-        box.place = (*place, -top, box.left)
+        box = _around(part, band, place)
         inner = read_columns(part, box.place)
         if not inner and len(lengths) < ROWS:
             return []
         columns += [*inner, box]
     return columns
+
+
+def _around(rows: list[Row], band: list[Row] | None = None, place: tuple[float, ...] = ()) -> Area:
+    """一栏占的地方, 并排的几栏上下一样高"""
+
+    top, bottom = (band or rows)[0][0].top, (band or rows)[-1][0].bottom
+    left = min(row[0].left for row in rows)
+    return Area(left, bottom, max(row[-1].right for row in rows), top, (*place, -top, left))
+
+
+def _is_article(rows: list[Row], full: list[float]) -> bool:
+    """大半的字在写满了才换的行里"""
+
+    return len(full) >= ROWS and sum(full) * 2 > sum(map(_width, rows))
 
 
 def _follow(rows: list[Row], gap: Gap) -> tuple[int, Gap]:
@@ -74,7 +107,7 @@ def _follow(rows: list[Row], gap: Gap) -> tuple[int, Gap]:
         size = row[0].style.size
         spaces = [(float("-inf"), row[0].left), *_gaps(row, OVERHANG), (row[-1].right, float("inf"))]
         shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in spaces), key=lambda space: space[1] - space[0])
-        if shared[1] - shared[0] < OVERHANG * size or abs(last[0].middle - row[0].middle) > 3 * size:
+        if shared[1] - shared[0] < OVERHANG * size or not _is_close(last, row):
             return count, gap
         gap = shared
     return len(rows), gap
@@ -106,6 +139,12 @@ def _full(rows: list[Row]) -> list[float]:
         and _width(row) > LENGTH * row[0].style.size
         and not _gaps(row, 2)
     ]
+
+
+def _is_close(last: Row, row: Row) -> bool:
+    """上下挨着"""
+
+    return abs(last[0].middle - row[0].middle) < 3 * row[0].style.size
 
 
 def _width(row: Row) -> float:
