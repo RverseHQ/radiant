@@ -119,7 +119,8 @@ def read_page(page: PdfPage) -> Page:
                 sight.fill(ink, box)
                 if (ink.is_translucent or ink.is_pale) and _is_curved(drawing):
                     curves.append(box)
-            if is_stroked or not ink.is_translucent:
+            is_dot = max(box.width, box.height) <= THIN  # 插图常由上万个小点画成, 里面不会有线
+            if not is_dot and (is_stroked or not ink.is_translucent):
                 rules += _rules(drawing, placement, is_stroked)
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
             content = pdfium.FPDFImageObj_GetImageDataRaw(drawing, None, 0)
