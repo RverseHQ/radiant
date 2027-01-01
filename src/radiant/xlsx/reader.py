@@ -194,7 +194,7 @@ def _letters(column: int) -> str:
     """第几列的列字母"""
 
     letters = ""
-    while column:
+    while column > 0:  # 坏文件里的位置可能没有列字母
         column, rest = divmod(column - 1, 26)
         letters = chr(65 + rest) + letters
     return letters
