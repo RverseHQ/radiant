@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element, SubElement
 
@@ -21,22 +22,13 @@ class Tally:
     """出现过的列表"""
 
 
-class Lists(dict[str | None, Element]):
-    """按编号找列表。引用了没有定义的, Word 都当成同一个系列, 每个列表第一次用到时从一开始"""
-
-    def __missing__(self, list_id: str | None) -> Element:
-        self[list_id] = Element("num")
-        for depth in range(9):
-            SubElement(SubElement(self[list_id], "lvlOverride", ilvl=str(depth)), "startOverride", val="1")
-        return self[list_id]
-
-
 class Numbering:
     """自动编号。每个列表引用一个系列, 系列规定各级的格式, 引用同一个系列的列表接着数"""
 
     def __init__(self, root: Element, styles: Styles) -> None:
         self.styles = styles
-        self.lists = Lists({item.get("numId"): item for item in root.findall("num")})
+        self.lists = defaultdict(lambda: Element("num"), {item.get("numId"): item for item in root.findall("num")})
+        """按编号找列表。引用了没有定义的, Word 都当成同一个系列"""
         self.series = {item.get("abstractNumId"): item for item in root.findall("abstractNum")}
         self.owners = self.find_owners()
         self.old = Tally()
