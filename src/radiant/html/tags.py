@@ -24,11 +24,8 @@ ENTITY = re.compile("&([a-zA-Z][a-zA-Z0-9]*)")
 ENTITIES = {name.rstrip(";") for name in html5}
 """实体的名字。标准库见到开头像的就认, &lt5 也当成小于号, Word 要整个对上"""
 
-RAW = {"script", "style", "xmp", "iframe", "noembed", "noframes", "textarea", "title", "plaintext"}
+RAW = {"script", "style", "title"}
 """里面写的都是字, 到它的结尾为止"""
-
-ESCAPED = {"textarea", "title"}
-"""其中实体照样是实体的"""
 
 
 @dataclass(eq=False, slots=True)
@@ -67,9 +64,9 @@ def split(source: str) -> Iterator[Tag | str]:
 
         if tag.name in RAW and not tag.is_end and not tag.is_closed:
             ending = re.compile(rf"</{tag.name}(?=[{W}/>])", re.IGNORECASE | re.ASCII).search(source, at)
-            end = ending.start() if ending and tag.name != "plaintext" else len(source)
+            end = ending.start() if ending else len(source)
             if at < end:
-                yield unescape(source[at:end]) if tag.name in ESCAPED else source[at:end]
+                yield source[at:end]
             at = end
             tokens = TOKEN.finditer(source, at)
     if at < len(source):

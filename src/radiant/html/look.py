@@ -10,6 +10,9 @@ STRUCK = {"s", "strike", "del"}
 CAPITALS = {"uppercase": "caps", "small-caps": "smallCaps"}
 """CSS 里两种大写的写法, 其他的写法是照原样"""
 
+FONTS = "mso-symbol-font-family", "mso-ascii-font-family", "font-family"
+"""几种写法都有时, 前面的算数"""
+
 
 @dataclass(frozen=True)
 class Look:
@@ -21,8 +24,6 @@ class Look:
     """是上标"""
     capitals: str = ""
     font: str = ""
-    is_symbol: bool = False
-    """是符号字体里的图形, 不是字"""
     revision: str = ""
     """修订: ins 是新增的, del 是删掉的"""
 
@@ -53,12 +54,10 @@ class Look:
             if setting in settings:
                 changes["capitals"] = CAPITALS.get(settings[setting].lower(), "")
 
-        font = settings.get("mso-ascii-font-family") or settings.get("font-family") or attributes.get("face")
-        if settings.get("mso-char-type") == "symbol":
-            changes["is_symbol"] = True
-            font = settings.get("mso-symbol-font-family")
-        if font:
-            changes["font"] = plain(font.split(",")[0].strip())
+        for font in (*map(settings.get, FONTS), attributes.get("face")):
+            if font:
+                changes["font"] = plain(font.split(",")[0].strip())
+                break
         return replace(self, **changes) if changes else self
 
     def write(self, parent: Element) -> None:

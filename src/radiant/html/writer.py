@@ -134,19 +134,9 @@ class Writer:
             return
 
         run = self.run()
-        look = self.opens[-1].look
-        self.after_space = text[-1] == " " and not look.is_symbol
-        if look.is_symbol:
-            for character in text.strip():
-                SubElement(run, "sym", font=look.font, char=f"{ord(character):X}")
-            return
-
+        self.after_space = text[-1] == " "
         is_code = any("done" not in begin.attrib for begin in self.fields)
-        first, *rest = text.split("\t")
-        SubElement(run, "instrText" if is_code else "t").text = first
-        for part in rest:
-            SubElement(run, "tab")
-            SubElement(run, "t").text = part
+        SubElement(run, "instrText" if is_code else "t").text = text
 
     def add_field_mark(self, kind: str) -> None:
         """域的开头, 代码和结果的分界, 或结尾"""
