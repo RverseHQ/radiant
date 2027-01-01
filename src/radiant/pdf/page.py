@@ -10,7 +10,7 @@ from typing import NamedTuple
 from unicodedata import category, normalize
 
 import pypdfium2.raw as pdfium
-from pypdfium2 import PdfObject, PdfPage
+from pypdfium2 import PdfMatrix, PdfObject, PdfPage
 
 from radiant.symbols import symbol
 
@@ -105,11 +105,13 @@ def read_page(page: PdfPage) -> Page:
         box = Box(*drawing.get_bounds())
         if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
             if box.left == box.right and box.bottom == box.top:
-                characters.append(_blank(drawing, box))
+                characters.append(_blank(drawing))
             continue
+        placement = _placement(drawing)
+        box = Box(*placement.on_rect(box.left, box.bottom, box.right, box.top))
         is_image = drawing.type == pdfium.FPDF_PAGEOBJ_IMAGE
         if not is_image:
-            rules += [_turn(rule, upright) for rule in _rules(drawing)]
+            rules += [_turn(rule, upright) for rule in _rules(drawing, placement)]
         elif max(box.width, box.height) > THIN:
             images.append(_turn(box, upright))
         else:  # 点线上的点
@@ -158,12 +160,12 @@ def _characters(textpage: ctypes._Pointer, count: int) -> Iterator[Character]:
         yield Character(left, baseline - style.size * 0.2, right, baseline + style.size * 0.8, text, style)
 
 
-def _blank(drawing: PdfObject, box: Box) -> Character:
+def _blank(drawing: PdfObject) -> Character:
     """单独画的空格, 没有墨, pdfium 不当它是字"""
 
-    matrix = drawing.get_matrix()
+    matrix = drawing.get_matrix().multiply(_placement(drawing))
     style = Style(0, "", False, round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360, False)
-    box = _turn(box, style.angle)
+    box = _turn(Box(matrix.e, matrix.f, matrix.e, matrix.f), style.angle)
     return Character(box.left, box.bottom, box.right, box.top, " ", style)
 
 
@@ -219,6 +221,16 @@ def _style(textpage: ctypes._Pointer, i: int) -> Style:
     )
 
 
+def _placement(drawing: PdfObject) -> PdfMatrix:
+    """一组东西可以先画好, 再整个挪到页面上, 这里是从组里的坐标到页面上的。字不用管, pdfium 已经换好了"""
+
+    matrix = PdfMatrix()
+    while drawing.container:
+        drawing = drawing.container
+        matrix = matrix.multiply(drawing.get_matrix())
+    return matrix
+
+
 def _is_stroked(path: PdfObject) -> bool:
     """有没有描边, 只填色的是底纹"""
 
@@ -227,10 +239,10 @@ def _is_stroked(path: PdfObject) -> bool:
     return bool(stroke.value)
 
 
-def _outlines(path: PdfObject) -> list[list[tuple[float, float]]]:
+def _outlines(path: PdfObject, placement: PdfMatrix) -> list[list[tuple[float, float]]]:
     """一次可以画好几笔, 这里是每一笔经过的点"""
 
-    matrix = path.get_matrix()
+    matrix = path.get_matrix().multiply(placement)
     x, y = ctypes.c_float(), ctypes.c_float()
     to_x, to_y = ctypes.byref(x), ctypes.byref(y)
     outlines: list[list[tuple[float, float]]] = []
@@ -243,12 +255,12 @@ def _outlines(path: PdfObject) -> list[list[tuple[float, float]]]:
     return outlines
 
 
-def _rules(path: PdfObject) -> list[Box]:
+def _rules(path: PdfObject, placement: PdfMatrix) -> list[Box]:
     """一次画的东西里横的和竖的线, 只填色的只有细条才是线, 别的是底纹"""
 
     stroked = _is_stroked(path)
     boxes = []
-    for points in _outlines(path):
+    for points in _outlines(path, placement):
         boxes += [_around(pair) for pair in pairwise(points)] if stroked else [_around(points)]
     return [box for box in boxes if min(box.width, box.height) < THIN < max(box.width, box.height)]
 
