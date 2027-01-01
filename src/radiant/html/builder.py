@@ -87,8 +87,8 @@ class Builder:
         """正文里注的标记"""
         self.margins: dict[str, Element] = {}
         """页眉页脚, 按编号找"""
-        self.pages: list[tuple[int, Settings]] = []
-        """每一节从正文的第几个元素开始, 和它的页面设置"""
+        self.sections: list[tuple[Element, Settings]] = []
+        """各节的 sectPr, 和网页里写的页面设置"""
 
     @property
     def top(self) -> Open:
@@ -280,7 +280,9 @@ class Builder:
         elif kind.startswith(("frame", "dropcap")):
             self.top.is_frame = True
         elif "page" in settings and self.top.place is self.body:
-            self.pages.append((len(self.body), self.sheet.special.get(f"@page {settings['page']}", {})))
+            if self.sections:  # 上一节到这里为止
+                SubElement(SubElement(self.body, "p"), "pPr").append(self.sections[-1][0])
+            self.sections.append((Element("sectPr"), self.sheet.special.get(f"@page {settings['page']}", {})))
 
     def start_inline(self, tag: str, settings: Settings) -> None:
         """行内的标签, 字以外的东西 Word 写成带 mso- 的 span"""

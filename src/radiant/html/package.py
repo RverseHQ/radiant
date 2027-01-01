@@ -55,14 +55,9 @@ class Package(Translation):
                 SubElement(notes, "note", id=mark.get("id", ""), author="")
 
         self.root.append(page.body)
-        for n, (_, page_settings) in reversed([*enumerate(page.pages)]):
-            section = self.add_section(page_settings, page.margins, elsewhere)
-            if n + 1 == len(page.pages):
-                page.body.append(section)
-            else:
-                ending = Element("p")
-                SubElement(ending, "pPr").append(section)
-                page.body.insert(page.pages[n + 1][0], ending)
+        for section, settings in page.sections:
+            self.fill_section(section, settings, page.margins, elsewhere)
+        page.body.extend(section for section, _ in page.sections[-1:])
 
     def build(self, source: str) -> Builder:
         """读一个网页"""
@@ -73,14 +68,14 @@ class Package(Translation):
         builder.read(source[start.start() :] if start else source)
         return builder
 
-    def add_section(self, settings: Settings, here: dict[str, Element], elsewhere: dict[str, Element]) -> Element:
+    def fill_section(
+        self, section: Element, settings: Settings, here: dict[str, Element], elsewhere: dict[str, Element]
+    ) -> None:
         """一节的页面设置, 写着网址的页眉页脚在其他网页里"""
 
-        section = Element("sectPr")
         SubElement(section, "titlePg", val=str(int(settings.get("mso-title-page") == "yes")))
         for name, (tag, kind) in MARGINS.items():
             *address, piece = settings.get(name, "").split() or [""]
             margin = (elsewhere if address else here).get(piece)
             if margin is not None:
                 self.add_margin(section, tag, kind, margin)
-        return section

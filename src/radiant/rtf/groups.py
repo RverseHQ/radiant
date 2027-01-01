@@ -36,7 +36,7 @@ BINARY = re.compile(rb"\\bin(\d+) ?")
 """后面跟着这么多字节的原始数据"""
 
 SKIPPED = {
-    *("pict", "colortbl", "info", "nonshppict", "listtext", "pntext", "nonesttables", "shprslt", "mmathPict"),
+    *("pict", "colortbl", "info", "nonshppict", "listtext", "pntext", "shprslt", "mmathPict"),
     *("rxe", "txe"),
     *("mmathPr", "mctrlPr", "maccPr", "mbarPr", "mboxPr", "mborderBoxPr", "meqArrPr", "mfPr", "mfuncPr", "mgroupChrPr"),
     *("mlimLowPr", "mlimUppPr", "mmPr", "mphantPr", "mradPr", "msPrePr", "msSubPr", "msSubSupPr", "msSupPr"),
@@ -44,37 +44,15 @@ SKIPPED = {
 """里面没有人看得见的字的组, 图片只看有没有"""
 
 IGNORED = {
-    *(b"fcs", b"fs", b"afs", b"insrsid", b"cf", b"lang", b"langfe", b"kerning", b"brdrs", b"brdrw", b"brdrcf", b"li", b"lin"),
-    *(
-        b"ri",
-        b"rin",
-        b"fi",
-        b"faauto",
-        b"aspalpha",
-        b"aspnum",
-        b"wrapdefault",
-        b"adjustright",
-        b"nowidctlpar",
-        b"sl",
-        b"slmult",
-    ),
-    *(b"revauth", b"revdttm", b"revauthdel", b"revdttmdel"),
+    *(b"fcs", b"fs", b"afs", b"cf", b"lang", b"langfe", b"kerning", b"insrsid", b"brdrs", b"brdrw", b"brdrcf"),
+    *(b"li", b"lin", b"ri", b"rin", b"fi", b"sl", b"slmult", b"faauto", b"aspalpha", b"aspnum", b"wrapdefault"),
+    *(b"adjustright", b"nowidctlpar", b"revauth", b"revdttm", b"revauthdel", b"revdttmdel"),
 }
 """最常见的只管样子的控制字, 早扔掉快一些"""
 
 STARRED = {
-    *(
-        "listtable",
-        "listoverridetable",
-        "nesttableprops",
-        "fldinst",
-        "formfield",
-        "ffl",
-        "atnauthor",
-        "annotation",
-        "pn",
-    ),
-    *("shppict", "shpinst", "do", "moMath", "moMathPara", "footnote"),
+    *("listtable", "listoverridetable", "pn", "nesttableprops", "fldinst", "formfield", "ffl", "footnote", "annotation"),
+    *("atnauthor", "shppict", "shpinst", "do", "moMath", "moMathPara"),
 }
 """带星号的组是后来的版本加的, 看不懂就该整组跳过。这些看得懂"""
 

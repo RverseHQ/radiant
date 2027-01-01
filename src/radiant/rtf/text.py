@@ -120,10 +120,7 @@ class Text:
             parent = SubElement(self.paragraph, "del") if "deleted" in self.look else self.paragraph
             self.run = SubElement(parent, "r")
             self.run_look = self.look.copy()
-            about = self.add_look(self.run)
-            fonts = [self.fonts.find(self.look.get(use)) for use in ("font", "western_font")]
-            for font in [font for font in fonts if font.is_symbol][:1]:
-                SubElement(about, "rFonts", ascii=font.name)
+            self.add_look(self.run)
         return self.run
 
     def move_to(self, parent: Element) -> None:
@@ -158,6 +155,9 @@ class Text:
                 SubElement(about, name)
         if self.look.get("raised"):
             SubElement(about, "vertAlign", val="superscript")
+        fonts = [self.fonts.find(self.look.get(use)) for use in ("font", "western_font")]
+        for font in [font for font in fonts if font.is_symbol][:1]:
+            SubElement(about, "rFonts", ascii=font.name)
         return about
 
     @property
