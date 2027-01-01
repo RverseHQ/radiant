@@ -50,8 +50,7 @@ def _share_columns(run: list[Table]) -> None:
 
     for above, table in pairwise(run):
         columns = distinct([*above.columns, *table.columns])
-        fewer, more = sorted([len(above.columns), len(table.columns)])
-        if fewer > 1 and len(columns) == more:
+        if len(columns) == max(len(above.columns), len(table.columns)):
             above.columns[:] = columns
             table.columns = above.columns
 
