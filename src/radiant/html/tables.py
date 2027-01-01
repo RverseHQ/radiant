@@ -20,12 +20,6 @@ class Table:
         self.element = SubElement(parent, "tbl")
         self.rows: list[list[Cell]] = []
 
-    def start_row(self) -> None:
-        """新的一行, 散在行外面的字归这一行"""
-
-        if not self.rows or not self.rows[-1] or not self.rows[-1][-1].is_loose:
-            self.rows.append([])
-
     def start_cell(self, columns: int, rows: int) -> Element:
         """新的一格, 前面散着的字归这一格"""
 

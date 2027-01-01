@@ -211,7 +211,7 @@ class Builder:
         """表格的一行或一格"""
 
         if tag == "tr":
-            table.start_row()
+            table.rows.append([])
         else:
             columns = min(to_number(attributes.get("colspan", "")), COLUMNS) or 1
             self.top.place = table.start_cell(columns, to_number(attributes.get("rowspan", "")) or 1)
