@@ -18,7 +18,7 @@ from radiant.symbols import standard
 SLIVER = 6
 """比这还窄的列看不见, 单位是二十分之一磅"""
 
-PAGE_NUMBER = re.compile(r"\W*(?:第[\W\d]*页|page)?\W*(?:(?:共|of)[\W\d]*页?)?\W*", re.IGNORECASE)
+PAGE_NUMBER = re.compile(r"\W*+(?:第[\W\d]*页|page)?\W*+(?:(?:共|of)[\W\d]*+页?)?\W*+", re.IGNORECASE)
 """页码不写, 它旁边只剩这些字的一行也就不用写: 第 页 共 5 页"""
 
 NO_SETTINGS = Element("pPr")
