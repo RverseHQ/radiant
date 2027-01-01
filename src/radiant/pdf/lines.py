@@ -174,16 +174,22 @@ def _visible(row: list[Character]) -> list[Character]:
         elif not last or character.text != last.text or character.left - last.left > character.width / 2:
             visible.append(character)
 
-    pairs = list(enumerate(pairwise(visible), 1))
+    wide = [is_wide(c.text[-1]) for c in visible]
+    gaps = [(b.left - a.right, x + y) for (a, b), (x, y) in zip(pairwise(visible), pairwise(wide), strict=True)]
+    """相邻两个字的距离, 和其中有几个是中文"""
     # 两端对齐和分散对齐会把整行的字一起拉开, 那不是空格
-    usual_wide = _usual([b.left - a.right for _, (a, b) in pairs if _width(a, b) == 2])
-    usual_narrow = _usual([b.left - a.right for i, (a, b) in pairs if _width(a, b) == 0 and i not in spaced])
-    for i, (before, after) in pairs:
+    usual_wide = _usual([gap for gap, count in gaps if count == 2])
+    usual_narrow = _usual([gap for i, (gap, count) in enumerate(gaps, 1) if count == 0 and i not in spaced])
+    for i, (gap, count) in enumerate(gaps, 1):
         # 没有画空格的, 离得远了看上去也有空格。中文和西文之间本来就会空出一点, 要更远才算
-        least, usual = ((0.15, usual_narrow), (1, 0), (0.4, usual_wide))[_width(before, after)]
-        if after.left - before.right > usual + after.style.size * (0.1 if i in spaced else least):
-            visible[i] = replace(after, text=" " + after.text)
+        least, usual = ((0.15, usual_narrow), (1, 0), (0.4, usual_wide))[count]
+        if gap > usual + visible[i].style.size * (0.1 if i in spaced else least):
+            visible[i] = replace(visible[i], text=" " + visible[i].text)
     return _raise_powers(visible)
+
+
+def _usual(gaps: list[float]) -> float:
+    return max(median_low(gaps), 0) if gaps else 0
 
 
 def _raise_powers(row: list[Character]) -> list[Character]:
@@ -199,16 +205,6 @@ def _raise_powers(row: list[Character]) -> list[Character]:
             base = c
         raised.append(c)
     return raised
-
-
-def _usual(gaps: list[float]) -> float:
-    return max(median_low(gaps), 0) if gaps else 0
-
-
-def _width(before: Character, after: Character) -> int:
-    """相邻的两个字有几个是中文"""
-
-    return is_wide(before.text[-1]) + is_wide(after.text[-1])
 
 
 def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | None) -> Line:

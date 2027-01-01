@@ -102,7 +102,9 @@ def read_page(page: PdfPage) -> Page:
     blanks, rules, curves, has_drawings = [], [], [], False
     for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
         placement = _placement(drawing)
-        box = Box(*placement.on_rect(*drawing.get_bounds()))
+        box = Box(*drawing.get_bounds())
+        if drawing.container:
+            box = Box(*placement.on_rect(box.left, box.bottom, box.right, box.top))
         if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
             ink = read_ink(drawing)
             inks[ctypes.addressof(drawing.raw.contents)] = ink, is_artifact(drawing)
