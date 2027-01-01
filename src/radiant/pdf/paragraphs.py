@@ -1,4 +1,4 @@
-from radiant.pdf.layout import EVEN, Column, Layouts, column
+from radiant.pdf.layout import EVEN, INDENT, Column, Layouts, column
 from radiant.pdf.lines import ENDING, OPENING, Line
 from radiant.pdf.tables import Item, Table
 
@@ -38,26 +38,29 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
     if _is_quoting(last.text, line.text):
         return True
 
-    size = last.style.size
     layout = layouts[last]
-    room = layout.room(last, line)
-    if room >= line.first_word:
+    if layout.fits(last, line):
         return False
 
-    is_full = abs(room) < EVEN and last.is_unfinished
+    size = last.style.size
+    is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
     """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
     distance = last.middle - line.middle if last.page == line.page else 0
-    if distance > layout.pitch(size) * (1.5 if is_full else 1.2) or abs(size - line.style.size) >= 1 and not is_full:
+    if distance > layout.pitch(size) * (1.5 if is_full else 1.2):
         return False
 
     def starts_at(x: float) -> bool:
         return abs(line.left - x) < size / 2
 
+    is_resized = abs(size - line.style.size) >= 1
     if len(paragraph) > 1 and starts_at(last.left) or line.left < first.left - size / 2:
-        return last.is_unfinished or not line.is_labeled
+        return last.is_unfinished and (is_full or not is_resized) or not line.is_labeled and not is_resized
+    if line.is_labeled or is_resized or not last.is_unfinished:
+        return False
     is_centered = abs(last.left + last.right - line.left - line.right) < 2 * EVEN
-    is_usual = last.is_unfinished and (starts_at(first.left) or starts_at(first.hanging) or is_centered)
-    return (is_full or is_usual) and not line.is_labeled
+    return (
+        starts_at(first.left) or starts_at(first.hanging) or is_centered or is_full and line.left < first.left + INDENT * size
+    )
 
 
 def _is_quoting(above: str, below: str) -> bool:

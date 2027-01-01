@@ -1,13 +1,16 @@
 from collections import defaultdict
 from itertools import pairwise
 
-from radiant.pdf.lines import CLOSING, Line
+from radiant.pdf.lines import CLOSING, Line, is_wide
 
 type Column = tuple[int, int] | None
 """表格里的一栏, 用左右边框表示, 不在表格里是 None"""
 
 EVEN = 2
 """位置差这么多以内算对齐"""
+
+INDENT = 6
+"""缩进不会超过这么多个字, 再多就是靠右的落款"""
 
 CELL_PADDING = 5.4
 """格里的字离边框多远, 这是 Word 的默认值"""
@@ -27,13 +30,15 @@ class Layout:
             self.left, self.right = cell.left + padding, cell.right - padding
         else:
             # 行尾的标点可以压扁, 也可以伸到边界外面, 看不出边界在哪里
-            ends = [(line.right, line.width * weight) for line, weight in zip(lines, weights) if line.text[-1] not in CLOSING]
+            ends = [
+                (line.right, line.width**2 * weight) for line, weight in zip(lines, weights) if line.text[-1] not in CLOSING
+            ]
             self.left = min(line.left for line in lines)
-            self.right = _usual([*ends, (width - self.left, width)])  # 没几行字时, 就当左右两边留得一样多
+            self.right = _usual([*ends, (width - self.left, width**2)])  # 没几行字时, 就当左右两边留得一样多
         starts, distances = [], {}
         for (line, below), weight in zip(pairwise(lines), weights):
             distance = line.middle - below.middle
-            if self.room(line, below) < below.first_word and 0 < distance < 3 * line.style.size:  # 写满了才换行的
+            if not self.fits(line, below) and 0 < distance < 3 * line.style.size:  # 写满了才换行的
                 starts.append((below.left, weight))
                 distances.setdefault(line.style.size, []).append((distance, weight))
         if not cell and starts:
@@ -52,7 +57,13 @@ class Layout:
         before, after = line.left - self.left, self.right - line.right
         if abs(before - after) < EVEN and abs(line.left - below.left) > EVEN:
             return before + after
-        return before if line.left > (self.left + self.right) / 2 else after
+        return before if before > INDENT * line.style.size else after
+
+    def fits(self, line: Line, below: Line) -> bool:
+        """下一行的第一个词这一行也放得下, 换行就不是因为写满了"""
+
+        is_mixed = is_wide(line.text[-1]) != is_wide(below.text[0])  # 汉字和西文之间自动空四分之一个字
+        return self.room(line, below) >= below.first_word + (line.style.size / 4 if is_mixed else 0)
 
     def offset(self, line: Line) -> float:
         """偏离正中多少, 靠右是正的"""
