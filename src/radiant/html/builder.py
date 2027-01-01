@@ -36,7 +36,7 @@ WALLS = {"table", BOX, *CELLS}
 THROUGH = {"table", "body", "html"}
 """这几个标签的结尾不管里面还有什么没结束"""
 
-UNSEEN = {"title", "style", "script", "object", "applet", "rp", "xml"}
+UNSEEN = {"object", "applet", "rp", "xml"}
 """里面的字看不见的标签"""
 
 NOTES = {"footnote": "footnotes", "endnote": "endnotes", "comment": "comments"}

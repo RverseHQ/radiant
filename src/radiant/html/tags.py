@@ -14,7 +14,7 @@ ATTRIBUTES = re.compile(ATTRIBUTE)
 
 TOKEN = re.compile(
     rf"<(?:(?P<end>/?)(?P<name>[a-zA-Z][^{W}/>]*)(?>[{W}/]*(?:{ATTRIBUTE}[{W}/]*)*)>"  # 标签
-    r"|!--(?:-?>|.*?--!?>)|!\[CDATA\[.*?\]\]>|(?:!(?!--|\[CDATA\[)|\?|/(?![a-zA-Z]))[^>]*>"  # 注释, 声明等看不见的
+    r"|!--(?:-?>|.*?--!?>)|(?:!(?!--)|\?|/(?![a-zA-Z]))[^>]*>"  # 注释, 声明等看不见的
     r"|(?P<broken>[a-zA-Z!?]|/.))",
     re.DOTALL,
 )
@@ -25,7 +25,7 @@ ENTITIES = {name.rstrip(";") for name in html5}
 """实体的名字。标准库见到开头像的就认, &lt5 也当成小于号, Word 要整个对上"""
 
 RAW = {"script", "style", "title"}
-"""里面写的都是字, 到它的结尾为止"""
+"""里面不是标签, 也看不见, 到它的结尾为止"""
 
 
 @dataclass(eq=False, slots=True)
@@ -64,10 +64,7 @@ def split(source: str) -> Iterator[Tag | str]:
 
         if tag.name in RAW and not tag.is_end and not tag.is_closed:
             ending = re.compile(rf"</{tag.name}(?=[{W}/>])", re.IGNORECASE | re.ASCII).search(source, at)
-            end = ending.start() if ending else len(source)
-            if at < end:
-                yield source[at:end]
-            at = end
+            at = ending.start() if ending else len(source)
             tokens = TOKEN.finditer(source, at)
     if at < len(source):
         yield unescape(source[at:])
@@ -77,11 +74,8 @@ def read_tag(text: str, name: str, is_end: bool) -> Tag:
     """一个标签, 属性写了两遍的, 前面的算数"""
 
     attributes: dict[str, str] = {}
-    end = 0
     for attribute in ATTRIBUTES.finditer(text, 1 + is_end + len(name)):
         value = attribute[2] or ""
         value = value[1:-1] if value[:1] in ("'", '"') else value
         attributes.setdefault(attribute[1].lower(), unescape(value))
-        end = attribute.end()
-    # 没有引号的值后面紧跟着的斜线, 是值的一部分
-    return Tag(name, attributes, is_end, text.endswith("/>") and end < len(text) - 1)
+    return Tag(name, attributes, is_end, text.endswith("/>"))
