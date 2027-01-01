@@ -1,4 +1,4 @@
-from itertools import batched
+from itertools import batched, chain, repeat
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import number
@@ -80,11 +80,8 @@ class Package(Translated):
     def add_sections(self) -> None:
         """每一节的设置和页眉页脚, 页眉页脚空着就是和上一节相同"""
 
-        ends, details = self.text.places("sections")
-        margins = [*batched(self.text.ranges("margins")[6:], 6)]  # 前六个是注上面的分隔线
-        margins += [()] * len(details)
-        for end, about, places in zip(ends[1:], details, margins):
-            settings = self.text.read_section(end, about)
+        margins = batched(self.text.ranges("margins")[6:], 6)  # 前六个是注上面的分隔线
+        for (end, settings), places in zip(self.text.sections, chain(margins, repeat(()))):
             section = self.stories.sections[min(end, self.text.starts["footnotes"])] = Element("sectPr")
             SubElement(section, "titlePg", val=str(settings.get("titlePg", 0)))
             for (tag, kind), (start, stop) in zip(MARGINS, places):

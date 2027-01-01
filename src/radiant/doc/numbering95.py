@@ -1,4 +1,3 @@
-from bisect import bisect_right
 from typing import NamedTuple
 from xml.etree.ElementTree import Element, SubElement
 
@@ -52,8 +51,6 @@ class Lists:
         self.bullets = self.add([Level("bullet", "")])
         self.styled: Running = {}
         """样式带的编号, 全文连着数"""
-        self.ends, details = text.places("sections")
-        self.sections = [text.read_section(end, about) for end, about in zip(self.ends[1:], details)]
 
     def number(self, paragraphs: list[tuple[int, Settings]]) -> list[tuple[int, Settings]]:
         """给有编号的段落加上所属的列表"""
@@ -94,7 +91,7 @@ class Lists:
             if is_styled:
                 name = self.join(self.styled, "outline", None, self.style_outline())
             else:
-                outline = self.sections[bisect_right(self.ends, mark) - 1].get("old_outline", b"")
+                outline = next(section for end, section in self.text.sections if mark < end).get("old_outline", b"")
                 name = self.join(running, "outline", outline, read_outline(outline) if outline else DEFAULT_OUTLINE)
             return {"numId": name, "ilvl": kind - 1}
         if kind != SKIPPED:

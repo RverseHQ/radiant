@@ -96,9 +96,7 @@ class Text95(Text):
         if name != "margins":
             return found
 
-        ends, details = self.places("sections")
-        sections = (self.read_section(end, about) for end, about in zip(ends[1:], details))
-        kinds = [self.table("options")[1], *(section.get("margin_kinds", 0) for section in sections)]
+        kinds = [self.table("options")[1], *(settings.get("margin_kinds", 0) for _, settings in self.sections)]
         existing = iter(found)
         return [next(existing, (0, 0)) if kind >> n & 1 else (0, 0) for kind in kinds for n in range(6)]
 

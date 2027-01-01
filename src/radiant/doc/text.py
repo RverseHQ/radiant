@@ -250,6 +250,13 @@ class Text:
 
         return STYLE + (data[1 : data[0] * 2] if data[0] else data[2 : 2 + data[1] * 2])
 
+    @cached_property
+    def sections(self) -> list[tuple[int, Settings]]:
+        """每一节到哪里为止, 和它的设置"""
+
+        ends, details = self.places("sections")
+        return [(end, self.read_section(end, about)) for end, about in zip(ends[1:], details)]
+
     def read_section(self, end: int, about: bytes) -> Settings:
         """一节的设置, about 里写着位置。快速保存时改的写在这一节结尾所在的那段字上"""
 
