@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from statistics import median_low
 
+from radiant.docx.powers import SUPERSCRIPTS
 from radiant.pdf.grid import Cell
 from radiant.pdf.page import Box, Character, Page, Style, is_wide
 
@@ -169,7 +170,22 @@ def _visible(strings: list[list[Character]]) -> list[Character]:
         least, usual = ((0.15, usual_narrow), (1, 0), (0.4, usual_wide))[_width(before, after)]
         if after.left - before.right > usual + after.style.size * (0.1 if i in spaced else least):
             visible[i] = replace(after, text=" " + after.text)
-    return visible
+    return _raise_powers(visible)
+
+
+def _raise_powers(row: list[Character]) -> list[Character]:
+    """紧跟在数字后面的上标写成 Unicode 的上标, 照样写成平常的字就成了另一个数: 10⁵ 和 105"""
+
+    raised = []
+    base = row[0]
+    for c in row:
+        is_small = c.style.size < base.style.size * 0.8 and c.bottom > base.bottom + base.style.size * 0.2
+        if is_small and base.text[-1].isdigit() and ord(c.text[0]) in SUPERSCRIPTS:
+            c = replace(c, text=c.text.translate(SUPERSCRIPTS))
+        else:
+            base = c
+        raised.append(c)
+    return raised
 
 
 def _usual(gaps: list[float]) -> float:
