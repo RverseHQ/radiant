@@ -13,8 +13,6 @@ STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
 HTML = re.compile(r"<html\b", re.IGNORECASE)
 """网页从这里开始, 写在前面的看不见"""
 
-BODY = re.compile(r"<body\b", re.IGNORECASE)
-
 MARGINS = {
     "mso-even-header": ("headerReference", "even"),
     "mso-header": ("headerReference", "default"),
@@ -63,6 +61,6 @@ class Package(Translation):
         """读一个网页"""
 
         start = HTML.search(source)
-        builder = Builder(self.sheet, self.lists, has_body=BODY.search(source) is not None)
+        builder = Builder(self.sheet, self.lists)
         builder.read(source[start.start() :] if start else source)
         return builder

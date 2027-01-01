@@ -65,11 +65,9 @@ class Style:
 class Builder:
     """把网页写成 docx 那样的段落和表格"""
 
-    def __init__(self, sheet: Sheet, lists: Lists, has_body: bool) -> None:
+    def __init__(self, sheet: Sheet, lists: Lists) -> None:
         self.sheet = sheet
         self.lists = lists
-        self.has_body = has_body
-        """有没有写 body 标签, 没写也能看"""
         self.styles: dict[Tag, Style] = {}
 
         self.body = Element("body")
@@ -140,10 +138,10 @@ class Builder:
     def end_tag(self, tag: str) -> None:
         """标签的结尾"""
 
-        found = self.end({tag}, {"table"} if tag in ROWS else set() if tag in THROUGH else WALLS - {tag})
-        if tag in BLOCKS and (found or tag not in ROWS) and not self.top.unseen:
+        self.end({tag}, {"table"} if tag in ROWS else set() if tag in THROUGH else WALLS - {tag})
+        if tag in BLOCKS and not self.top.unseen:
             self.writer.end_paragraph()
-        if tag in ("body", "html") or tag == "head" and self.has_body:  # 从这里到下一个 body, 写了什么都看不见
+        if tag in ("body", "html"):  # 从这里到下一个 body, 写了什么都看不见
             self.top.unseen = self.top.tag != "body"
 
     def add_data(self, data: str) -> None:
@@ -194,8 +192,8 @@ class Builder:
         outline = settings.get("mso-outline-level", "")
         if tag in HEADINGS:
             top.level = HEADINGS[tag]
-        elif outline:
-            top.level = str(int(outline) - 1) if outline.isdecimal() else ""
+        elif outline.isdecimal():
+            top.level = str(int(outline) - 1)
         elif attributes.get("class") == "MsoTitle":  # “标题”样式, 没有大纲级别
             top.level = "0"
         if tag == "pre" or settings.get("white-space") == "pre":
