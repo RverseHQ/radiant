@@ -8,7 +8,7 @@ from radiant.doc.notes import MARKS, read_notes
 from radiant.doc.numbering import read_numbering
 from radiant.doc.numbering95 import Lists
 from radiant.doc.story import Stories
-from radiant.doc.styles import read_fonts, read_styles
+from radiant.doc.styles import write_styles
 from radiant.doc.text import Text
 from radiant.doc.word2 import Text2
 from radiant.doc.word95 import Text95
@@ -39,9 +39,8 @@ class Package(Translated):
     def __init__(self, files: dict[str, bytes]) -> None:
         super().__init__()
         self.text = open_text(files)
-        fonts = read_fonts(self.text.table("fonts"))
-        styles = read_styles(self.text.table("styles"), fonts)
-        self.stories = Stories(self.text, fonts, Styles(styles))
+        styles = write_styles(self.text.styles, self.text.fonts)
+        self.stories = Stories(self.text, Styles(styles))
         if isinstance(self.text, Text95):
             lists = Lists(self.text)
             self.stories.paragraphs = lists.number(self.stories.paragraphs)

@@ -36,9 +36,8 @@ FIELD_MARKS = {"\x13": "begin", "\x14": "separate", "\x15": "end"}
 class Stories:
     """把一段位置里的字写成 docx 那样的段落和表格"""
 
-    def __init__(self, text: Text, fonts: list[str], styles: Styles) -> None:
+    def __init__(self, text: Text, styles: Styles) -> None:
         self.text = text
-        self.fonts = fonts
         self.styles = styles
         self.paragraphs = [(end - 1, settings) for _, end, settings in text.stretches("paragraphs")]
         """每个段落标记的位置和段落的设置"""
@@ -125,7 +124,7 @@ class Stories:
 
         if (id(settings), id(look)) not in self.known:
             element = self.known[id(settings), id(look)] = paragraph_settings(settings)
-            own = run_settings(look, self.fonts, self.styles, style)
+            own = run_settings(look, self.text.fonts, self.styles, style)
             for name, tag in (("added", "ins"), ("deleted", "del")):
                 if look.get(name):
                     SubElement(own, tag)
@@ -136,7 +135,7 @@ class Stories:
         """一段字的设置"""
 
         if (id(look), style) not in self.known:
-            self.known[id(look), style] = run_settings(look, self.fonts, self.styles, style)
+            self.known[id(look), style] = run_settings(look, self.text.fonts, self.styles, style)
         return self.known[id(look), style]
 
     def add_text(self, run: Element, text: str, look: Settings) -> None:
@@ -144,7 +143,7 @@ class Stories:
 
         if text == SYMBOL_MARK and "symbol" in look:
             code, font = divmod(look["symbol"], 1 << 16)
-            SubElement(run, "sym", font=self.fonts[font], char=f"{code:X}")
+            SubElement(run, "sym", font=self.text.fonts[font], char=f"{code:X}")
         elif text >= " ":
             is_code = self.fields and self.fields[-1].get("fldCharType") == "begin"
             SubElement(run, "instrText" if is_code else "t").text = text

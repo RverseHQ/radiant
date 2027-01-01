@@ -2,12 +2,12 @@ import re
 import struct
 from functools import cached_property
 
-from radiant.doc.binary import number, split_places
+from radiant.doc.binary import number, split_places, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
-from radiant.doc.styles import HEADINGS, PARAGRAPH, TITLE
-from radiant.doc.text import TABLES, Text
-from radiant.doc.word95 import Text95, strings
+from radiant.doc.styles import HEADINGS, TITLE
+from radiant.doc.text import TABLES, Style
+from radiant.doc.word95 import Text95
 
 RENUMBERED = {2: 4, 20: 21} | {n: n + 25 for n in range(58, 146)} | {n: n + 36 for n in range(146, 220)}
 """设置的代码后来往后挪过。头两个是值的长度变了, 用不着, 换成长度相同的好跳过去"""
@@ -17,6 +17,9 @@ SWITCHES = {2: 0x0800, 7: 0x083C, 8: 0x0801, 9: 0x0855, 10: 0x0837, 11: 0x080A}
 
 SPECIAL = 1 << 9
 """开关里的“这个字有特殊含义”"""
+
+NO_BASE = 0xFFF
+"""不继承别的样式"""
 
 SECTION = 6
 """每一节附带几个字节"""
@@ -36,7 +39,7 @@ class Text2(Text95):
         """一张表的起点和长度"""
 
         n = TABLES[name][0]
-        if n >= 38:
+        if n > 36:
             return 0, 0  # 那时没有
 
         start, size = struct.unpack_from("<IH", self.main, 88 + n * self.TABLE_ENTRY)
@@ -83,25 +86,23 @@ class Text2(Text95):
         return MARK.sub(lambda mark: "\0\x07" if "\x07" in mark[0] else "\0\r", super().read_characters())
 
     @cached_property
-    def fonts(self) -> list[bytes]:
+    def font_table(self) -> list[bytes]:
         """各个字体, 写成 Word 95 的样子"""
 
-        return [bytes(3) + font[1:2] + bytes(1) + font[2:] for font in strings(Text.table(self, "fonts")[2:])]
+        return [bytes(3) + font[1:2] + bytes(1) + font[2:] for font in strings(self.table("fonts")[2:])]
 
     @cached_property
-    def old_styles(self) -> list[tuple[bytes, list[bytes]]]:
+    def styles(self) -> list[Style | None]:
         """正文, 各级标题, 和自己建的, 其中只有叫 Title 的是标题"""
 
-        no_base = 0xFFF
         builtin = [0, *HEADINGS, *(TITLE if name == b"Title" else 0 for name in self.style_names)]
-        kinds = [PARAGRAPH | no_base << 4, *[PARAGRAPH] * len(builtin)]
-        return [(struct.pack("<4H", n, kind, 2, 0), [b"", b""]) for n, kind in zip(builtin, kinds)]
+        return [Style(n, NO_BASE) for n in builtin]
 
     @cached_property
     def style_names(self) -> list[bytes]:
         """自己建的样式的名字, 前面还有内置的, 开头写着有几个"""
 
-        data = Text.table(self, "styles")
+        data = self.table("styles")
         names = []
         at = 4
         while at < 2 + number(data[2:4]):

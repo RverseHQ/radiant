@@ -1,4 +1,5 @@
 import struct
+from collections.abc import Iterator
 
 
 def number(data: bytes) -> int:
@@ -18,6 +19,26 @@ def block(data: bytes, at: int = 0, unit: int = 1) -> bytes:
 
     start = at + 2
     return data[start : start + number(data[at:start]) * unit]
+
+
+def blocks(data: bytes, at: int = 0, unit: int = 1) -> Iterator[bytes]:
+    """一块接一块的内容"""
+
+    while at < len(data):
+        content = block(data, at, unit)
+        yield content
+        at += 2 + len(content)
+
+
+def strings(data: bytes) -> list[bytes]:
+    """一个接一个的字符串, 前面一个字节是长度"""
+
+    found = []
+    at = 0
+    while at < len(data):
+        found.append(data[at + 1 : at + 1 + data[at]])
+        at += 1 + data[at]
+    return found
 
 
 def split_places(data: bytes, size: int) -> tuple[tuple[int, ...], list[bytes]]:

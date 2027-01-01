@@ -1,10 +1,11 @@
 import struct
 from bisect import bisect_right
 from collections.abc import Iterator
-from itertools import accumulate, pairwise
+from functools import cached_property
+from itertools import accumulate, islice, pairwise
 from typing import Any, NamedTuple
 
-from radiant.doc.binary import block, number, split_places
+from radiant.doc.binary import block, blocks, number, split_places, strings
 from radiant.doc.drawings import drawings
 from radiant.doc.settings import STYLE, Settings, lengthen, read_settings
 
@@ -50,6 +51,23 @@ NO_SETTINGS = b"\0\1\0\0"
 """没有存设置的地方当成这样: 长度是 0, 段落的样式也是 0"""
 
 
+PARAGRAPH, CHARACTER = 1, 2
+"""两种样式, 其余的是表格和列表样式"""
+
+
+class Style(NamedTuple):
+    """样式表里的一个样式"""
+
+    builtin: int
+    """内置样式的编号"""
+    base: int
+    """继承样式表里的第几个"""
+    paragraph: bytes = b""
+    """段落的设置"""
+    look: bytes = b""
+    """文字的设置"""
+
+
 class Piece(NamedTuple):
     """连续存放的一段字。快速保存只在文件末尾添字, 所以全文由打乱的很多段拼成"""
 
@@ -71,6 +89,8 @@ class Text:
     """文件头里从哪里起写着各部分有多少个字"""
     PIECES_HEAD = 5
     """分段表前面的种类和长度占几个字节"""
+    NAME_WIDTH = 2
+    """样式的名字一个字占几个字节, 前面的长度和后面的 0 也各占这么多"""
     PARAGRAPH_ENTRY = 13
     """一页里每个段落占几个字节, 第一个是设置在哪里, 其余的没用"""
 
@@ -114,6 +134,45 @@ class Text:
         """全部图形的编号, 和里面的图片与文本框"""
 
         return drawings(self.table("drawings"))
+
+    @cached_property
+    def fonts(self) -> list[str]:
+        """各个字体的名字"""
+
+        fonts = strings(self.table("fonts")[4:])
+        return [font[39:].decode("utf-16-le", "replace").partition("\0")[0] for font in fonts]
+
+    @cached_property
+    def styles(self) -> list[Style | None]:
+        """样式表, 有的位置空着"""
+
+        data = self.table("styles")
+        head = number(data[4:6])
+        styles = islice(blocks(data, 2 + number(data[:2])), number(data[2:4]))
+        return [self.read_style(style, head) if style else None for style in styles]
+
+    def read_style(self, data: bytes, head: int) -> Style:
+        """一个样式: 固定长度的开头, 名字, 段落样式才有的一串段落设置, 一串文字设置"""
+
+        builtin, kind, count = struct.unpack_from("<3H", data)
+        at = head + (2 + number(data[head : head + self.NAME_WIDTH])) * self.NAME_WIDTH
+        settings = []
+        for _ in range(count & 0xF):
+            at += at % 2
+            settings.append(block(data, at))
+            at += 2 + len(settings[-1])
+
+        paragraph, look = b"", b""
+        if kind & 0xF == PARAGRAPH:
+            paragraph, look = settings[0][2:], settings[1]  # 前两个字节是样式自己
+        elif kind & 0xF == CHARACTER:
+            look = settings[0]
+        return Style(builtin & 0xFFF, kind >> 4, self.translate(paragraph), self.translate(look))
+
+    def authors(self) -> list[str]:
+        """写过批注的人"""
+
+        return [name.decode("utf-16-le", "replace") for name in blocks(self.table("comment_authors"), unit=2)]
 
     def read_pieces(self) -> Iterator[Piece]:
         """分段表, 前面是各段引用的设置"""

@@ -79,7 +79,7 @@ class Lists:
         """一个段落属于哪个列表的哪一级"""
 
         style = settings["pStyle"]
-        own = self.text.styles.get(style, {}) | settings
+        own = self.text.style_settings.get(style, {}) | settings
         is_styled = "old_level" not in settings
         kind = own.get("old_level", 0)
         if kind == BULLET:
@@ -123,7 +123,9 @@ class Lists:
     def style_outline(self) -> list[Level]:
         """标题等样式带的大纲, 各级的写法在各自的样式里"""
 
-        forms = {style.get("old_level", 0): style.get("old_number", b"") for style in reversed(self.text.styles.values())}
+        forms = {
+            style.get("old_level", 0): style.get("old_number", b"") for style in reversed(self.text.style_settings.values())
+        }
         levels: list[Level] = []
         for depth in range(len(OUTLINE)):
             levels.append(read_level(forms.get(depth + 1, b""), depth=depth, above=levels[-1].text if levels else ""))

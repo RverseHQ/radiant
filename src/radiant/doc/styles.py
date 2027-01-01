@@ -1,7 +1,7 @@
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.binary import block, number
 from radiant.doc.settings import OPPOSITE_TO_STYLE, SWITCHES, Settings, read_settings
+from radiant.doc.text import Style
 from radiant.docx.styles import Styles
 
 TITLE = 62
@@ -12,9 +12,6 @@ HEADINGS = range(1, 10)
 
 SUPERSCRIPT = 1
 """上标, 平常的字是 0, 下标是 2"""
-
-PARAGRAPH, CHARACTER = 1, 2
-"""两种样式, 其余的是表格和列表样式"""
 
 
 def paragraph_settings(settings: Settings) -> Element:
@@ -53,62 +50,24 @@ def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: st
     return element
 
 
-def read_styles(data: bytes, fonts: list[str]) -> Element:
-    """样式表"""
-
-    contents = {}
-    at = 2 + number(data[:2])
-    for n in range(number(data[2:4])):
-        contents[n] = block(data, at)
-        at += 2 + len(contents[n])
+def write_styles(sheet: list[Style | None], fonts: list[str]) -> Element:
+    """样式表写成 docx 的样子"""
 
     root = Element("styles")
     styles = Styles(root)
-    head = number(data[4:6])
+    waiting = {n: style for n, style in enumerate(sheet) if style}
 
     def add(n: int) -> None:
-        content = contents.pop(n, b"")  # 先拿走, 坏文件里继承绕了圈也停得下来
-        if content:
-            add(number(content[2:4]) >> 4)  # 开关可能和继承的相反, 所以先读被继承的
-            element = styles.styles[str(n)] = read_style(str(n), content, head, fonts, styles)
-            root.append(element)
+        style = waiting.pop(n, None)  # 先拿走, 坏文件里继承绕了圈也停得下来
+        if style:
+            add(style.base)  # 开关可能和继承的相反, 所以先写被继承的
+            element = styles.styles[str(n)] = SubElement(root, "style", styleId=str(n))
+            title = "Title" if style.builtin == TITLE else ""
+            SubElement(element, "name", val=f"heading {n}" if n in HEADINGS else title)
+            SubElement(element, "basedOn", val=str(style.base))
+            element.append(paragraph_settings(read_settings(style.paragraph)))
+            element.append(run_settings(read_settings(style.look), fonts, styles, str(style.base)))
 
-    for n in list(contents):
+    for n in [*waiting]:
         add(n)
     return root
-
-
-def read_style(name: str, data: bytes, head: int, fonts: list[str], styles: Styles) -> Element:
-    """一个样式: 固定长度的开头, 名字, 段落样式才有的一串段落设置, 一串文字设置"""
-
-    builtin, kind, count = (number(data[at : at + 2]) for at in (0, 2, 4))
-    kind, base = kind & 0xF, str(kind >> 4)
-    element = Element("style", styleId=name)
-    title = "Title" if builtin & 0xFFF == TITLE else ""
-    SubElement(element, "name", val=f"heading {name}" if int(name) in HEADINGS else title)
-    SubElement(element, "basedOn", val=base)
-
-    at = head + len(block(data, head, unit=2)) + 4
-    contents = []
-    for _ in range(count & 0xF):
-        content = block(data, at)
-        contents.append(content)
-        at += 2 + len(content) + len(content) % 2
-
-    if kind == PARAGRAPH and contents:
-        element.append(paragraph_settings(read_settings(contents.pop(0)[2:])))  # 前两个字节是样式自己
-    if kind in (PARAGRAPH, CHARACTER) and contents:
-        element.append(run_settings(read_settings(contents[0]), fonts, styles, base))
-    return element
-
-
-def read_fonts(data: bytes) -> list[str]:
-    """字体表里的名字"""
-
-    names = []
-    at = 4
-    while at < len(data):
-        size = data[at]
-        names.append(data[at + 40 : at + 1 + size].decode("utf-16-le", "replace").partition("\0")[0])
-        at += 1 + size
-    return names

@@ -1,6 +1,6 @@
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.doc.binary import block, number
+from radiant.doc.binary import number
 from radiant.doc.story import Stories
 from radiant.doc.text import Text
 
@@ -11,7 +11,7 @@ MARKS = {"footnotes": "footnote", "endnotes": "endnote", "comments": "comment"}
 def read_notes(kind: str, text: Text, stories: Stories) -> Element:
     """一种注, 标记放进正文里"""
 
-    authors = read_authors(text.table("comment_authors"))
+    authors = text.authors()
     range_ends = read_range_ends(text)
     root = Element(kind)
     for n, (mark, about, place) in enumerate(zip(*text.places(f"{MARKS[kind]}_marks"), text.ranges(kind))):
@@ -31,15 +31,3 @@ def read_range_ends(text: Text) -> dict[bytes, int]:
     ends, _ = text.places("comment_range_ends")
     _, ranges = text.places("comment_ranges")
     return {names[n * 12 + 4 : n * 12 + 8]: ends[number(about[:2])] for n, about in enumerate(ranges)}
-
-
-def read_authors(data: bytes) -> list[str]:
-    """写过批注的人"""
-
-    names = []
-    at = 0
-    while at < len(data):
-        name = block(data, at, unit=2)
-        names.append(name.decode("utf-16-le", "replace"))
-        at += 2 + len(name)
-    return names

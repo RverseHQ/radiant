@@ -1,15 +1,13 @@
 import re
 import struct
 from bisect import bisect_right
+from collections.abc import Iterator
 from functools import cached_property
 
-from radiant.doc.binary import block, number, split_places
+from radiant.doc.binary import number, split_places, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
-from radiant.doc.text import PAGE, TABLES, Text
-
-STYLE_HEAD = 8
-"""样式固定长度的开头占几个字节"""
+from radiant.doc.text import PAGE, TABLES, Piece, Text
 
 LATER = {"comment_range_names", "comment_ranges", "comment_range_ends"}
 """那时没有的表"""
@@ -62,6 +60,7 @@ class Text95(Text):
     SIZES_AT = 52
     TABLE_ENTRY = 8
     """文件头里一张表的位置和长度占几个字节"""
+    NAME_WIDTH = 1
     PARAGRAPH_ENTRY = 7
 
     def __init__(self, files: dict[str, bytes]) -> None:
@@ -73,32 +72,10 @@ class Text95(Text):
     def place(self, name: str) -> tuple[int, int]:
         """一张表的起点和长度, 文件头里从 88 起挨个写着, 第 38 张前面隔了 10 个字节"""
 
+        if name in LATER:
+            return 0, 0
         n = MOVED.get(name, TABLES[name][0])
         return struct.unpack_from("<2I", self.main, 88 + n * self.TABLE_ENTRY + (10 if n >= 38 else 0))
-
-    def table(self, name: str) -> bytes:
-        """一张表"""
-
-        if name in LATER:
-            return b""
-
-        data = super().table(name)
-        match name:
-            case "pieces" if not data:  # 没有快速保存过, 全文就是一段
-                start, stop, *sizes = struct.unpack_from("<2I20x8I", self.main, 24)
-                size = min(sum(sizes), (stop - start) // self.locate(start)[1])  # Word 1 会多算几个字
-                return bytes([2]).ljust(self.PIECES_HEAD, b"\0") + struct.pack("<2IHIH", 0, size, 0, start, 0)
-            case "styles":
-                head = struct.pack("<3H", 4, len(self.old_styles), STYLE_HEAD)
-                return head + b"".join(map(modern_style, self.old_styles))
-            case "fonts":
-                names = [font[5:].decode(encoding, "replace") for font, encoding in zip(self.fonts, self.encodings.values())]
-                return bytes(4) + b"".join(bytes([39 + len(name) * 2, *bytes(39)]) + name.encode("utf-16-le") for name in names)
-            case "comment_authors":
-                return b"".join(
-                    struct.pack("<H", len(name)) + name.decode(WESTERN).encode("utf-16-le") for name in strings(data)
-                )
-        return data
 
     def places(self, name: str) -> tuple[tuple[int, ...], list[bytes]]:
         """一张表里的各个位置, 和相邻两个位置之间附带的内容"""
@@ -158,41 +135,48 @@ class Text95(Text):
         return STYLE + data[1:3] + modern_settings(data[3 : 1 + data[0] * 2])
 
     @cached_property
-    def fonts(self) -> list[bytes]:
+    def font_table(self) -> list[bytes]:
         """各个字体, 第四个字节是字符集, 名字从第六个开始"""
 
-        return strings(super().table("fonts")[2:])
+        return strings(self.table("fonts")[2:])
 
     @cached_property
     def encodings(self) -> dict[int, str]:
         """用各个字体的字是什么编码"""
 
-        return {n: ENCODINGS.get(font[3], WESTERN) for n, font in enumerate(self.fonts)}
+        return {n: ENCODINGS.get(font[3], WESTERN) for n, font in enumerate(self.font_table)}
 
     @cached_property
-    def old_styles(self) -> list[tuple[bytes, list[bytes]]]:
-        """各个样式固定长度的开头, 和一两串已经换成现在写法的设置"""
+    def fonts(self) -> list[str]:
+        """各个字体的名字"""
 
-        data = super().table("styles")
-        styles = []
-        at = 2 + number(data[:2])
-        for _ in range(number(data[2:4])):
-            content = block(data, at)
-            styles.append(read_style(content) if content else (b"", []))
-            at += 2 + len(content)
-        return styles
+        fonts = zip(self.font_table, self.encodings.values())
+        return [font[5:].decode(encoding, "replace").partition("\0")[0] for font, encoding in fonts]
 
     @cached_property
-    def styles(self) -> dict[int, Settings]:
+    def style_settings(self) -> dict[int, Settings]:
         """各个样式的设置, 连同继承来的"""
 
         def resolve(n: int) -> Settings:
-            head, contents = self.old_styles[n]
-            base = number(head[2:4]) >> 4
-            inherited = resolve(base) if head and base < len(self.old_styles) else {}
-            return inherited | read_settings(b"".join(contents))
+            style = self.styles[n] if n < len(self.styles) else None
+            return resolve(style.base) | read_settings(style.paragraph + style.look) if style else {}
 
-        return {n: resolve(n) for n in range(len(self.old_styles))}
+        return {n: resolve(n) for n in range(len(self.styles))}
+
+    def authors(self) -> list[str]:
+        """写过批注的人"""
+
+        return [name.decode(WESTERN) for name in strings(self.table("comment_authors"))]
+
+    def read_pieces(self) -> Iterator[Piece]:
+        """没有快速保存过的文件没有分段表, 全文就是一段"""
+
+        if self.table("pieces"):
+            yield from super().read_pieces()
+            return
+        start, stop, *sizes = struct.unpack_from("<2I20x8I", self.main, 24)
+        offset, width = self.locate(start)
+        yield Piece(0, min(sum(sizes), (stop - start) // width), offset, width, b"")  # Word 1 会多算几个字
 
     def read_characters(self) -> str:
         """全部的字"""
@@ -212,25 +196,14 @@ class Text95(Text):
         texts = []
         for start, end, look in self.stretches("characters"):
             if "rStyle" in look:
-                look = self.styles.get(look["rStyle"], {}) | look
+                look = self.style_settings.get(look["rStyle"], {}) | look
             while start < end:
                 n = bisect_right(ends, start)
                 stop = end if "font" in look else min(end, ends[n])
-                font = (self.styles.get(paragraphs[n][2]["pStyle"], {}) | look).get("font", 0)
+                font = (self.style_settings.get(paragraphs[n][2]["pStyle"], {}) | look).get("font", 0)
                 texts.append(decode(data[start:stop], encodings.get(font, WESTERN)))
                 start = stop
         return "".join(texts)
-
-
-def strings(data: bytes) -> list[bytes]:
-    """一个接一个的字符串, 前面一个字节是长度"""
-
-    found = []
-    at = 0
-    while at < len(data):
-        found.append(data[at + 1 : at + 1 + data[at]])
-        at += 1 + data[at]
-    return found
 
 
 def decode(data: bytes, encoding: str) -> str:
@@ -251,32 +224,3 @@ def wide_character(code: int, encoding: str) -> str:
     if high == 0x10:
         return bytes([low]).decode(WESTERN, "replace")
     return bytes([high, low] if high else [low]).decode(encoding, "replace")[0]
-
-
-def read_style(data: bytes) -> tuple[bytes, list[bytes]]:
-    """一个样式: 固定长度的开头, 名字, 段落样式才有的一串段落设置, 一串文字设置"""
-
-    at = STYLE_HEAD + 2 + data[STYLE_HEAD]
-    contents = []
-    for _ in range(number(data[4:6]) & 0xF):
-        at += at % 2
-        content = block(data, at)
-        at += 2 + len(content)
-        contents.append(content)
-    if len(contents) == 2:
-        contents[0] = contents[0][2:]  # 前两个字节是样式自己
-    return data[:STYLE_HEAD], [*map(modern_settings, contents)]
-
-
-def modern_style(style: tuple[bytes, list[bytes]]) -> bytes:
-    """一个样式, 名字用不着, 写成空的"""
-
-    head, contents = style
-    if not head:
-        return bytes(2)
-    if len(contents) == 2:
-        contents = [bytes(2) + contents[0], contents[1]]
-    data = head + bytes(4)
-    for content in contents:
-        data += struct.pack("<H", len(content)) + content + bytes(len(content) % 2)
-    return struct.pack("<H", len(data)) + data
