@@ -61,7 +61,8 @@ class Word(NamedTuple):
     """一个控制字"""
 
     name: str
-    number: int | None
+    number: int = 1
+    """参数, 没写就是打开"""
 
 
 class Group(list["Word | bytes | Group"]):
@@ -95,14 +96,14 @@ def parse(data: bytes) -> Group:
             case 5:
                 inside.append(ESCAPES.sub(unescape, token[5]))
             case 6:
-                inside.append(Word(token[6].decode("latin-1"), None))
+                inside.append(Word(token[6].decode("latin-1")))
             case _:
                 group = Group((token[2] or b"").decode())
                 inside.append(group)
                 if group.name in SKIPPED or token[1] and group.name not in STARRED:
                     end = end_of_group(data, token.end())
                     if group.name == "pict" and not any(data.find(name, token.end(), end) >= 0 for name in NOT_PICTURES):
-                        group.append(Word("picture", None))
+                        group.append(Word("picture"))
                     tokens = pattern.finditer(data, end)
                 else:
                     groups.append(group)
@@ -125,7 +126,7 @@ def read_words(data: bytes) -> Iterator[Word]:
             case b"f" if script in (b"hich", b"dbch"):
                 name = b"font"
         if name not in IGNORED:
-            yield Word(name.decode(), int(number) if number else None)
+            yield Word(name.decode(), int(number) if number else 1)
 
 
 def children(group: Group, name: str) -> list[Group]:
@@ -137,7 +138,7 @@ def children(group: Group, name: str) -> list[Group]:
 def numbers(group: Group) -> dict[str, int]:
     """直接在里面的控制字和参数"""
 
-    return {item.name: 1 if item.number is None else item.number for item in group if isinstance(item, Word)}
+    return {item.name: item.number for item in group if isinstance(item, Word)}
 
 
 def plain(group: Group, codec: str) -> str:
@@ -151,9 +152,9 @@ def plain(group: Group, codec: str) -> str:
         elif isinstance(item, Group):
             text += plain(item, codec)
         elif item.name == "uc":
-            fallback = item.number or 0
+            fallback = item.number
         elif item.name == "u":
-            text += chr((item.number or 0) & 0xFFFF)
+            text += chr(item.number & 0xFFFF)
             skipping = fallback
     return text
 

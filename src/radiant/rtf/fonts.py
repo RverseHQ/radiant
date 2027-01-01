@@ -113,11 +113,11 @@ def read_fonts(group: Group, default: str) -> dict[int, Font]:
     for item in [item for child in group for item in (child if isinstance(child, Group) else [child])]:
         match item:
             case Word("f", n):
-                number, own, charset = n or 0, "", None
+                number, own, charset = n, "", None
             case Word("fcharset", n):
-                own, charset = CODECS.get(n or 0, ""), n
+                own, charset = CODECS.get(n, ""), n
             case Word("cpg", n):
-                own = own or codec(n or 0)
+                own = own or codec(n)
             case bytes() if number not in fonts:
                 name = item.decode(own or CHINESE, "replace").strip(" ;")
                 # 名字是汉字的, 没写字符集也是中文字体

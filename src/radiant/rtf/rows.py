@@ -17,9 +17,9 @@ class RowSettings:
         self.merges: list[tuple[str, str]] = []
         self.merge = ["", ""]
         """下一格的合并, 写在它的右边前面"""
-        self.identity: dict[str, int | None] = {}
+        self.identity: dict[str, int] = {}
 
-    def read(self, name: str, number: int | None) -> None:
+    def read(self, name: str, number: int) -> None:
         """一个控制字"""
 
         if name in MERGES:
@@ -28,9 +28,9 @@ class RowSettings:
         elif name == "ts" or name.startswith(IDENTITY) and number != 0:
             self.identity[name] = number
         elif name == "trleft":
-            self.left = number or 0
+            self.left = number
         elif name == "cellx":
-            self.edges.append(number or 0)
+            self.edges.append(number)
             self.merges.append((self.merge[0], self.merge[1]))
             self.merge = ["", ""]
 

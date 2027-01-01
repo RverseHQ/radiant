@@ -87,13 +87,13 @@ class Story:
             elif not text.read(*item):
                 self.read_word(*item)
 
-    def read_word(self, name: str, number: int | None) -> None:
+    def read_word(self, name: str, number: int) -> None:
         """一个管段落、表格、节或整份文档的控制字"""
 
         package = self.package
         match name:
             case _ if name in LAYOUTS:
-                self.layout[name] = number or 0
+                self.layout[name] = number
             case "pard":
                 self.layout, self.old_list = {}, None
             case "intbl":
@@ -117,9 +117,9 @@ class Story:
             case "facingp":
                 SubElement(package.parts["settings"], "evenAndOddHeaders")
             case "ansicpg" | "mac" | "pc" | "pca":
-                package.fonts.declare(name, number or 0)
+                package.fonts.declare(name, number)
             case "deff":
-                package.fonts.default = number or 0
+                package.fonts.default = number
             case "ftnbj" | "ftntj" | "fet" if number != 0:
                 package.has_footnotes = True
             case _:

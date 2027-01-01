@@ -2,8 +2,8 @@ from xml.etree.ElementTree import Element, SubElement
 
 from radiant.rtf.fonts import WESTERN, Fonts
 
-SWITCHES = {"strike": "strike", "v": "vanish", "caps": "caps", "scaps": "smallCaps"}
-"""影响读出什么的文字设置, 不写参数就是打开"""
+SWITCHES = {"strike": "strike", "striked": "dstrike", "v": "vanish", "caps": "caps", "scaps": "smallCaps"}
+"""影响读出什么的文字设置"""
 
 REVISIONS = {"deleted": "del", "revised": "ins"}
 """修订标记。Word 不理 \\deleted0, 要出了组或遇到 \\plain 才结束"""
@@ -49,29 +49,27 @@ class Text:
         self.run: Element | None = None
         self.run_look: dict[str, int] = {}
 
-    def read(self, name: str, number: int | None) -> bool:
+    def read(self, name: str, number: int) -> bool:
         """一个控制字, 不管文字的不读, 返回 False"""
 
         match name:
             case _ if name in SWITCHES:
-                self.look[SWITCHES[name]] = 1 if number is None else number
+                self.look[SWITCHES[name]] = number
             case "super" | "sub" | "nosupersub":
                 self.look["raised"] = name == "super" and number != 0
-            case "striked":
-                self.look["dstrike"] = number or 0
             case _ if name in REVISIONS:
                 self.look[name] = 1
             case "f":
-                self.look["font"] = self.look["western_font"] = number or 0
+                self.look["font"] = self.look["western_font"] = number
             case "font" | "western_font":
-                self.look[name] = number or 0
+                self.look[name] = number
             case "plain":
                 self.look = {}
             case "u":
-                self.write(chr((number or 0) & 0xFFFF))
+                self.write(chr(number & 0xFFFF))
                 self.skipping = self.fallback
             case "uc":
-                self.fallback = number or 0
+                self.fallback = number
             case _ if name in ELEMENTS:
                 self.add(Element(ELEMENTS[name]))
             case _ if name in CHARACTERS:
@@ -150,7 +148,7 @@ class Text:
         """现在的样子写成 rPr"""
 
         about = SubElement(parent, "rPr")
-        for name in ("dstrike", *SWITCHES.values()):
+        for name in SWITCHES.values():
             if self.look.get(name):
                 SubElement(about, name)
         if self.look.get("raised"):
