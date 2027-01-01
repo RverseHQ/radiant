@@ -1,7 +1,7 @@
 from base64 import b64decode
 from xml.etree.ElementTree import Element
 
-from radiant.doc.numbering import FORMATS
+from radiant.docx.numerals import FORMATS
 from radiant.forms import read_form
 from radiant.package import Translated, value
 

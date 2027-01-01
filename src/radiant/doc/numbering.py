@@ -2,31 +2,7 @@ from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import block, number
 from radiant.doc.word97 import Word97
-
-FORMATS = {
-    1: "upperRoman",
-    2: "lowerRoman",
-    3: "upperLetter",
-    4: "lowerLetter",
-    5: "ordinal",
-    11: "japaneseCounting",
-    14: "decimalFullWidth",
-    18: "decimalEnclosedCircle",
-    22: "decimalZero",
-    23: "bullet",
-    26: "decimalEnclosedFullstop",
-    27: "decimalEnclosedParen",
-    28: "decimalEnclosedCircleChinese",
-    29: "ideographEnclosedCircle",
-    30: "ideographTraditional",
-    37: "chineseCounting",
-    38: "chineseLegalSimplified",
-    39: "chineseCountingThousand",
-    57: "numberInDash",
-    255: "none",
-}
-"""编号格式, 没列的都当阿拉伯数字"""
-
+from radiant.docx.numerals import FORMATS
 
 NO_STYLE = 0xFFF
 """这一级没有指定的样式"""

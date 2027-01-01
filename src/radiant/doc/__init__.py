@@ -1,3 +1,3 @@
-from radiant.doc.package import Package, open_files
+from radiant.doc.package import WORD_2, Package, open_files
 
-__all__ = ["Package", "open_files"]
+__all__ = ["WORD_2", "Package", "open_files"]

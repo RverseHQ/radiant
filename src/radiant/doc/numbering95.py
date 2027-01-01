@@ -2,10 +2,10 @@ from typing import NamedTuple
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import number
-from radiant.doc.numbering import FORMATS
 from radiant.doc.settings import Settings
 from radiant.doc.word95 import WESTERN, Word95
 from radiant.docx.autonumbers import OUTLINE as AUTONUMBER_OUTLINE
+from radiant.docx.numerals import FORMATS
 
 NUMBER, BULLET, SKIPPED = 10, 11, 12
 """段落的编号有几种: 接着数, 项目符号, 自己不编但也不打断。1 到 9 是大纲的各级"""

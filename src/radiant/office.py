@@ -11,8 +11,8 @@ from radiant.html.charset import decode
 from radiant.markdown import escape_start, inline
 from radiant.package import Package, parse_xml
 
-OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"\xdb\xa5", b"\x9b\xa5"
-"""旧版 Office 文件和有密码的文件的开头, 后两个是 Word 2 和 Word 1"""
+OLD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", *doc.WORD_2
+"""旧版 Office 文件和有密码的文件的开头"""
 
 WORD_MARKS = b"\xa5", b"\xa6"
 """各版 Word 自己存的正文, 第二个字节都是这样, 后一个是东亚版的 Word 6"""
