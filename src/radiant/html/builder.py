@@ -53,22 +53,15 @@ COLUMNS = 63
 """Word 的表格最多这么多列"""
 
 
-class Style:
-    """一个标签的样式, 写得一模一样的标签共用"""
-
-    def __init__(self, tag: str, attributes: dict[str, str], sheet: Sheet) -> None:
-        self.settings = sheet.settings(tag, attributes)
-        self.looks: dict[Look, Look] = {}
-        """外面的样子 -> 里面的样子"""
-
-
 class Builder:
     """把网页写成 docx 那样的段落和表格"""
 
     def __init__(self, sheet: Sheet, lists: Lists) -> None:
         self.sheet = sheet
         self.lists = lists
-        self.styles: dict[Tag, Style] = {}
+        self.settings: dict[Tag, Settings] = {}
+        self.looks: dict[tuple[Tag, Look], Look] = {}
+        """标签和它外面的样子 -> 里面的样子"""
 
         self.body = Element("body")
         self.opens = [Open("", self.body)]
@@ -119,20 +112,20 @@ class Builder:
                 self.writer.add("br" if tag == "br" else "pic")
             return
 
-        if item not in self.styles:
-            self.styles[item] = Style(tag, attributes, self.sheet)
-        style, top = self.styles[item], self.top
-        if top.look not in style.looks:
-            style.looks[top.look] = top.look.inside(tag, attributes, style.settings)
-        self.opens.append(top.inside(tag=tag, look=style.looks[top.look]))
+        if item not in self.settings:
+            self.settings[item] = self.sheet.settings(tag, attributes)
+        settings, outside = self.settings[item], self.top.look
+        if (item, outside) not in self.looks:
+            self.looks[item, outside] = outside.inside(tag, attributes, settings)
+        self.opens.append(self.top.inside(tag=tag, look=self.looks[item, outside]))
         if tag in BLOCKS:
-            self.start_block(tag, attributes, style.settings)
+            self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):
             self.start_shape(tag, attributes)
         elif tag in FORMULA:
             self.start_formula(FORMULA[tag], attributes.get("m:val", ""))
         else:
-            self.start_inline(tag, style.settings)
+            self.start_inline(tag, settings)
 
     def end_tag(self, tag: str) -> None:
         """标签的结尾"""
