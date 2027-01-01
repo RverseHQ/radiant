@@ -6,14 +6,14 @@ from radiant.pdf.lines import LABEL, Line
 from radiant.pdf.tables import Table
 
 type Look = tuple[float, bool, str]
-"""字号、粗细、黑体还是楷体, 雅黑多半是缺字体时顶替别的字体的, 不算黑体"""
+"""字号、粗细、黑体楷体还是小标宋, 雅黑多半是缺字体时顶替别的字体的, 不算黑体"""
 
-UNTITLED = re.compile(r"(?!附)\w{1,12}[:：].*|.*[。；，：、.;,:]|.*。.*|[\W\d年月日]*")
+UNTITLED = re.compile(r"(?!附|第)\w{1,12}[:：].*|.*[。；，：、.;,:]|.*。.*|[\W\d年月日]*")
 """不是标题的话: “编号：”这样要填的项, 没说完的话, 句子, 日期"""
 
 
 class Headings:
-    """比正文大、比正文粗、或者换成了黑体楷体的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
+    """比正文大、比正文粗、或者换成了黑体、楷体、小标宋的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
 
     def __init__(self, blocks: list[list[Line] | Table], layouts: Layouts) -> None:
         self.layouts = layouts
@@ -66,7 +66,7 @@ def _is_text(line: Line) -> bool:
 
 
 def _look(line: Line) -> Look:
-    kind = re.search("YaHei|雅黑|Hei|黑|Kai|楷", line.style.font)
+    kind = re.search("YaHei|雅黑|Hei|黑|Kai|楷|XBS|小标宋", line.style.font)
     return line.style.size, line.style.bold, kind[0] if kind else ""
 
 
