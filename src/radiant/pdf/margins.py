@@ -1,60 +1,132 @@
-from itertools import takewhile
+import re
+from collections.abc import Iterable
+from dataclasses import replace
 
 from radiant.markdown import IMAGE
-from radiant.pdf.lines import Line
-from radiant.pdf.tables import Item
+from radiant.pdf.lines import PAGE_NUMBER, Line
+from radiant.pdf.tables import Item, Table
+
+RUNNING = re.compile(r"[\s\-—–·|︱/]*第?\s*\0\s*[页/]?\s*(共?\s*\d+\s*页?)?[\s\-—–·|︱/]*")
+"""和别的字写在同一行的页码, \\0 代表每页加一的那个数"""
+
+NUMBER = re.compile(r"(?<!\d)(\d{1,4})(?!\d)")
+"""页码最多四位"""
+
+SAME = 0.5
+"""页眉每页都印在同一个地方, 分毫不差"""
 
 
 class Margins:
-    """页眉页脚: 从纸边往里数, 前后页的同一个位置也有的行"""
+    """页眉页脚: 从纸边往里数, 前后页的同一个位置也有的行, 或者文件自己说不是正文的"""
 
     def __init__(self, pages: list[list[Item]]) -> None:
-        self.places = [{_place(line) for line in page} for page in pages]
+        self.pages = pages
         self.written: set[object] = set()
+        self.headers: set[tuple[str, int]] = set()
+        """写过的页眉在多高的地方"""
 
     def split(self, page: list[Item]) -> tuple[list[Item], list[Item], list[Item]]:
-        """页眉、正文、页脚, 前面写过的页眉页脚不再写"""
+        """页眉、正文、页脚, 前面写过的页眉页脚不再写, 页码不写"""
 
-        top = self.count_margin(page)
+        numbers = _page_numbers(page)
+        top = self.count_margin(page, range(len(page)), numbers)
         # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
-        below = takewhile(lambda item: isinstance(item, Line) or item.is_page_number, reversed(page[top:]))
-        bottom = len(page) - self.count_margin(list(below))
-        if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文, 只有页码也照写
-            return [], [line for line in page if not line.is_page_number] or page, []
-        return self.unwritten(page[:top]), page[top:bottom], self.unwritten(page[bottom:])
+        below = [i for i in range(top, len(page)) if not any(isinstance(item, Table) for item in page[i:])]
+        bottom = len(page) - self.count_margin(page, reversed(below), numbers, is_footer=True)
 
-    def count_margin(self, lines: list[Item]) -> int:
+        header, body, footer = ([i for i in part if i not in numbers] for part in (range(top), [], range(bottom, len(page))))
+        if top == bottom:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文
+            body = [i for i in header + footer if not _is_artifact(page[i])]
+            header, footer = [i for i in header if i not in body], [i for i in footer if i not in body]
+        self.headers |= {(page[i].text, round(page[i].middle)) for i in header if page[i].text != IMAGE}
+        return (
+            self.unwritten(page[i] for i in header),
+            [page[i] for i in body] or page[top:bottom],
+            self.unwritten(self.without_number(page[i]) for i in footer),
+        )
+
+    def count_margin(self, page: list[Item], order: Iterable[int], numbers: dict[int, int], is_footer: bool = False) -> int:
         """从纸边数起有几行页眉页脚, 页码只会有一个"""
 
-        numbered = False
-        for i, line in enumerate(lines):
-            if line.is_page_number and not numbered:
-                numbered = True
-            elif not self.is_repeated(line):
-                return i
-        return len(lines)
+        number, count = None, 0
+        for i in order:
+            if i in numbers and number in (None, numbers[i]):
+                number = numbers[i]
+            elif not self.is_margin(page[i], is_footer):
+                break
+            count += 1
+        return count
 
-    def is_repeated(self, line: Item) -> bool:
-        # 单双页的页眉可以不同, 所以隔一页也算
-        nearby = self.places[max(line.page - 3, 0) : line.page - 1] + self.places[line.page : line.page + 2]
-        return any(_place(line) in places for places in nearby)
+    def is_margin(self, line: Item, is_footer: bool) -> bool:
+        if _is_artifact(line):
+            return True
+        # 换了一节, 左右的边距不同了, 页眉的高低和写的还是一样
+        if not is_footer and isinstance(line, Line) and (line.text, round(line.middle)) in self.headers:
+            return True
+        # 只有页脚里会夹着页码, 每页开头的“附件1”“附件2”也会跟着页数增加
+        return any(line.text == text or is_footer and "\0" in text for text in self.repeats(line))
 
-    def unwritten(self, lines: list[Item]) -> list[Item]:
-        """去掉页码和前面写过的"""
+    def repeats(self, line: Item) -> list[str]:
+        """前后页的同一个位置写着同样的字, 每页加一的数换成 \\0。单双页的页眉可以不同, 所以隔一页也算"""
+
+        nearby = self.pages[max(line.page - 3, 0) : line.page - 1] + self.pages[line.page : line.page + 2]
+        found = [_matched(line, other) for page in nearby for other in page if _is_level(line, other)]
+        return [text for text in found if text is not None]
+
+    def without_number(self, line: Item) -> Item:
+        """去掉写在同一行的页码"""
+
+        text = next((text for text in self.repeats(line) if "\0" in text), None)
+        return replace(line, text=RUNNING.sub("", text)) if text and isinstance(line, Line) else line
+
+    def unwritten(self, lines: Iterable[Item]) -> list[Item]:
+        """去掉前面写过的"""
 
         fresh = []
         for line in lines:
-            if _content(line) not in self.written and not line.is_page_number:
-                self.written.add(_content(line))
+            # 图片只能靠位置区分
+            content = (round(line.left), round(line.middle)) if line.text == IMAGE else line.text
+            if content not in self.written:
+                self.written.add(content)
                 fresh.append(line)
         return fresh
 
 
-def _place(line: Item) -> tuple[str, int, int]:
-    return line.text, round(line.left), round(line.middle)
+def _page_numbers(page: list[Item]) -> dict[int, int]:
+    """哪些行是页码, 折成两行的后一行指向前一行"""
+
+    numbers = {i: i for i, line in enumerate(page) if line.is_page_number}
+    for i, line in enumerate(page[1:], 1):
+        if i not in numbers and isinstance(line, Line) and PAGE_NUMBER.fullmatch(page[i - 1].text + line.text):
+            numbers |= {i - 1: i - 1, i: i - 1}
+    return numbers
 
 
-def _content(line: Item) -> object:
-    """写的是什么, 图片只能靠位置区分"""
+def _is_artifact(item: Item) -> bool:
+    return all(line.style.artifact for line in (item.lines if isinstance(item, Table) else [item]))
 
-    return _place(line) if line.text == IMAGE else line.text
+
+def _is_level(line: Item, other: Item) -> bool:
+    """左边、右边或者正中对齐的同一个高度"""
+
+    left, right = abs(line.left - other.left), abs(line.right - other.right)
+    center = abs(line.left + line.right - other.left - other.right) / 2
+    # 图只有一个样子, 要完全重合才是同一张
+    shift = max(left, right) if line.text == IMAGE else min(left, right, center)
+    return abs(line.middle - other.middle) < SAME and shift < SAME
+
+
+def _matched(line: Item, other: Item) -> str | None:
+    """两页上的同一行, 每页加一的数换成 \\0, 有别的不同就没有"""
+
+    parts = re.split(NUMBER, line.text)
+    others = re.split(NUMBER, other.text)
+    if len(parts) != len(others):
+        return None
+    for i, (part, its) in enumerate(zip(parts, others, strict=True)):
+        if part == its:
+            continue
+        if not i % 2 or int(part) - int(its) != line.page - other.page:
+            return None
+        parts[i] = "\0"
+    return "".join(parts)
