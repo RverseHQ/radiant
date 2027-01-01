@@ -9,8 +9,8 @@ from radiant.pdf.tables import Item, Table
 RUNNING = re.compile(r"[\s\-—–·|︱/]*(第|page)?\s*\0\s*(页|/|of)?\s*(共?\s*\d+\s*页?)?[\s\-—–·|︱/]*", re.IGNORECASE)
 """和别的字写在同一行的页码, \\0 代表每页加一的那个数"""
 
-TOLD = re.compile(r"(第|page)\s*\0|\0\s*(页|/)", re.IGNORECASE)
-"""说明了是页码。每页开头的“附件1”“附件2”也会跟着页数增加, 所以页眉里要这样才算, 页脚里不用"""
+TOLD = re.compile(r"(第|page)\s*\0|\0\s*页", re.IGNORECASE)
+"""说明了是页码。每页开头的“附件1”“附件2”和“方案1/2”也会跟着页数增加, 所以页眉里要这样才算, 页脚里不用"""
 
 NUMBER = re.compile(r"(?<!\d)(\d{1,4})(?!\d)")
 """页码最多四位"""
