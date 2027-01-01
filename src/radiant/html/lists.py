@@ -34,34 +34,21 @@ class Lists:
     def __init__(self, sheet: Sheet) -> None:
         self.sheet = sheet
         self.root = Element("numbering")
-        self.names: dict[tuple[str, str], str] = {}
-        """Word 的列表 -> 编号"""
+        self.names: set[str] = set()
+        """加过的 Word 的系列和列表"""
 
     def add_html(self, tag: str, format: str, start: str) -> str:
         """加一个 ol 或 ul, 返回列表的编号"""
 
-        series = str(len(self.root))
+        name = f"{tag} {len(self.root)}"
         details = {
             "start": start if start.isdecimal() and int(start) else "1",
             "numFmt": "bullet" if tag == "ul" else FORMATS.get(format, "decimal"),
             "lvlText": "%1.",
         }
-        add_level(SubElement(self.root, "abstractNum", abstractNumId=series), 0, details)
-        return self.add(series)
-
-    def add(self, series: str, start: str = "") -> str:
-        """加一个引用某个系列的列表, 可以指定重新从几开始"""
-
-        name = str(len(self.root))
-        item = add_list(self.root, name, series)
-        if start:
-            SubElement(SubElement(item, "lvlOverride", ilvl="0"), "startOverride", val=start)
+        add_level(SubElement(self.root, "abstractNum", abstractNumId=name), 0, details)
+        add_list(self.root, name, name)
         return name
-
-    def restart(self, name: str, start: str) -> str:
-        """同一个列表从另一个数接着数"""
-
-        return self.add(self.root[int(name)][0].attrib["val"], start)
 
     def find_word(self, place: str) -> tuple[str, str] | None:
         """Word 写在 mso-list 里的列表, 返回它的编号和第几级"""
@@ -70,18 +57,19 @@ class Lists:
         if found is None:
             return None
 
-        series, depth, name = found.groups()
-        if (series, name) not in self.names:
-            is_first = (series, "") not in self.names
+        series, level, change = found.groups()
+        name = f"{series} {change}"
+        if name not in self.names:
+            is_first = series not in self.names
             if is_first:
-                self.names[series, ""] = str(len(self.root))
-                parent = SubElement(self.root, "abstractNum", abstractNumId=self.names[series, ""])
-                for level in DEPTHS:
-                    add_level(parent, level, read_level(self.settings(series, level), level))
-            self.names[series, name] = self.add(self.names[series, ""])
+                parent = SubElement(self.root, "abstractNum", abstractNumId=series)
+                for depth in DEPTHS:
+                    add_level(parent, depth, read_level(self.settings(series, depth), depth))
+            item = add_list(self.root, name, series)
             if not is_first:
-                self.override(self.root[-1], series, name)
-        return self.names[series, name], str(int(depth) - 1)
+                self.override(item, series, change)
+            self.names |= {series, name}
+        return name, str(int(level) - 1)
 
     def settings(self, series: str, depth: int, name: str = "") -> Settings:
         """一级编号的格式, name 是单独改过格式的列表"""

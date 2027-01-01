@@ -104,36 +104,35 @@ class Builder:
     def start_tag(self, item: Tag) -> None:
         """标签的开头"""
 
-        tag, attributes, top = item.name, item.attributes, self.top
-        if top.unseen and tag != "body":
+        tag, attributes = item.name, item.attributes
+        if self.top.unseen and tag != "body":
             if tag not in VOID:
-                self.opens.append(top.inside(tag=tag))
+                self.opens.append(self.top.inside(tag=tag))
             return
 
         self.end_unfinished(tag)
         if tag in BLOCKS:
             self.writer.end_paragraph()
 
-        if item not in self.styles:
-            self.styles[item] = Style(tag, attributes, self.sheet)
-        style = self.styles[item]
-        settings = style.settings
         if tag in VOID:
-            self.add_void(tag, settings)
+            if tag in ("br", "img"):
+                self.writer.add("br" if tag == "br" else "pic")
             return
 
-        top = self.top
+        if item not in self.styles:
+            self.styles[item] = Style(tag, attributes, self.sheet)
+        style, top = self.styles[item], self.top
         if top.look not in style.looks:
-            style.looks[top.look] = top.look.inside(tag, attributes, settings)
+            style.looks[top.look] = top.look.inside(tag, attributes, style.settings)
         self.opens.append(top.inside(tag=tag, look=style.looks[top.look]))
         if tag in BLOCKS:
-            self.start_block(tag, attributes, settings)
+            self.start_block(tag, attributes, style.settings)
         elif tag.startswith("v:"):
             self.start_shape(tag, attributes)
         elif tag in FORMULA:
             self.start_formula(FORMULA[tag], attributes.get("m:val", ""))
         else:
-            self.start_inline(tag, settings)
+            self.start_inline(tag, style.settings)
 
     def end_tag(self, tag: str) -> None:
         """标签的结尾"""
@@ -211,8 +210,8 @@ class Builder:
 
         if "mso-list" in settings:
             self.start_item(self.lists.find_word(settings["mso-list"]))
-        elif tag == "li":
-            self.start_item((self.item_list(attributes.get("value", "")), "0"))
+        elif tag == "li":  # 没有写在列表里的画成圆点
+            self.start_item((top.numbered or self.lists.add_html("ul", "", ""), "0"))
         self.start_part(attributes.get("id", ""), settings)
 
     def start_row_or_cell(self, tag: str, attributes: dict[str, str], table: Table) -> None:
@@ -223,18 +222,6 @@ class Builder:
         else:
             columns = min(to_number(attributes.get("colspan", "")), COLUMNS) or 1
             self.top.place = table.start_cell(columns, to_number(attributes.get("rowspan", "")) or 1)
-
-    def item_list(self, value: str) -> str:
-        """li 所在的列表, value 是它改从几开始数。没有写在列表里的画成圆点"""
-
-        before = self.top.numbered
-        numbered = before or self.lists.add_html("ul", "", "")
-        if value.isdecimal():
-            numbered = self.lists.restart(numbered, value)
-            for outer in self.opens:
-                if outer.numbered == before:
-                    outer.numbered = numbered
-        return numbered
 
     def start_item(self, label: tuple[str, str] | None) -> None:
         """有编号的一项, 编号写在里面的第一段前面"""
@@ -255,7 +242,7 @@ class Builder:
             self.top.in_note = True
         elif kind.startswith(("frame", "dropcap")):
             self.top.is_frame = True
-        elif "page" in settings and self.top.place is self.body:
+        elif "page" in settings:
             if self.sections:  # 上一节到这里为止
                 SubElement(SubElement(self.body, "p"), "pPr").append(self.sections[-1][0])
             self.sections.append((Element("sectPr"), self.sheet.special.get(f"@page {settings['page']}", {})))
@@ -319,14 +306,6 @@ class Builder:
         around = self.writer.open_paragraph()
         self.writer.paragraph = SubElement(around, tag, val=value)
         self.top.finish = lambda: setattr(self.writer, "paragraph", around)
-
-    def add_void(self, tag: str, settings: Settings) -> None:
-        """没有内容的标签, 看得见的只有图片和换行"""
-
-        if tag == "img":
-            self.writer.add("pic")
-        elif tag == "br" and settings.get("mso-break-type") != "section-break":
-            self.writer.add("br")
 
 
 def to_number(text: str) -> int:
