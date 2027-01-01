@@ -1,7 +1,7 @@
 import posixpath
 from collections.abc import Callable, Container
 from typing import Protocol
-from xml.etree.ElementTree import Element, TreeBuilder
+from xml.etree.ElementTree import Element, SubElement, TreeBuilder
 from xml.parsers.expat import ParserCreate
 
 from radiant.errors import UnsupportedError
@@ -25,6 +25,36 @@ class Parts(Protocol):
     def parse(self, path: str) -> Element:
         """某个路径上的部件"""
         ...
+
+
+class Translated:
+    """从别的格式翻译成 docx 的部件, 只写读法会看的元素"""
+
+    def __init__(self) -> None:
+        self.root = Element("document", space="preserve")
+        self.linked: dict[str, tuple[str, str]] = {}
+        self.parts: dict[str, Element] = {}
+        self.margins: dict[str, Element] = {}
+        """各个页眉页脚"""
+
+    def part(self, kind: str) -> Element:
+        """某一种部件, 没用到就是空的"""
+
+        return self.parts.setdefault(kind, Element(kind))
+
+    def parse(self, path: str) -> Element:
+        """一个页眉或页脚"""
+
+        return self.margins[path]
+
+    def add_margin(self, section: Element, tag: str, kind: str) -> Element:
+        """给一节加一个空的页眉或页脚"""
+
+        path = str(len(self.margins))
+        self.linked[path] = tag, path
+        SubElement(section, tag, type=kind, id=path)
+        self.margins[path] = Element("margin")
+        return self.margins[path]
 
 
 class Package:

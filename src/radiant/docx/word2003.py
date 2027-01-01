@@ -3,7 +3,7 @@ from xml.etree.ElementTree import Element
 
 from radiant.doc.numbering import FORMATS
 from radiant.forms import read_form
-from radiant.package import value
+from radiant.package import Translated, value
 
 RENAMED = {
     "listDef": "abstractNum",
@@ -38,15 +38,12 @@ CONTENTS = {
 """内容直接写在引用它的地方的元素, 和内容后来归到哪个部件"""
 
 
-class Package:
+class Package(Translated):
     """Word 2003 XML: 全部内容写在一棵树里, 元素和 docx 几乎一样, 改成 docx 的名字和位置"""
 
     def __init__(self, root: Element) -> None:
+        super().__init__()
         self.root = root
-        self.linked: dict[str, tuple[str, str]] = {}
-        self.moved: dict[str, Element] = {}
-        """挪出来的页眉页脚和注, 按编号找"""
-        self.parts = {kind: Element(kind) for kind in CONTENTS.values()}
         for kind, tag in (("styles", "styles"), ("numbering", "lists"), ("settings", "docPr")):
             self.parts[kind] = next(root.iterfind(tag), Element(kind))
 
@@ -56,16 +53,6 @@ class Package:
                 self.move(element)
         for body in root.iter("body"):
             body.extend(section for section in body.findall("sect/sectPr"))  # 每一节包了一层, 设置写在那一层的最后
-
-    def part(self, kind: str) -> Element:
-        """某一种部件, 没用到就是空的"""
-
-        return self.parts[kind]
-
-    def parse(self, path: str) -> Element:
-        """一个页眉或页脚"""
-
-        return self.moved[path]
 
     def rename(self, element: Element) -> None:
         """换成 docx 的名字和写法"""
@@ -89,11 +76,10 @@ class Package:
     def move(self, element: Element) -> None:
         """把写在原地的内容挪到单独的部件, 原地只留编号"""
 
-        name = str(len(self.moved))
-        content = self.moved[name] = Element("content", element.attrib | {"id": name})
+        name = str(len(self.margins))
+        content = self.margins[name] = Element("content", element.attrib | {"id": name})
         content.extend(element)
-        self.parts[CONTENTS[element.tag]].append(content)
+        self.part(CONTENTS[element.tag]).append(content)
         self.linked[name] = element.tag, name
-        kind = element.get("type", "")
-        element.clear()
-        element.attrib |= {"id": name, "type": "default" if kind == "odd" else kind}
+        del element[:]
+        element.set("id", name)

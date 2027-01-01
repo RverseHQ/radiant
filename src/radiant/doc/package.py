@@ -14,6 +14,7 @@ from radiant.doc.word2 import Text2
 from radiant.doc.word95 import Text95
 from radiant.docx.styles import Styles
 from radiant.errors import EncryptedError, UnsupportedError
+from radiant.package import Translated
 
 MARGINS = (
     ("headerReference", "even"),
@@ -32,10 +33,11 @@ WORD_2 = b"\xdb\xa5", b"\x9b\xa5"
 """Word 2 和 Word 1 文件的开头, 那时整个文件就是正文"""
 
 
-class Package:
-    """把 .doc 翻译成 docx 的各个部件, 只写读法会看的元素"""
+class Package(Translated):
+    """把 .doc 里的各个文件翻译成 docx 的部件"""
 
     def __init__(self, files: dict[str, bytes]) -> None:
+        super().__init__()
         self.text = open_text(files)
         fonts = read_fonts(self.text.table("fonts"))
         styles = read_styles(self.text.table("styles"), fonts)
@@ -49,23 +51,8 @@ class Package:
         self.add_drawings()
         self.parts = {kind: read_notes(kind, self.text, self.stories) for kind in MARKS}
         self.parts |= {"styles": styles, "numbering": numbering, "settings": self.settings()}
-
-        self.linked: dict[str, tuple[str, str]] = {}
-        self.margins: dict[str, tuple[int, int]] = {}
-        """各个页眉页脚从哪里到哪里"""
         self.add_sections()
-        self.root = Element("document", space="preserve")
         self.stories.fill(SubElement(self.root, "body"), 0, self.text.starts["footnotes"])
-
-    def part(self, kind: str) -> Element:
-        """某一种部件, 没用到就是空的"""
-
-        return self.parts[kind]
-
-    def parse(self, path: str) -> Element:
-        """一个页眉或页脚"""
-
-        return self.stories.fill(Element("margin"), *self.margins[path])
 
     def settings(self) -> Element:
         """整份文档的设置"""
@@ -97,16 +84,13 @@ class Package:
         ends, details = self.text.places("sections")
         margins = [*batched(self.text.ranges("margins")[6:], 6)]  # 前六个是注上面的分隔线
         margins += [()] * len(details)
-        for n, (end, about, places) in enumerate(zip(ends[1:], details, margins)):
+        for end, about, places in zip(ends[1:], details, margins):
             settings = self.text.read_section(end, about)
             section = self.stories.sections[min(end, self.text.starts["footnotes"])] = Element("sectPr")
             SubElement(section, "titlePg", val=str(settings.get("titlePg", 0)))
             for (tag, kind), (start, stop) in zip(MARGINS, places):
                 if start < stop:
-                    path = f"{kind} {tag} {n}"
-                    self.linked[path] = tag, path
-                    self.margins[path] = start, stop
-                    SubElement(section, tag, type=kind, id=path)
+                    self.stories.fill(self.add_margin(section, tag, kind), start, stop)
 
 
 def open_files(data: bytes) -> dict[str, bytes]:

@@ -1,4 +1,3 @@
-from radiant.doc.package import open_files
-from radiant.doc.reader import read
+from radiant.doc.package import Package, open_files
 
-__all__ = ["open_files", "read"]
+__all__ = ["Package", "open_files"]

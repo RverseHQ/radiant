@@ -60,7 +60,8 @@ class Line(NamedTuple):
 def read(package: Parts) -> str:
     """把 docx 读成 Markdown, 内容和人在 Word 里看到的一致"""
 
-    return Reader(package).read()
+    text = Reader(package).read()
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "ignore")  # 旧格式里拆开的生僻字拼回去
 
 
 class Reader:

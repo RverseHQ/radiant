@@ -52,7 +52,7 @@ def read(data: bytes) -> str:
     if data.startswith(OLD):
         files = doc.open_files(data)
         main = files["worddocument"]
-        return doc.read(files) if main[1:2] in WORD_MARKS else read(main)  # Java 导出的常是把网页装进 .doc 的壳
+        return docx.read(doc.Package(files)) if main[1:2] in WORD_MARKS else read(main)  # Java 导出的常是把网页装进 .doc 的壳
     if data.startswith(RTF):
         return rtf.read(data)
 
