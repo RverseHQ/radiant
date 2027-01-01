@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from radiant.markdown import IMAGE
-from radiant.pdf.lines import PAGE_NUMBER, Line
+from radiant.pdf.lines import Line
 from radiant.pdf.tables import Item, Table
 
 RUNNING = re.compile(r"[\s\-—–·|︱/]*(第|page)?\s*\0\s*(页|/|of)?\s*(共?\s*\d+\s*页?)?[\s\-—–·|︱/]*", re.IGNORECASE)
@@ -36,7 +36,7 @@ class Margins:
     def split(self, page: list[Item]) -> tuple[list[Item], list[Item], list[Item]]:
         """页眉、正文、页脚, 前面写过的页眉页脚不再写, 页码不写"""
 
-        numbers = self.page_numbers(page)
+        numbers = {i for i, line in enumerate(page) if line.is_page_number and self.is_proven(line)}
         header = self.read_margin(page, range(len(page)), numbers, is_footer=False)
         # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
         tables = [i for i, item in enumerate(page) if isinstance(item, Table)]
@@ -50,18 +50,17 @@ class Margins:
         self.headers |= {(page[i].text, round(page[i].middle)) for i in header if page[i].text != IMAGE}
         return self.unwritten(page[i] for i in header), [page[i] for i in body], self.unwritten(page[i] for i in footer)
 
-    def read_margin(self, page: list[Item], order: Iterable[int], numbers: dict[int, int], is_footer: bool) -> list[int]:
+    def read_margin(self, page: list[Item], order: Iterable[int], numbers: set[int], is_footer: bool) -> list[int]:
         """从纸边数起哪些行是页眉页脚, 页码只会有一个, 图不挡着后面的"""
 
-        number, found = None, []
+        found: list[int] = []
         for i in order:
-            if i in numbers and number in (None, numbers[i]):
-                number = numbers[i]
-            elif not self.is_margin(page[i], is_footer):
-                if page[i].text == IMAGE:
-                    continue
-                break
-            found.append(i)
+            is_number = i in numbers and numbers.isdisjoint(found)
+            if not is_number and not self.is_margin(page[i], is_footer):
+                if page[i].text != IMAGE:
+                    break
+            else:
+                found.append(i)
         return found
 
     def is_margin(self, line: Item, is_footer: bool) -> bool:
@@ -81,15 +80,6 @@ class Margins:
         """去掉写在同一行的页码"""
 
         return next((RUNNING.sub("", text) for text in self.repeats(line) if "\0" in text), line.text)
-
-    def page_numbers(self, page: list[Item]) -> dict[int, int]:
-        """哪些行是页码, 折成两行的后一行指向前一行"""
-
-        numbers = {i: i for i, line in enumerate(page) if line.is_page_number and self.is_proven(line)}
-        for i, line in enumerate(page[1:], 1):
-            if i not in numbers and isinstance(line, Line) and PAGE_NUMBER.fullmatch(page[i - 1].text + line.text):
-                numbers |= {i - 1: i - 1, i: i - 1}
-        return numbers
 
     def is_proven(self, line: Item) -> bool:
         """光是一个数的, 要前后页的同一个地方也是, 或者正好是第几页"""
