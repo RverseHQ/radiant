@@ -1,3 +1,4 @@
+import math
 from itertools import pairwise
 from statistics import mode
 
@@ -138,12 +139,14 @@ def _reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
 def _header(table: Table) -> list[list[Cell]]:
     """表头: 从第一行起, 到每一栏都分出来为止"""
 
-    columns = {cell.column for cell in table.cells}
-    for i, (_, below) in enumerate(pairwise(table.rows), 1):
-        rows = table.rows[:i]
-        cells = [cell for row in rows for cell in row]
-        if {cell.column for cell in cells} == columns and min(cell.bottom for cell in cells) >= below[0].top:
-            return rows
+    rows = table.rows
+    missing = {cell.column for cell in table.cells}
+    bottom = math.inf
+    for i, (row, below) in enumerate(pairwise(rows), 1):
+        missing -= {cell.column for cell in row}
+        bottom = min(bottom, *(cell.bottom for cell in row))
+        if not missing and bottom >= below[0].top:
+            return rows[:i]
     return []
 
 
