@@ -145,7 +145,7 @@ def _strings(characters: list[Character]) -> list[list[Character]]:
 
 def _is_beside(last: Character, c: Character) -> bool:
     if c.style.size == last.style.size:
-        return c.middle == last.middle
+        return c.bottom == last.bottom
     return c.bottom < last.top and c.top > last.bottom
 
 
@@ -181,8 +181,8 @@ def _visible(row: list[Character]) -> list[Character]:
     usual_wide = _usual([gap for gap, count in gaps if count == 2])
     usual_narrow = _usual([gap for i, (gap, count) in enumerate(gaps, 1) if count == 0 and i not in spaced])
     for i, (gap, count) in enumerate(gaps, 1):
-        # 没有画空格的, 离得远了看上去也有空格。中文和西文之间本来就会空出一点, 要更远才算
-        least, usual = ((0.15, usual_narrow), (1, 0), (0.4, usual_wide))[count]
+        # 没有画空格的, 离得远了看上去也有空格。中文和西文之间本来就会空出四分之一到半个字
+        least, usual = ((0.15, usual_narrow), (0.6, 0), (0.4, usual_wide))[count]
         if gap > usual + visible[i].style.size * (0.1 if i in spaced else least):
             visible[i] = replace(visible[i], text=" " + visible[i].text)
     return _raise_powers(visible)
