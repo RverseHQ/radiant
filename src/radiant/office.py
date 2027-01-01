@@ -44,8 +44,11 @@ HTML = re.compile(
 MHTML = re.compile(rb"\s*(?:[\w-]+:.*\n(?:[ \t].*\n)*)*?Content-Type:\s*(?:multipart/|text/html)", re.IGNORECASE)
 """单个文件的网页的开头: 一行行邮件头, 说里面有网页"""
 
-UNPACKED = 64 << 20
-"""压缩包里要看的部件展开后一共最多这么大, 读起来要占二三十倍的内存。平常的文件不到它的四分之一, 压缩炸弹有几个 GB"""
+HARMLESS = 64 << 20
+"""压缩包里要看的部件展开后一共不到这么大, 就不管压缩得多厉害"""
+
+MOST_TIMES = 200
+"""更大的最多是压缩文件的这么多倍, 再多就是压缩炸弹。真实的文件最多五十几倍, 长字反复出现的大表七十倍, 炸弹有一千倍"""
 
 READERS = {"document": docx.read, "workbook": xlsx.read}
 """主部件的根元素说明是哪种文件"""
@@ -54,8 +57,10 @@ READERS = {"document": docx.read, "workbook": xlsx.read}
 class Unpacker:
     """从压缩包里取部件, 嵌在里面的整份文件也算在一起, 所以套着自己也停得下来"""
 
-    def __init__(self) -> None:
-        self.room = UNPACKED
+    def __init__(self, size: int) -> None:
+        """size 是最外面的压缩文件的大小"""
+
+        self.room = max(HARMLESS, size * MOST_TIMES)
 
     def open(self, archive: ZipFile, path: str) -> bytes:
         """一个部件"""
@@ -70,7 +75,7 @@ class Unpacker:
 
         self.room -= size
         if self.room < 0:
-            raise DamagedError("展开后太大")
+            raise DamagedError("展开后太大, 像是压缩炸弹")
 
 
 def read(data: bytes, unpacker: Unpacker | None = None) -> str:
@@ -108,7 +113,7 @@ def unzip(data: bytes, unpacker: Unpacker | None) -> Package:
             raise DamagedError("文件损坏或不完整") from e
         raise UnsupportedError("不是 Office 文件或 PDF") from e
 
-    unpacker = unpacker or Unpacker()
+    unpacker = unpacker or Unpacker(len(data))
     package = Package(archive.NameToInfo, lambda path: parse_xml(unpacker.open(archive, path)))
     chunks = {name: path for name, (kind, path) in package.linked.items() if kind == "aFChunk"}
     texts: dict[str, str] = {}
