@@ -10,9 +10,6 @@ RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 SETTING = re.compile(r"""([\w-]+)\s*:\s*((?:"[^"]*"|'[^']*'|[^;"'])*)""")
 
-FONT = re.compile(r"\d\S*\s+(.+)")
-"""font 一起写了大小和字体, 字体在大小后面"""
-
 ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,4}) ?|(.))")
 """CSS 的转义, 写成编码或者直接写"""
 
@@ -44,10 +41,7 @@ class Sheet:
 def read_settings(text: str) -> Settings:
     """一串设置。!msorm 的是修订之前的, 不算"""
 
-    settings = {name.lower(): value.strip() for name, value in SETTING.findall(text) if "!msorm" not in value}
-    if font := FONT.search(settings.get("font", "")):
-        settings.setdefault("font-family", font[1])
-    return settings
+    return {name.lower(): value.strip() for name, value in SETTING.findall(text) if "!msorm" not in value}
 
 
 def plain(value: str) -> str:
