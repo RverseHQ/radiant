@@ -95,7 +95,7 @@ def read_lines(characters: list[Character], number: int, cell: Cell | None = Non
 
     rows = read_rows(characters)
     inked = [sorted((c for string in row for c in string if not c.text.isspace()), key=lambda c: c.left) for row in rows]
-    columns = [] if cell else read_columns(inked)
+    columns = read_columns(inked)
     if not cell:
         columns += read_blocks([row for row in inked if not column_at(columns, row[0])])
     if not columns:

@@ -79,7 +79,7 @@ class Layouts:
     def __getitem__(self, line: Line) -> Layout:
         """一行字所在的版式"""
 
-        key = line.cell or line.area or line.page
+        key = line.area or line.cell or line.page
         if key not in self.found:
             self.found[key] = self.read(line)
         return self.found[key]
@@ -88,10 +88,10 @@ class Layouts:
         """格的边界是画出来的, 栏和整页的要从字看出来"""
 
         page = [other for other in self.pages[line.page - 1] if other.cell is line.cell and other.area is line.area]
-        if line.cell:
-            return Layout(line.cell.left + self.padding, line.cell.right - self.padding, page)
         if line.area:
             return Layout(line.area.left, _right(page, line.area.right, line.area.width), page)
+        if line.cell:
+            return Layout(line.cell.left + self.padding, line.cell.right - self.padding, page)
 
         # 不到一页的字看不出边界, 就看前后页同样宽的, 越近越算数. 再没有, 就当左右两边留得一样多
         width = self.widths[line.page - 1]
@@ -131,4 +131,5 @@ def _right(lines: list[Line], default: float, width: float, page: int = 0) -> fl
         for line in lines
         if line.text[-1] not in CLOSING
     ]
-    return _usual([*ends, (default, width**2)])
+    close = sorted(line.right for line in lines if 0 < default - line.right < 2 * line.style.size)
+    return _usual([*ends, (close[-1] if len(close) > 1 else default, width**2)])

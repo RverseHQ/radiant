@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from itertools import pairwise
 
-from radiant.pdf.page import Box, Character
+from radiant.pdf.page import Box, Character, is_wide
 
 GUTTER = 1
 """两栏之间至少空这么多个字, 比词间的空格宽得多"""
@@ -146,7 +146,7 @@ def _full(rows: list[Row]) -> list[float]:
     return [
         _width(row)
         for row in rows
-        if row[-1].right > edge - 2 * row[-1].style.size
+        if row[-1].right > edge - (2 if is_wide(row[-1].text[-1]) else 4) * row[-1].style.size
         and (row[-1].text[-1].isalpha() or row[-1].text[-1] in "，、；,;-")
         and _width(row) > LENGTH * row[0].style.size
         and not _gaps(row, 2)

@@ -17,7 +17,7 @@ def join(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
             paragraphs.append(line)
             continue
         paragraph = latest.get(column(line))
-        starts_page = items[i - 1].page != line.page
+        starts_page = items[i - 1].page != line.page and not isinstance(items[i - 1], Table)
         if paragraph and _continues(paragraph, line, starts_page, layouts):
             paragraph.append(line)
             continue
