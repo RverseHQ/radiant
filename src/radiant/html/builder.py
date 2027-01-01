@@ -138,8 +138,8 @@ class Builder:
     def add_data(self, data: str) -> None:
         """标签之间的字"""
 
-        if self.top.tag == "w:data" and self.writer.fields:
-            read_form(self.writer.fields[-1], bytes.fromhex(data))
+        if self.top.tag == "w:data":
+            read_form(self.writer.field, bytes.fromhex(data))
         if not self.top.unseen:
             self.writer.add_data(data)
 

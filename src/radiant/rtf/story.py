@@ -42,6 +42,8 @@ class Story:
         """现在的段落的设置"""
         self.old_list: str | None = None
         """现在的段落的老式编号"""
+        self.field = Element("fldChar")
+        """最近的一个域的开头"""
         self.author = ""
         """下一条批注是谁写的"""
 
@@ -148,8 +150,8 @@ class Story:
                 self.text.add(package.add_note("comment", group, self.author))
             case "field":
                 self.read_field(group)
-            case "formfield" if self.text.field is not None:
-                self.read_form(self.text.field, group)
+            case "formfield":
+                self.read_form(self.field, group)
             case "md" | "mdPr" | "mnary" | "mnaryPr" | "me" | "msub" | "msup":
                 self.read_formula(group)
             case "mchr" | "mbegChr" | "msepChr" | "mendChr":
@@ -172,10 +174,10 @@ class Story:
 
         text = self.text
         look = text.look
-        outer, text.field = text.field, self.add_field_mark("begin")
+        self.field = self.add_field_mark("begin")
         for code in children(group, "fldinst"):
             self.read(code)
-        text.field, code_look = outer, text.run_look
+        code_look = text.run_look
 
         results = [result for result in children(group, "fldrslt") if len(result) > 1]
         if results:

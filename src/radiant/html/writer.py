@@ -58,8 +58,8 @@ class Writer:
         """前面是空白, 再来的空白不写"""
         self.label: tuple[str, str] | None = None
         """还没写出来的编号: 列表和第几级, 跟着下一段"""
-        self.fields: list[Element] = []
-        """还没结束的各层域的开头, 读完代码的有 done"""
+        self.field = Element("fldChar")
+        """最近的一个域的开头"""
 
     @property
     def place(self) -> Element:
@@ -139,16 +139,11 @@ class Writer:
 
         run = self.run()
         self.after_space = text[-1] == " "
-        is_code = any("done" not in begin.attrib for begin in self.fields)
-        SubElement(run, "instrText" if is_code else "t").text = text
+        SubElement(run, "t").text = text
 
     def add_field_mark(self, kind: str) -> None:
         """域的开头, 代码和结果的分界, 或结尾"""
 
         mark = SubElement(self.run(), "fldChar", fldCharType=kind)
         if kind == "begin":
-            self.fields.append(mark)
-        elif self.fields and kind == "separate":
-            self.fields[-1].set("done", "")
-        elif self.fields:
-            self.fields.pop()
+            self.field = mark
