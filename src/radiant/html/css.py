@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterable
 
 type Settings = dict[str, str]
 """CSS 设置, 名字都是小写"""
@@ -19,43 +18,27 @@ ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,4}) ?|(.))")
 
 
 class Sheet:
-    """样式表。只认标签、类、编号和它们的上下级, 不管其他的选择符"""
+    """样式表。只认单独的标签、类和编号, 不管其他的选择符"""
 
     def __init__(self, source: str) -> None:
-        self.rules: dict[str, list[tuple[list[str], Settings]]] = {}
-        """选择符的最后一节 -> 前面各节和设置"""
+        self.rules: dict[str, Settings] = {}
         self.special: dict[str, Settings] = {}
         """@ 开头的, Word 用来写编号的格式和每一节的页眉页脚"""
         for selectors, body in RULE.findall(NOISE.sub("", source)):
             settings = read_settings(body)
-            for selector in filter(str.strip, selectors.split(",")):
-                if selector.lstrip().startswith("@"):
-                    self.special.setdefault(" ".join(selector.split()), {}).update(settings)
-                else:
-                    *outer, last = selector.lower().split()
-                    self.rules.setdefault(last, []).append((outer, settings))
+            for selector in selectors.split(","):
+                selector = " ".join(selector.split())
+                rules, name = (self.special, selector) if selector.startswith("@") else (self.rules, selector.lower())
+                rules.setdefault(name, {}).update(settings)
 
-    def settings(self, names: list[str], outside: Iterable[list[str]]) -> Settings:
-        """一个标签从样式表得到的设置, outside 是它外面各层标签的名字"""
+    def settings(self, tag: str, attributes: dict[str, str]) -> Settings:
+        """一个标签的设置, 越具体的越优先。写了几个类时 Word 当成一个带空格的名字, 所以都对不上"""
 
+        group, name = attributes.get("class", "").lower(), attributes.get("id", "").lower()
         found: Settings = {}
-        for outer, settings in self.matching(names):
-            around = iter(outside)
-            if all(any(part in layer for layer in around) for part in outer):
-                found |= settings
-        return found
-
-    def matching(self, names: list[str]) -> list[tuple[list[str], Settings]]:
-        """说到这个标签的规则, 还没看外层对不对得上"""
-
-        return [rule for name in names for rule in self.rules.get(name, ())]
-
-
-def names(tag: str, attributes: dict[str, str]) -> list[str]:
-    """选择符能用来指一个标签的名字, 越具体的越靠后。写了几个类时 Word 当成一个带空格的名字, 所以都对不上"""
-
-    group, name = attributes.get("class", "").lower(), attributes.get("id", "").lower()
-    return [tag, f".{group}", f"{tag}.{group}", f"#{name}"]
+        for selector in (tag, f".{group}", f"{tag}.{group}", f"#{name}"):
+            found |= self.rules.get(selector, {})
+        return found | read_settings(attributes.get("style", ""))
 
 
 def read_settings(text: str) -> Settings:

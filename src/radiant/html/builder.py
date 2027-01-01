@@ -2,7 +2,7 @@ from collections.abc import Container
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.forms import read_form
-from radiant.html.css import Settings, Sheet, names, plain, read_settings
+from radiant.html.css import Settings, Sheet, plain
 from radiant.html.lists import Lists
 from radiant.html.look import Look
 from radiant.html.tables import Table
@@ -57,11 +57,7 @@ class Style:
     """一个标签的样式, 写得一模一样的标签共用"""
 
     def __init__(self, tag: str, attributes: dict[str, str], sheet: Sheet) -> None:
-        self.names = names(tag, attributes)
-        self.own = read_settings(attributes.get("style", ""))
-        self.settings = sheet.settings(self.names, []) | self.own
-        self.depends = any(outer for outer, _ in sheet.matching(self.names))
-        """样式表里有要看外层的规则, 每次都得重算"""
+        self.settings = sheet.settings(tag, attributes)
         self.looks: dict[Look, Look] = {}
         """外面的样子 -> 里面的样子"""
 
@@ -77,7 +73,7 @@ class Builder:
         self.styles: dict[Tag, Style] = {}
 
         self.body = Element("body")
-        self.opens = [Open("", self.body, [])]
+        self.opens = [Open("", self.body)]
         self.writer = Writer(self.opens)
         self.notes = {kind: Element(kind) for kind in NOTES.values()}
         self.references: list[Element] = []
@@ -124,17 +120,14 @@ class Builder:
             self.styles[item] = Style(tag, attributes, self.sheet)
         style = self.styles[item]
         settings = style.settings
-        if style.depends:
-            settings = self.sheet.settings(style.names, [outer.names for outer in self.opens]) | style.own
         if tag in VOID:
             self.add_void(tag, settings)
             return
 
         top = self.top
-        look = None if style.depends else style.looks.get(top.look)
-        if look is None:
-            look = style.looks[top.look] = top.look.inside(tag, attributes, settings)
-        self.opens.append(top.inside(tag=tag, names=style.names, look=look))
+        if top.look not in style.looks:
+            style.looks[top.look] = top.look.inside(tag, attributes, settings)
+        self.opens.append(top.inside(tag=tag, look=style.looks[top.look]))
         if tag in BLOCKS:
             self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):

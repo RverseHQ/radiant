@@ -18,8 +18,6 @@ class Open:
     tag: str
     place: Element | Table
     """段落放在哪里"""
-    names: list[str]
-    """样式表怎么称呼它"""
     look: Look = PLAIN
     block: Look = PLAIN
     """整段的样子, 编号跟着它"""
