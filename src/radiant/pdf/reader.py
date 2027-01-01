@@ -46,7 +46,7 @@ def read(data: bytes) -> str:
     layouts = Layouts([lines_in(body) for body in bodies], widths)
     bodies = stitch(bodies, layouts)
     blocks = join([item for body in bodies for item in body], layouts)
-    headings = Headings([block for block in blocks if not isinstance(block, Table)], layouts)
+    headings = Headings(blocks, layouts)
 
     pages: list[list[str]] = [[] for _ in bodies]
     for block in blocks:

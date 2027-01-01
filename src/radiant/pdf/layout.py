@@ -27,7 +27,7 @@ class Layout:
         distances: dict[float, list[tuple[float, float]]] = {}
         for line, below in pairwise(lines):
             distance = line.middle - below.middle
-            if not self.fits(line, below) and 0 < distance < 3 * line.style.size:  # 写满了才换行的
+            if not self.fits(line, below) and 0 < distance < 4 * line.style.size:  # 写满了才换行的
                 distances.setdefault(line.style.size, []).append((distance, 1))
         self.pitches = {size: _usual(found) for size, found in distances.items()}
         """各种大小的字换行后离上一行多远"""

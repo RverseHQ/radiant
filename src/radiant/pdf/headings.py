@@ -3,27 +3,28 @@ from collections import Counter
 
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import LABEL, Line
+from radiant.pdf.tables import Table
 
 type Look = tuple[float, bool, str]
-"""字号、粗细、黑体还是楷体"""
+"""字号、粗细、黑体还是楷体, 雅黑多半是缺字体时顶替别的字体的, 不算黑体"""
 
-UNTITLED = "。；，：、.;,:"
-"""标题不会用这些标点结尾"""
+UNTITLED = re.compile(r"(?!附)\w{1,12}[:：].*|.*[。；，：、.;,:]|.*。.*|[\W\d年月日]*")
+"""不是标题的话: “编号：”这样要填的项, 没说完的话, 句子, 日期"""
 
 
 class Headings:
-    """和正文长得不一样、不比正文小的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
+    """比正文大、比正文粗、或者换成了黑体楷体的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
 
-    def __init__(self, paragraphs: list[list[Line]], layouts: Layouts) -> None:
+    def __init__(self, blocks: list[list[Line] | Table], layouts: Layouts) -> None:
         self.layouts = layouts
+        paragraphs = [block for block in blocks if not isinstance(block, Table)]
+        sentences = [line for p in paragraphs if p[-1].text[-1] == "。" for line in p if _is_text(line)]
         looks: Counter[Look] = Counter()
-        for paragraph in paragraphs:
-            for line in paragraph:
-                if _is_text(line):
-                    looks[_look(line)] += len(line.text)
+        for line in sentences or [line for block in blocks for line in (block.lines if isinstance(block, Table) else block)]:
+            looks[_look(line)] += len(line.text)
 
         self.body = max(looks, key=lambda look: looks[look], default=(0.0, False, ""))
-        """正文的样子, 也就是最常见的"""
+        """正文的样子: 写成句子的里面最常见的, 一句都没有的就是标题和表格, 看表格里的字"""
         found = dict.fromkeys(self.rank(p[0]) for p in paragraphs if self.is_heading(p))
         self.order = {rank: i for i, rank in enumerate(sorted(found, key=lambda rank: -rank[0][0]))}
         """各种样子的标题从高到低的次序"""
@@ -37,15 +38,14 @@ class Headings:
         return look[:1] if look[0] > self.body[0] else look, _numbering(line)
 
     def is_heading(self, paragraph: list[Line]) -> bool:
-        first, text = paragraph[0], paragraph[-1].text
-        look = _look(first)
+        first = paragraph[0]
+        look = size, bold, kind = _look(first)
+        body_size, body_bold, body_kind = self.body
         return (
-            look != self.body
-            and look[0] >= self.body[0]
+            (size > body_size * 1.05 or size == body_size and (bold > body_bold or kind not in ("", body_kind)))
             and all(_is_text(line) and _look(line) == look for line in paragraph)
-            and re.search(r"\w", text) is not None
-            and text[-1] not in UNTITLED
-            and self.layouts[first].offset(first) < 3 * look[0]  # 靠右的是落款
+            and not UNTITLED.fullmatch("".join(line.text for line in paragraph))
+            and self.layouts[first].offset(first) < 3 * size  # 靠右的是落款
         )
 
     def mark(self, paragraph: list[Line]) -> str:
@@ -66,7 +66,7 @@ def _is_text(line: Line) -> bool:
 
 
 def _look(line: Line) -> Look:
-    kind = re.search("Hei|黑|Kai|楷", line.style.font)
+    kind = re.search("YaHei|雅黑|Hei|黑|Kai|楷", line.style.font)
     return line.style.size, line.style.bold, kind[0] if kind else ""
 
 
