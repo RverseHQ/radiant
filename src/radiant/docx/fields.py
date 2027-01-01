@@ -43,11 +43,12 @@ class Fields:
     def keep(self, shown: str) -> str:
         """还在读外层的代码时, 里层显示出来的字也只是代码的一部分, 比如按钮上的公式编号"""
 
-        unseen = [n for n, code in enumerate(self.codes) if code]
-        if not unseen:
+        if not any(self.codes):
             return shown
-        if not self.in_result[unseen[-1]]:
-            self.codes[unseen[-1]] += shown
+
+        outer = max(n for n, code in enumerate(self.codes) if code)
+        if not self.in_result[outer]:
+            self.codes[outer] += shown
         return ""
 
     def read(self, mark: Element) -> str:

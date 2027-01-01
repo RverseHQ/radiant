@@ -86,7 +86,7 @@ def read(data: bytes, unpacker: Unpacker | None = None) -> str:
         main = files["worddocument"]
         return docx.read(doc.Package(files)) if main[1:2] in WORD_MARKS else read(main)  # Java 导出的常是把网页装进 .doc 的壳
     if data.startswith(RTF):
-        return rtf.read(data)
+        return docx.read(rtf.Package(data))
 
     if data.startswith(MAC):
         raise UnsupportedError("是 Mac 版 Word 5 或更早的格式")
@@ -115,14 +115,11 @@ def unzip(data: bytes, unpacker: Unpacker | None) -> Package:
 
     unpacker = unpacker or Unpacker(len(data))
     package = Package(archive.NameToInfo, lambda path: parse_xml(unpacker.open(archive, path)))
-    chunks = {name: path for name, (kind, path) in package.linked.items() if kind == "aFChunk"}
-    texts: dict[str, str] = {}
+    paths = {path for kind, path in package.linked.values() if kind == "aFChunk"}
+    chunks = {path: read_chunk(unpacker.open(archive, path), unpacker) for path in paths}
     for element in package.root.iter("altChunk") if chunks else ():
-        path = chunks[element.attrib["id"]]
-        if path not in texts:
-            texts[path] = read_chunk(unpacker.open(archive, path), unpacker)
-        element.text = texts[path]
-        unpacker.spend(len(texts[path]) * 4)  # 一个字最多占四个字节
+        element.text = chunks[package.linked[element.attrib["id"]][1]]
+        unpacker.spend(len(element.text) * 4)  # 同一份可以放很多处。一个字最多占四个字节
     return package
 
 

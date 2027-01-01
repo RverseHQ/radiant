@@ -1,5 +1,6 @@
 from xml.etree.ElementTree import Element, SubElement
 
+from radiant.docx.numerals import LARGEST
 from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, plain
 from radiant.html.lists import Lists
@@ -47,9 +48,6 @@ FIELD_MARKS = {"field-begin": "begin", "field-separator": "separate", "field-end
 BRACKETED = "d", "dPr", "begChr", "sepChr", "endChr", "nary", "naryPr", "chr", "sub", "sup", "e"
 FORMULA: dict[str, str] = {f"m:{name}".lower(): name for name in BRACKETED}
 """公式里带括号或求和号的部分, 和里面的东西"""
-
-LARGEST = 65534
-"""网页里的数最大到这里, 和浏览器一样"""
 
 
 class Builder:

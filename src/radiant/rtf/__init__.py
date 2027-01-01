@@ -1,3 +1,3 @@
-from radiant.rtf.reader import read
+from radiant.rtf.package import Package
 
-__all__ = ["read"]
+__all__ = ["Package"]

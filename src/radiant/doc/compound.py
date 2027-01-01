@@ -28,7 +28,7 @@ def streams(data: bytes, wanted: set[str]) -> dict[str, bytes]:
     small_chains = numbers(read(chain(fat, small_fat)))
     small = read(chain(fat, number(entries[116:120])))  # 小文件挤在一起, 存成根目录自己的内容
 
-    places = {}
+    files = {}
     waiting = {number(entries[76:80])}
     unread = set(range(len(entries) // 128))
     while waiting:  # 同一目录下的文件排成一棵树
@@ -38,12 +38,11 @@ def streams(data: bytes, wanted: set[str]) -> dict[str, bytes]:
         unread.remove(n)
         entry = entries[n * 128 : n * 128 + 128]
         waiting.update(numbers(entry[68:76]))
-        name = entry[: number(entry[64:66])].decode("utf-16-le").rstrip("\0")
-        places[name.lower()] = numbers(entry[116:124])
+        name = entry[: number(entry[64:66])].decode("utf-16-le").rstrip("\0").lower()
+        if name not in wanted:
+            continue
 
-    files = {}
-    for name in wanted & places.keys():
-        start, size = places[name]
+        start, size = numbers(entry[116:124])
         if size < small_limit:
             content = b"".join(small[n * small_sector : (n + 1) * small_sector] for n in chain(small_chains, start))
         else:
