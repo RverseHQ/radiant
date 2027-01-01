@@ -3,6 +3,7 @@ from xml.etree.ElementTree import Element, SubElement
 from radiant.doc.binary import block, number
 from radiant.doc.word97 import Word97
 from radiant.docx.numerals import FORMATS
+from radiant.lists import add_level, add_list
 
 NO_STYLE = 0xFFF
 """这一级没有指定的样式"""
@@ -21,7 +22,7 @@ def read_numbering(word: Word97) -> Element:
         item = SubElement(root, "abstractNum", abstractNumId=str(number(head[:4])))
         is_flat = head[26] & 1
         for depth in range(1 if is_flat else 9):
-            at = add_level(item, levels, at, depth)
+            at = read_level(item, levels, at, depth)
             owner = number(head[8 + depth * 2 :][:2])
             if owner != NO_STYLE:
                 SubElement(item[-1], "pStyle", val=str(owner))
@@ -30,8 +31,7 @@ def read_numbering(word: Word97) -> Element:
     at = 4 + count * 16
     for n in range(count):
         head = lists[4 + n * 16 :][:16]
-        item = SubElement(root, "num", numId=str(n + 1))
-        SubElement(item, "abstractNumId", val=str(number(head[:4])))
+        item = add_list(root, str(n + 1), str(number(head[:4])))
         at += 4
         for _ in range(head[12]):  # 单独改过的几级
             start, flags = lists[at : at + 4], lists[at + 4]
@@ -39,13 +39,13 @@ def read_numbering(word: Word97) -> Element:
             override = SubElement(item, "lvlOverride", ilvl=str(depth))
             at += 8
             if flags & 0x20:
-                at = add_level(override, lists, at, depth)
+                at = read_level(override, lists, at, depth)
             if flags & 0x10:
                 SubElement(override, "startOverride", val=str(number(start)))
     return root
 
 
-def add_level(parent: Element, data: bytes, at: int, depth: int) -> int:
+def read_level(parent: Element, data: bytes, at: int, depth: int) -> int:
     """一级编号的格式, 返回下一级从哪里开始"""
 
     head = data[at : at + 28]
@@ -57,7 +57,6 @@ def add_level(parent: Element, data: bytes, at: int, depth: int) -> int:
         for n, character in enumerate(text.decode("utf-16-le", "replace"), 1)
         if n in places or character >= " "
     )
-    level = SubElement(parent, "lvl", ilvl=str(depth))
     details = {
         "start": number(head[:4]),
         "numFmt": FORMATS.get(head[4], "decimal"),
@@ -68,6 +67,5 @@ def add_level(parent: Element, data: bytes, at: int, depth: int) -> int:
         details["isLgl"] = 1
     if head[5] & 8:
         details["lvlRestart"] = head[26]
-    for name, value in details.items():
-        SubElement(level, name, val=str(value))
+    add_level(parent, depth, details)
     return at + 2 + len(text)

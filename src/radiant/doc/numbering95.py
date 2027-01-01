@@ -6,6 +6,7 @@ from radiant.doc.settings import Settings
 from radiant.doc.word95 import WESTERN, Word95
 from radiant.docx.autonumbers import OUTLINE as AUTONUMBER_OUTLINE
 from radiant.docx.numerals import FORMATS
+from radiant.lists import add_level, add_list
 
 NUMBER, BULLET, SKIPPED = 10, 11, 12
 """段落的编号有几种: 接着数, 项目符号, 自己不编但也不打断。1 到 9 是大纲的各级"""
@@ -101,11 +102,9 @@ class Lists:
 
         name = len(self.root) // 2 + 1
         series = SubElement(self.root, "abstractNum", abstractNumId=str(name))
-        SubElement(SubElement(self.root, "num", numId=str(name)), "abstractNumId", val=str(name))
+        add_list(self.root, str(name), str(name))
         for depth, level in enumerate(levels):
-            element = SubElement(series, "lvl", ilvl=str(depth))
-            for tag, value in (("start", level.start), ("numFmt", level.format), ("lvlText", level.text)):
-                SubElement(element, tag, val=str(value))
+            add_level(series, depth, {"start": level.start, "numFmt": level.format, "lvlText": level.text})
         return name
 
     def style_outline(self) -> list[Level]:
