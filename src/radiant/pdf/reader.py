@@ -136,7 +136,7 @@ def _write(paragraph: list[Line], in_cell: bool = False) -> str:
     text = paragraph[0].text
     for above, line in pairwise(paragraph):
         # 西文在空格处换行, 接回来要补上。有的软件在中文的行末也画一个空格, 那不算
-        is_spaced = above.ends_in_space and not is_wide(above.text[-1]) and not is_wide(line.text[0])
+        is_spaced = above.ends_in_space and above.text[-1] != "-" and not is_wide(above.text[-1]) and not is_wide(line.text[0])
         text += " " * is_spaced + line.text
     text = LEADER.sub("\t", text)
     if BULLET.match(text):
