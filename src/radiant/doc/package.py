@@ -9,9 +9,9 @@ from radiant.doc.numbering import read_numbering
 from radiant.doc.numbering95 import Lists
 from radiant.doc.story import Stories
 from radiant.doc.styles import write_styles
-from radiant.doc.text import Text
-from radiant.doc.word2 import Text2
-from radiant.doc.word95 import Text95
+from radiant.doc.word2 import Word2
+from radiant.doc.word95 import Word95
+from radiant.doc.word97 import Word97
 from radiant.docx.styles import Styles
 from radiant.errors import EncryptedError, UnsupportedError
 from radiant.package import Translated
@@ -38,39 +38,39 @@ class Package(Translated):
 
     def __init__(self, files: dict[str, bytes]) -> None:
         super().__init__()
-        self.text = open_text(files)
-        styles = write_styles(self.text.styles, self.text.fonts)
-        self.stories = Stories(self.text, Styles(styles))
-        if isinstance(self.text, Text95):
-            lists = Lists(self.text)
+        self.word = open_word(files)
+        styles = write_styles(self.word.styles, self.word.fonts)
+        self.stories = Stories(self.word, Styles(styles))
+        if isinstance(self.word, Word95):
+            lists = Lists(self.word)
             self.stories.paragraphs = lists.number(self.stories.paragraphs)
             numbering = lists.root
         else:
-            numbering = read_numbering(self.text)
+            numbering = read_numbering(self.word)
         self.add_drawings()
-        self.parts = {kind: read_notes(kind, self.text, self.stories) for kind in MARKS}
+        self.parts = {kind: read_notes(kind, self.word, self.stories) for kind in MARKS}
         self.parts |= {"styles": styles, "numbering": numbering, "settings": self.settings()}
         self.add_sections()
-        self.stories.fill(SubElement(self.root, "body"), 0, self.text.starts["footnotes"])
+        self.stories.fill(SubElement(self.root, "body"), 0, self.word.starts["footnotes"])
 
     def settings(self) -> Element:
         """整份文档的设置"""
 
         root = Element("settings")
-        SubElement(root, "evenAndOddHeaders", val=str(self.text.table("options")[0] & 1))
+        SubElement(root, "evenAndOddHeaders", val=str(self.word.table("options")[0] & 1))
         return root
 
     def add_drawings(self) -> None:
         """把正文和页眉页脚里的图形放到锚点上, 连同文本框里的字"""
 
-        found = self.text.drawings()
+        found = self.word.drawings()
         for story, marks, texts in (("body", "drawing_marks", "boxes"), ("margins", "margin_drawing_marks", "margin_boxes")):
-            boxes = self.text.ranges(texts)
-            for mark, about in zip(*self.text.places(marks)):
+            boxes = self.word.ranges(texts)
+            for mark, about in zip(*self.word.places(marks)):
                 if len(about) >= 20 and is_dot(about[4:20]):  # Word 95 没有写大小
                     continue
                 drawing = Element("drawing")
-                self.stories.anchor(self.text.starts[story] + mark, drawing)
+                self.stories.anchor(self.word.starts[story] + mark, drawing)
                 for thing in found.get(number(about[:4]), ()):
                     if thing == PICTURE:
                         SubElement(drawing, "pic")
@@ -80,9 +80,9 @@ class Package(Translated):
     def add_sections(self) -> None:
         """每一节的设置和页眉页脚, 页眉页脚空着就是和上一节相同"""
 
-        margins = batched(self.text.ranges("margins")[6:], 6)  # 前六个是注上面的分隔线
-        for (end, settings), places in zip(self.text.sections, chain(margins, repeat(()))):
-            section = self.stories.sections[min(end, self.text.starts["footnotes"])] = Element("sectPr")
+        margins = batched(self.word.ranges("margins")[6:], 6)  # 前六个是注上面的分隔线
+        for (end, settings), places in zip(self.word.sections, chain(margins, repeat(()))):
+            section = self.stories.sections[min(end, self.word.starts["footnotes"])] = Element("sectPr")
             SubElement(section, "titlePg", val=str(settings.get("titlePg", 0)))
             for (tag, kind), (start, stop) in zip(MARGINS, places):
                 if start < stop:
@@ -100,11 +100,11 @@ def open_files(data: bytes) -> dict[str, bytes]:
     return files
 
 
-def open_text(files: dict[str, bytes]) -> Text:
+def open_word(files: dict[str, bytes]) -> Word97:
     """按版本选读法"""
 
     main = files["worddocument"]
     if main[11] & 1:
         raise EncryptedError("文件有密码")
     version = number(main[2:4])
-    return Text(files) if version >= WORD_97 else Text95(files) if version >= WORD_6 else Text2(files)
+    return Word97(files) if version >= WORD_97 else Word95(files) if version >= WORD_6 else Word2(files)

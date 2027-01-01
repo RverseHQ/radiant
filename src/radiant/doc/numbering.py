@@ -1,7 +1,7 @@
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.binary import block, number
-from radiant.doc.text import Text
+from radiant.doc.word97 import Word97
 
 FORMATS = {
     1: "upperRoman",
@@ -32,13 +32,13 @@ NO_STYLE = 0xFFF
 """这一级没有指定的样式"""
 
 
-def read_numbering(text: Text) -> Element:
+def read_numbering(word: Word97) -> Element:
     """编号的系列, 和引用系列的列表"""
 
     root = Element("numbering")
-    start, size = text.place("series")
-    series, lists = text.table("series"), text.table("lists")
-    levels = text.tables[start + size :]  # 各级的格式紧跟在系列后面, 不算在长度里
+    start, size = word.place("series")
+    series, lists = word.table("series"), word.table("lists")
+    levels = word.tables[start + size :]  # 各级的格式紧跟在系列后面, 不算在长度里
     at = 0
     for n in range(number(series[:2])):
         head = series[2 + n * 28 :][:28]

@@ -4,7 +4,7 @@ from xml.etree.ElementTree import Element, SubElement
 from radiant.doc.binary import number
 from radiant.doc.numbering import FORMATS
 from radiant.doc.settings import Settings
-from radiant.doc.word95 import WESTERN, Text95
+from radiant.doc.word95 import WESTERN, Word95
 
 NUMBER, BULLET, SKIPPED = 10, 11, 12
 """段落的编号有几种: 接着数, 项目符号, 自己不编但也不打断。1 到 9 是大纲的各级"""
@@ -45,8 +45,8 @@ type Running = dict[str, tuple[object, int]]
 class Lists:
     """Word 95 没有列表, 编号的写法存在每个段落或它的样式上。这里照 Word 数的办法补上列表, 让段落引用"""
 
-    def __init__(self, text: Text95) -> None:
-        self.text = text
+    def __init__(self, word: Word95) -> None:
+        self.word = word
         self.root = Element("numbering")
         self.bullets = self.add([Level("bullet", "")])
         self.styled: Running = {}
@@ -60,7 +60,7 @@ class Lists:
         """直接写在段落上的编号, 表格的每一列各数各的, 进出表格重新数"""
         column, was_in_table = 0, False
         for mark, settings in paragraphs:
-            in_table, character = bool(settings.get("in_table")), self.text.characters[mark]
+            in_table, character = bool(settings.get("in_table")), self.word.characters[mark]
             if in_table != was_in_table:
                 columns.clear()
                 column, was_in_table = 0, in_table
@@ -76,7 +76,7 @@ class Lists:
         """一个段落属于哪个列表的哪一级"""
 
         style = settings["pStyle"]
-        own = self.text.style_settings.get(style, {}) | settings
+        own = self.word.style_settings.get(style, {}) | settings
         is_styled = "old_level" not in settings
         kind = own.get("old_level", 0)
         if kind == BULLET:
@@ -91,7 +91,7 @@ class Lists:
             if is_styled:
                 name = self.join(self.styled, "outline", None, self.style_outline())
             else:
-                outline = next(section for end, section in self.text.sections if mark < end).get("old_outline", b"")
+                outline = next(section for end, section in self.word.sections if mark < end).get("old_outline", b"")
                 name = self.join(running, "outline", outline, read_outline(outline) if outline else DEFAULT_OUTLINE)
             return {"numId": name, "ilvl": kind - 1}
         if kind != SKIPPED:
@@ -121,7 +121,7 @@ class Lists:
         """标题等样式带的大纲, 各级的写法在各自的样式里"""
 
         forms = {
-            style.get("old_level", 0): style.get("old_number", b"") for style in reversed(self.text.style_settings.values())
+            style.get("old_level", 0): style.get("old_number", b"") for style in reversed(self.word.style_settings.values())
         }
         levels: list[Level] = []
         for depth in range(len(OUTLINE)):

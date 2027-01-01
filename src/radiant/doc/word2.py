@@ -7,8 +7,8 @@ from radiant.doc.binary import number, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
 from radiant.doc.styles import HEADINGS, TITLE
-from radiant.doc.text import TABLES, Style
-from radiant.doc.word95 import Text95
+from radiant.doc.word95 import Word95
+from radiant.doc.word97 import TABLES, Style
 
 RENUMBERED = {2: 4, 20: 21} | {n: n + 25 for n in range(58, 146)} | {n: n + 36 for n in range(146, 220)}
 """设置的代码后来往后挪过。头两个是值的长度变了, 用不着, 换成长度相同的好跳过去"""
@@ -26,11 +26,11 @@ MARK = re.compile("[\r\x07][\n\x07]")
 """段落和格子的结尾, 那时占两个字"""
 
 
-class Text2(Text95):
+class Word2(Word95):
     """Word 1 和 2 存的文件, 比 Word 95 的更短更少, 样式只看是不是标题"""
 
     TABLE_ENTRY = 6
-    DETAILS: ClassVar = Text95.DETAILS | {"sections": 6}
+    DETAILS: ClassVar = Word95.DETAILS | {"sections": 6}
     PIECES_HEAD = 3
     PARAGRAPH_ENTRY = 1
 

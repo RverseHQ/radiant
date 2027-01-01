@@ -8,7 +8,7 @@ from typing import ClassVar
 from radiant.doc.binary import number, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
-from radiant.doc.text import PAGE, TABLES, Piece, Text
+from radiant.doc.word97 import PAGE, TABLES, Piece, Word97
 
 LATER = {"comment_range_names", "comment_ranges", "comment_range_ends"}
 """那时没有的表"""
@@ -44,7 +44,7 @@ EAST_ASIAN = "cp932", "cp949", "gbk", "cp950"
 """一个字可能占两个字节的编码"""
 
 
-class Text95(Text):
+class Word95(Word97):
     """Word 6 和 95 存的文件, 结构和现在的一样, 只是写法更短, 在这里翻译成现在的写法"""
 
     SIZES_AT = 52

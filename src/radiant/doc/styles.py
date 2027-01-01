@@ -1,7 +1,7 @@
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.settings import OPPOSITE_TO_STYLE, SWITCHES, Settings, read_settings
-from radiant.doc.text import Style
+from radiant.doc.word97 import Style
 from radiant.docx.styles import Styles
 
 TITLE = 62

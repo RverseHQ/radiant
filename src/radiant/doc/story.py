@@ -9,7 +9,7 @@ from radiant.doc.binary import number
 from radiant.doc.drawings import is_picture
 from radiant.doc.settings import Settings
 from radiant.doc.styles import paragraph_settings, run_settings
-from radiant.doc.text import Text
+from radiant.doc.word97 import Word97
 from radiant.docx.styles import Styles
 from radiant.forms import read_form
 from radiant.tables import Row, Tables
@@ -36,15 +36,15 @@ FIELD_MARKS = {"\x13": "begin", "\x14": "separate", "\x15": "end"}
 class Stories:
     """把一段位置里的字写成 docx 那样的段落和表格"""
 
-    def __init__(self, text: Text, styles: Styles) -> None:
-        self.text = text
+    def __init__(self, word: Word97, styles: Styles) -> None:
+        self.word = word
         self.styles = styles
-        self.paragraphs = [(end - 1, settings) for _, end, settings in text.stretches("paragraphs")]
+        self.paragraphs = [(end - 1, settings) for _, end, settings in word.stretches("paragraphs")]
         """每个段落标记的位置和段落的设置"""
         self.starts: list[int] = []
         self.looks: list[Settings] = []
         """每一段样子相同的字从哪里开始, 是什么样子"""
-        for start, _, settings in text.stretches("characters"):
+        for start, _, settings in word.stretches("characters"):
             if not self.looks or settings is not self.looks[-1]:
                 self.starts.append(start)
                 self.looks.append(settings)
@@ -74,7 +74,7 @@ class Stories:
         last_settings: Settings = {}
         first, last = (bisect_left(self.paragraphs, at, key=lambda paragraph: paragraph[0]) for at in (start, end))
         for mark, settings in self.paragraphs[first:last]:
-            character = self.text.characters[mark]
+            character = self.word.characters[mark]
             if character in "\r\x07" or mark + 1 in self.sections:  # 分节符和分页符是同一个字, 分页不结束段落
                 depth = settings.get("depth", settings.get("in_table", 0)) & 0xFF  # 坏文件里可能写着几百万层
                 if depth and (settings.get("ends_row") or settings.get("ends_inner_row")):
@@ -105,14 +105,14 @@ class Stories:
         edges = sorted({start, *self.starts[first:last], mark})
         before = PLAIN
         for look, (left, right) in zip(self.looks[first - 1 : last], pairwise(edges)):
-            if self.text.characters[left] == COMMENT_MARK:  # 标记自己常常是隐藏的, 批注显不显示看它前面的字
+            if self.word.characters[left] == COMMENT_MARK:  # 标记自己常常是隐藏的, 批注显不显示看它前面的字
                 look = before
             before = look
             run = SubElement(SubElement(element, "del") if look.get("deleted") else element, "r")
             run.append(self.run_settings(look, style))
             run.extend(self.anchors.get(left, ()))
             special = CONTROLS_AND_SYMBOLS if "symbol" in look else CONTROLS
-            for text in special.split(self.text.characters[left:right]):
+            for text in special.split(self.word.characters[left:right]):
                 if text:
                     self.add_text(run, text, look)
         if mark in self.anchors:
@@ -124,7 +124,7 @@ class Stories:
 
         if (id(settings), id(look)) not in self.known:
             element = self.known[id(settings), id(look)] = paragraph_settings(settings)
-            own = run_settings(look, self.text.fonts, self.styles, style)
+            own = run_settings(look, self.word.fonts, self.styles, style)
             for name, tag in (("added", "ins"), ("deleted", "del")):
                 if look.get(name):
                     SubElement(own, tag)
@@ -135,7 +135,7 @@ class Stories:
         """一段字的设置"""
 
         if (id(look), style) not in self.known:
-            self.known[id(look), style] = run_settings(look, self.text.fonts, self.styles, style)
+            self.known[id(look), style] = run_settings(look, self.word.fonts, self.styles, style)
         return self.known[id(look), style]
 
     def add_text(self, run: Element, text: str, look: Settings) -> None:
@@ -143,7 +143,7 @@ class Stories:
 
         if text == SYMBOL_MARK and "symbol" in look:
             code, font = divmod(look["symbol"], 1 << 16)
-            SubElement(run, "sym", font=self.text.fonts[font], char=f"{code:X}")
+            SubElement(run, "sym", font=self.word.fonts[font], char=f"{code:X}")
         elif text >= " ":
             is_code = self.fields and self.fields[-1].get("fldCharType") == "begin"
             SubElement(run, "instrText" if is_code else "t").text = text
@@ -153,7 +153,7 @@ class Stories:
             SubElement(run, SPECIAL[text])
         elif text == DATA_MARK and "data" in look:
             at = look["data"]
-            data = self.text.data[at : at + number(self.text.data[at : at + 4])]  # 开头是整块的长度
+            data = self.word.data[at : at + number(self.word.data[at : at + 4])]  # 开头是整块的长度
             if look.get("is_field_data"):
                 if self.fields:
                     read_form(self.fields[-1], data[number(data[4:6]) :])
