@@ -168,7 +168,7 @@ def _base(string: list[Character]) -> Character:
 def _is_level(some: Character, other: Character) -> bool:
     """各自的正中都在对方的上下之间"""
 
-    return some.bottom < other.middle < some.top and (other.bottom < some.middle < other.top or other.text == " ")
+    return some.bottom < other.middle < some.top and other.bottom < some.middle < other.top
 
 
 def _visible(strings: list[list[Character]]) -> list[Character]:

@@ -112,7 +112,7 @@ def read_page(page: PdfPage) -> Page:
     pictures: list[Picture] = []
     sight = Sight(Box(*page.get_bbox()), pictures)
     inks: dict[int | None, tuple[Ink, bool]] = {}
-    blanks, rules, curves, has_drawings = [], [], [], False
+    rules, curves, has_drawings = [], [], False
     for drawing in read_drawings(page):
         box = drawing.box
         if drawing.kind == pdfium.FPDF_PAGEOBJ_TEXT:
@@ -121,7 +121,7 @@ def read_page(page: PdfPage) -> Page:
             inks[source] = ink, drawing.group.is_artifact or is_artifact(drawing.handle)
             sight.write(source, drawing, ink)
             if box.left == box.right and box.bottom == box.top:
-                blanks.append(_blank(drawing))
+                _thicken(drawing.handle)
             continue
         if drawing.kind == pdfium.FPDF_PAGEOBJ_PATH:
             if max(box.width, box.height) <= THIN:  # 插图常由上万个小点画成, 里面不会有线, 也垫不住字
@@ -147,7 +147,6 @@ def read_page(page: PdfPage) -> Page:
     characters = _characters(textpage.raw, textpage.count_chars(), sight, inks)
     angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
-    characters += blanks
     # 事后盖的水印画不画空格和正文无关
     if not any(
         c.text.isspace() and not c.style.translucent and not c.style.pale for c in characters if c.style.angle == upright
@@ -225,13 +224,14 @@ def _characters(
     return characters
 
 
-def _blank(drawing: Drawing) -> Character:
-    """单独画的空格, 没有墨, pdfium 不当它是字"""
+def _thicken(text: object) -> None:
+    """没有墨的一串字 pdfium 读字时会跳过, 给它描一圈边就读得到了。多半是单独画的空格, 也可能是字体里缺了字形的字"""
 
-    matrix = drawing.matrix
-    style = Style(0, "", False, round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360, False)
-    box = _turn(Box(matrix.e, matrix.f, matrix.e, matrix.f), style.angle)
-    return Character(box.left, box.bottom, box.right, box.top, " ", style)
+    matrix = pdfium.FS_MATRIX()
+    pdfium.FPDFPageObj_GetMatrix(text, matrix)
+    pdfium.FPDFTextObj_SetTextRenderMode(text, pdfium.FPDF_TEXTRENDERMODE_STROKE)
+    pdfium.FPDFPageObj_SetStrokeWidth(text, 1)
+    pdfium.FPDFPageObj_SetMatrix(text, matrix)  # 这时才重新算有多大
 
 
 def _guess_blanks(characters: list[Character]) -> list[Character]:
