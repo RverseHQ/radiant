@@ -243,12 +243,14 @@ def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style
     pdfium.FPDFText_GetFontInfo(textpage, i, name, 128, None)
     font = SUBSET.sub("", _font_name(name.value))
     mode = pdfium.FPDFTextObj_GetTextRenderMode(pdfium.FPDFText_GetTextObject(textpage, i))
+    size = pdfium.FPDFText_GetFontSize(textpage, i)
     return Style(
-        size=round(pdfium.FPDFText_GetFontSize(textpage, i) * math.hypot(matrix.c, matrix.d), 1),
+        size=round(abs(size) * math.hypot(matrix.c, matrix.d), 1),
         font=font,
         # 字体没有粗体时, Word 靠描边加粗
         bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE or "Bold" in font,
-        angle=round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360,
+        # 字号可以是负的, 那就又倒过来一次
+        angle=round(math.degrees(math.atan2(matrix.b * size, matrix.a * size))) % 360,
         invisible=mode == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE,
         translucent=ink.is_translucent,
         pale=ink.is_pale,
