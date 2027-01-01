@@ -84,8 +84,7 @@ class Margins:
 
         fresh = []
         for line in lines:
-            # 图片只能靠位置区分
-            content = (round(line.left), round(line.middle)) if line.text == IMAGE else line.text
+            content = line.content if isinstance(line, Line) and line.text == IMAGE else line.text
             if content not in self.written:
                 self.written.add(content)
                 fresh.append(line)
@@ -109,16 +108,15 @@ def _is_artifact(item: Item) -> bool:
 def _is_level(line: Item, other: Item) -> bool:
     """左边、右边或者正中对齐的同一个高度"""
 
-    left, right = abs(line.left - other.left), abs(line.right - other.right)
-    center = abs(line.left + line.right - other.left - other.right) / 2
-    # 图只有一个样子, 要完全重合才是同一张
-    shift = max(left, right) if line.text == IMAGE else min(left, right, center)
-    return abs(line.middle - other.middle) < SAME and shift < SAME
+    left, right = line.left - other.left, line.right - other.right
+    return abs(line.middle - other.middle) < SAME and min(abs(left), abs(right), abs(left + right) / 2) < SAME
 
 
 def _matched(line: Item, other: Item) -> str | None:
     """两页上的同一行, 每页加一的数换成 \\0, 有别的不同就没有"""
 
+    if isinstance(line, Line) and isinstance(other, Line) and line.content != other.content:  # 不是同一张图
+        return None
     parts = re.split(NUMBER, line.text)
     others = re.split(NUMBER, other.text)
     if len(parts) != len(others):

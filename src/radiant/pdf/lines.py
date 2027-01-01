@@ -59,6 +59,8 @@ class Line(Box):
     """在分栏的哪一栏里"""
     is_alone: bool
     """不和前后相接: 图片, 格里套着的表格的一行"""
+    content: int = 0
+    """是图片时在文件里占多少字节, 用来认出是不是同一张"""
 
     @property
     def is_labeled(self) -> bool:
@@ -109,11 +111,11 @@ def column_at(columns: list[Area], box: Box) -> Area | None:
     return next((c for c in columns if c.left <= x <= c.right and c.bottom <= box.middle <= c.top), None)
 
 
-def alone(text: str, box: Box, number: int) -> Line:
+def alone(text: str, box: Box, number: int, content: int = 0) -> Line:
     """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True)
+    return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True, content)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
