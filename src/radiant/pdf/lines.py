@@ -27,7 +27,11 @@ NUMBER = (
 LABEL = re.compile(rf"({NUMBER}|(?!\d+[:：]\d|\w+://)\w{{2,8}}[:：](?=.))+")
 """编号, 或者“附件：”“抄送：”, 时间和网址里的冒号不算"""
 
-PAGE_NUMBER = re.compile(r"[^\w%]*(\d{1,4}|[ivxIVX]+)[^\w%]*|\W*第?\s*\d+\s*(页|/)\W*(共?\s*\d+\s*页?)?\W*")
+PAGE_NUMBER = re.compile(
+    r"[^\w%]*(\d{1,4}|[ivx]+)[^\w%]*|\W*第?\s*\d+\s*(页|/)\W*(共?\s*\d+\s*页?)?\W*"
+    r"|\W*共\s*\d+\s*页\W*第\s*\d+\s*页\W*|\W*page\s*\d+(\s*(of|/)\s*\d+)?\W*",
+    re.IGNORECASE,
+)
 """印在纸上的页码"""
 
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")

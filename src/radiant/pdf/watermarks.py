@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 
 from radiant.markdown import IMAGE
@@ -32,30 +32,36 @@ class Watermarks:
 
         unusual = _unusual(Counter(c.style for c in page.characters if not c.text.isspace()))
         self.known |= {style for style in unusual if _is_over_body(style, page)}
-        # 先揭斜的, 剩下的是横着竖着的, 比如装订线旁边的字
-        styles = {c.style for c in page.tilted + page.characters}
-        lifted = {style for style in styles if style.angle % 90 or style.translucent or style in self.known}
-        marks = [c for c in page.tilted + page.characters if c.style in lifted] if lifted else []
-        page.characters = [c for c in page.characters if c.style not in lifted] if lifted else page.characters
-        sideways = [c for c in page.tilted if c.style not in lifted]
-        lines = _read_marks(marks, number) + read_lines(sideways, number)
-
-        pictures = visible_pictures(page)
-        self.underlaid |= {_look(picture) for picture in pictures if _is_under_text(picture, page)}
-        places = {(round(picture.left), round(picture.bottom), _look(picture)) for picture in pictures}
-        self.known |= {look for _, _, look in places & self.seen} & self.underlaid
-        self.seen |= places
-        page.images = [picture for picture in pictures if _look(picture) not in self.known]
-        found: dict[object, Line] = {
-            _look(picture): alone(IMAGE, picture, number) for picture in pictures if _look(picture) in self.known
-        }
-        cores = [_core(c) for c in page.characters if not c.text.isspace()] if page.curves else []
-        if any(curve.touches(core) for curve in map(_core, page.curves) for core in cores):
+        found = self.lift_text(page, number)
+        found |= self.lift_pictures(page, number)
+        if _is_over_text(page.curves, page):
             shape = frozenset((round(curve.width), round(curve.height)) for curve in page.curves)
             found[shape] = alone(IMAGE, page.curves[0], number)
 
         self.doubtful[number] = (unusual | {_look(picture) for picture in page.images}) - self.known
-        self.lines[number] = {line.text: line for line in lines if not line.is_page_number} | found
+        self.lines[number] = found
+
+    def lift_text(self, page: Page, number: int) -> dict[object, Line]:
+        """先揭斜的, 剩下的是横着竖着的, 比如装订线旁边的字"""
+
+        drawn = page.tilted + page.characters
+        styles = {c.style for c in drawn}
+        lifted = {style for style in styles if style.angle % 90 or style.translucent or style in self.known}
+        marks = [c for c in drawn if c.style in lifted] if lifted else []
+        page.characters = [c for c in page.characters if c.style not in lifted] if lifted else page.characters
+        sideways = read_lines([c for c in page.tilted if c.style not in lifted], number)
+        return {line.text: line for line in _read_marks(marks, number) if not line.is_page_number} | {
+            (line.text, round(line.left), round(line.middle)): line for line in sideways if not line.is_page_number
+        }
+
+    def lift_pictures(self, page: Page, number: int) -> dict[object, Line]:
+        pictures = {picture: _look(picture) for picture in visible_pictures(page)}
+        self.underlaid |= {look for picture, look in pictures.items() if _is_over_text([picture], page)}
+        places = {(round(picture.left), round(picture.bottom), look) for picture, look in pictures.items()}
+        self.known |= {look for _, _, look in places & self.seen} & self.underlaid
+        self.seen |= places
+        page.images = [picture for picture, look in pictures.items() if look not in self.known]
+        return {look: alone(IMAGE, picture, number) for picture, look in pictures.items() if look in self.known}
 
     def missed(self) -> Iterator[int]:
         """各页都看过才知道漏掉了水印的是第几张, 从 0 数起"""
@@ -99,14 +105,11 @@ def _core(box: Box) -> Box:
     return Box(box.left + x, box.bottom + y, box.right - x, box.top - y)
 
 
-def _is_under_text(picture: Picture, page: Page) -> bool:
-    """正文写在图上"""
+def _is_over_text(boxes: Sequence[Box], page: Page) -> bool:
+    """和看得见的字叠在一起"""
 
-    return any(
-        picture.left < c.left < picture.right and picture.bottom < c.middle < picture.top
-        for c in page.characters
-        if not c.style.invisible and not c.text.isspace()
-    )
+    cores = [_core(c) for c in page.characters if not c.style.invisible and not c.text.isspace()] if boxes else []
+    return any(box.touches(core) for box in map(_core, boxes) for core in cores)
 
 
 def _look(picture: Picture) -> Look:
