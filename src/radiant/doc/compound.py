@@ -7,8 +7,8 @@ FREE = 0xFFFFFFFA
 """从这里起的编号有特殊含义, 不是扇区"""
 
 
-def streams(data: bytes) -> dict[str, bytes]:
-    """旧版 Office 文件像一个小磁盘, 这里取出根目录下的各个文件, 不进子目录。名字不分大小写, 一律用小写"""
+def streams(data: bytes, wanted: set[str]) -> dict[str, bytes]:
+    """旧版 Office 文件像一个小磁盘, 这里取出根目录下要用的几个文件, 不进子目录。名字不分大小写, 一律用小写"""
 
     sector, small_sector = 1 << data[30], 1 << data[32]
     directory, _, small_limit, small_fat, _, more_fat, _ = numbers(data[48:76])
@@ -28,7 +28,7 @@ def streams(data: bytes) -> dict[str, bytes]:
     small_chains = numbers(read(chain(fat, small_fat)))
     small = read(chain(fat, number(entries[116:120])))  # 小文件挤在一起, 存成根目录自己的内容
 
-    files = {}
+    places = {}
     waiting = {number(entries[76:80])}
     unread = set(range(len(entries) // 128))
     while waiting:  # 同一目录下的文件排成一棵树
@@ -38,21 +38,25 @@ def streams(data: bytes) -> dict[str, bytes]:
         unread.remove(n)
         entry = entries[n * 128 : n * 128 + 128]
         waiting.update(numbers(entry[68:76]))
-        start, size = numbers(entry[116:124])
+        name = entry[: number(entry[64:66])].decode("utf-16-le").rstrip("\0")
+        places[name.lower()] = numbers(entry[116:124])
+
+    files = {}
+    for name in wanted & places.keys():
+        start, size = places[name]
         if size < small_limit:
             content = b"".join(small[n * small_sector : (n + 1) * small_sector] for n in chain(small_chains, start))
         else:
             content = read(chain(fat, start))
-        name = entry[: number(entry[64:66])].decode("utf-16-le").rstrip("\0")
-        files[name.lower()] = content[:size]
+        files[name] = content[:size]
     return files
 
 
 def chain(table: tuple[int, ...], start: int) -> list[int]:
-    """一个文件依次占了哪些扇区, 表里写着每个扇区的下一个"""
+    """一个文件依次占了哪些扇区, 表里写着每个扇区的下一个。坏文件里绕回走过的就到此为止"""
 
-    path = []
-    while start < len(table) and len(path) < len(table):
-        path.append(start)
+    path: dict[int, None] = {}
+    while start < len(table) and start not in path:
+        path[start] = None
         start = table[start]
-    return path
+    return [*path]

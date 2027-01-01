@@ -32,6 +32,12 @@ WORD_6, WORD_97 = 100, 0xBF
 WORD_2 = b"\xdb\xa5", b"\x9b\xa5"
 """Word 2 和 Word 1 文件的开头, 那时整个文件就是正文"""
 
+ENCRYPTED = {"encryptedpackage", "\tdrmcontent"}
+"""有密码的文件里才有的, 后一种要在权限服务器上登录"""
+
+FILES = {"worddocument", "0table", "1table", "data", *ENCRYPTED}
+"""要看的各个文件"""
+
 
 class Package(Translated):
     """把 .doc 里的各个文件翻译成 docx 的部件"""
@@ -92,8 +98,8 @@ class Package(Translated):
 def open_files(data: bytes) -> dict[str, bytes]:
     """里面的各个文件, 主要的是 worddocument"""
 
-    files = {"worddocument": data} if data.startswith(WORD_2) else streams(data)
-    if "encryptedpackage" in files or "\tdrmcontent" in files:  # 后一种要在权限服务器上登录
+    files = {"worddocument": data} if data.startswith(WORD_2) else streams(data, FILES)
+    if ENCRYPTED & files.keys():
         raise EncryptedError("文件有密码")
     if "worddocument" not in files:
         raise UnsupportedError("是旧版 Office 格式, 不是 Word 文档")
