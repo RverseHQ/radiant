@@ -135,4 +135,4 @@ def split(data: bytes, elsewhere: bytes) -> Iterator[tuple[str, bytes]]:
         if code in NAMES:
             yield NAMES[code], data[start:at]
         elif code in ELSEWHERE:
-            yield from split(block(elsewhere, number(data[start:at])), elsewhere)
+            yield from split(block(elsewhere, number(data[start:at])), b"")  # 里面不会再有, 坏文件里会绕圈
