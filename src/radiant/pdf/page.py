@@ -13,6 +13,7 @@ import pypdfium2.raw as pdfium
 from pypdfium2 import PdfMatrix, PdfObject, PdfPage
 
 from radiant.pdf.box import Box
+from radiant.pdf.ink import BLACK, Ink, is_artifact, read_ink
 from radiant.pdf.sight import Sight
 from radiant.symbols import symbol
 
@@ -31,6 +32,9 @@ THIN = 3
 TILE = 12
 """带花样的边框是用小图一段一段拼的, 每段不到这么长。扫描件也会切成细条, 但是长得多"""
 
+CURVED = 12
+"""转成曲线的一个字至少有这么多个点, 圆角的框没有"""
+
 text_object_at = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)(
     ctypes.cast(pdfium.FPDFText_GetTextObject, ctypes.c_void_p).value or 0
 )
@@ -47,6 +51,12 @@ class Style(NamedTuple):
     """逆时针转了多少度"""
     invisible: bool
     """扫描件上盖的 OCR 文字是看不见的"""
+    translucent: bool = False
+    """半透明, 正文不会这么画"""
+    pale: bool = False
+    """颜色浅, 比如水印的灰色"""
+    artifact: bool = False
+    """文件自己说不是正文"""
 
 
 @dataclass(slots=True)
@@ -55,6 +65,14 @@ class Character(Box):
 
     text: str
     style: Style
+
+
+@dataclass(slots=True, eq=False)
+class Picture(Box):
+    """画在页面上的一张图"""
+
+    content: int
+    """在文件里占多少字节, 用来认出是不是同一张"""
 
 
 @dataclass(slots=True)
@@ -68,7 +86,9 @@ class Page:
     """方向和大多数字不同的, 各自转正"""
     rules: list[Box]
     """横线和竖线"""
-    images: list[Box]
+    images: list[Picture]
+    curves: list[Box]
+    """浅色的曲线图形, 比如 Word 把水印的字画成的曲线"""
     has_drawings: bool
     """除了字和线还画了东西"""
 
@@ -76,43 +96,60 @@ class Page:
 def read_page(page: PdfPage) -> Page:
     """读出页面上看得见的东西"""
 
-    sight = Sight(Box(*page.get_bbox()))
-    blanks, rules, has_drawings = [], [], False
+    pictures: list[Picture] = []
+    sight = Sight(Box(*page.get_bbox()), pictures)
+    inks: dict[int | None, tuple[Ink, bool]] = {}
+    blanks, rules, curves, has_drawings = [], [], [], False
     for drawing in page.get_objects([pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_PATH, pdfium.FPDF_PAGEOBJ_IMAGE]):
         placement = _placement(drawing)
         box = Box(*placement.on_rect(*drawing.get_bounds()))
         if drawing.type == pdfium.FPDF_PAGEOBJ_TEXT:
-            sight.write(drawing, box, placement)
+            ink = read_ink(drawing)
+            inks[ctypes.addressof(drawing.raw.contents)] = ink, is_artifact(drawing)
+            sight.write(drawing, ink, box, placement)
             if box.left == box.right and box.bottom == box.top:
                 blanks.append(_blank(drawing, placement))
             continue
         if drawing.type == pdfium.FPDF_PAGEOBJ_PATH:
-            sight.fill(drawing, box)
-            rules += _rules(drawing, placement)
+            ink = read_ink(drawing)
+            is_filled, is_stroked = _drawn(drawing)
+            if is_filled:
+                sight.fill(ink, box)
+                if (ink.is_translucent or ink.is_pale) and _is_curved(drawing):
+                    curves.append(box)
+            if is_stroked or not ink.is_translucent:
+                rules += _rules(drawing, placement, is_stroked)
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
-            sight.pictures.append(box)
+            content = pdfium.FPDFImageObj_GetImageDataRaw(drawing, None, 0)
+            pictures.append(Picture(box.left, box.bottom, box.right, box.top, content))
         else:
             rules.append(box)
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     textpage = page.get_textpage()
-    characters = list(_characters(textpage.raw, textpage.count_chars(), sight))
-    angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0)
+    characters = list(_characters(textpage.raw, textpage.count_chars(), sight, inks))
+    angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
     upright = max(angles, key=lambda angle: angles[angle], default=0)
     characters += blanks
-    if not any(c.text.isspace() for c in characters):
+    # 事后盖的水印画不画空格和正文无关
+    if not any(
+        c.text.isspace() and not c.style.translucent and not c.style.pale for c in characters if c.style.angle == upright
+    ):
         characters += _guess_blanks(characters)
     return Page(
         page.get_height() if upright in (90, 270) else page.get_width(),
         [c for c in characters if c.style.angle == upright],
         [c for c in characters if c.style.angle != upright],
         [_turn(rule, upright) for rule in rules],
-        [_turn(picture, upright) for picture in sight.pictures],
+        [Picture(box.left, box.bottom, box.right, box.top, p.content) for p in pictures for box in [_turn(p, upright)]],
+        [_turn(curve, upright) for curve in curves],
         has_drawings,
     )
 
 
-def _characters(textpage: ctypes._Pointer, count: int, sight: Sight) -> Iterator[Character]:
+def _characters(
+    textpage: ctypes._Pointer, count: int, sight: Sight, inks: dict[int | None, tuple[Ink, bool]]
+) -> Iterator[Character]:
     """按画的顺序给出每个看得见的字, 各自转正。每个字都要问好几次, 所以不经过 pypdfium2 的对象"""
 
     styles: dict[int | None, Style] = {}
@@ -128,7 +165,7 @@ def _characters(textpage: ctypes._Pointer, count: int, sight: Sight) -> Iterator
             continue
         source = text_object_at(textpage, i)
         if source not in styles:  # 一次画出来的字样子都相同
-            styles[source] = _style(textpage, i)
+            styles[source] = _style(textpage, i, *inks.get(source, (BLACK, False)))
         style = styles[source]
         if not sight.shows(source, Box(left, bottom, right, top)):
             continue
@@ -195,7 +232,7 @@ def _font_name(name: bytes) -> str:
         return name.decode("gb18030", "replace")
 
 
-def _style(textpage: ctypes._Pointer, i: int) -> Style:
+def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style:
     """第 i 个字的样子"""
 
     matrix = pdfium.FS_MATRIX()
@@ -211,6 +248,9 @@ def _style(textpage: ctypes._Pointer, i: int) -> Style:
         bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE or "Bold" in font,
         angle=round(math.degrees(math.atan2(matrix.b, matrix.a))) % 360,
         invisible=mode == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE,
+        translucent=ink.is_translucent,
+        pale=ink.is_pale,
+        artifact=artifact,
     )
 
 
@@ -224,12 +264,20 @@ def _placement(drawing: PdfObject) -> PdfMatrix:
     return matrix
 
 
-def _is_stroked(path: PdfObject) -> bool:
-    """有没有描边, 只填色的是底纹"""
+def _drawn(path: PdfObject) -> tuple[bool, bool]:
+    """有没有填色, 有没有描边"""
 
     fill, stroke = ctypes.c_int(), ctypes.c_int()
     pdfium.FPDFPath_GetDrawMode(path, fill, stroke)
-    return bool(stroke.value)
+    return bool(fill.value), bool(stroke.value)
+
+
+def _is_curved(path: PdfObject) -> bool:
+    """弯弯曲曲, 像一个字"""
+
+    count = pdfium.FPDFPath_CountSegments(path)
+    segments = (pdfium.FPDFPath_GetPathSegment(path, i) for i in range(count))
+    return count >= CURVED and any(pdfium.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
 
 
 def _outlines(path: PdfObject, placement: PdfMatrix) -> list[list[tuple[float, float]]]:
@@ -248,13 +296,12 @@ def _outlines(path: PdfObject, placement: PdfMatrix) -> list[list[tuple[float, f
     return outlines
 
 
-def _rules(path: PdfObject, placement: PdfMatrix) -> list[Box]:
+def _rules(path: PdfObject, placement: PdfMatrix, is_stroked: bool) -> list[Box]:
     """一次画的东西里横的和竖的线, 只填色的只有细条才是线, 别的是底纹"""
 
-    stroked = _is_stroked(path)
     boxes = []
     for points in _outlines(path, placement):
-        boxes += [_around(pair) for pair in pairwise(points)] if stroked else [_around(points)]
+        boxes += [_around(pair) for pair in pairwise(points)] if is_stroked else [_around(points)]
     return [box for box in boxes if min(box.width, box.height) < THIN < max(box.width, box.height)]
 
 

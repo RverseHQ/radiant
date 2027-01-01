@@ -1,6 +1,6 @@
 from unicodedata import category
 
-from radiant.pdf.page import Box, Character, Page
+from radiant.pdf.page import Box, Character, Page, Picture
 
 ICON = 12
 """比一个字还小的图多半是装饰"""
@@ -14,15 +14,16 @@ def is_garbled(page: Page) -> bool:
     return len(strange) > len(texts) / 10
 
 
-def visible_pictures(page: Page) -> list[Box]:
+def visible_pictures(page: Page) -> list[Picture]:
     """看得见的图, 切成几条的拼回一张, 已经读到字的扫描件不算"""
 
-    pictures: list[Box] = []
+    pictures: list[Picture] = []
     for image in sorted(page.images, key=lambda image: -image.top):
         last = pictures[-1] if pictures else None
         if last and image.top > last.bottom - 1 and image.left < last.right + 1 and image.right > last.left - 1:
             last.left, last.right = min(last.left, image.left), max(last.right, image.right)
             last.bottom = min(last.bottom, image.bottom)
+            last.content += image.content
         else:
             pictures.append(image)
     return [p for p in pictures if min(p.width, p.height) > ICON and not _is_scan(p, page.characters)]

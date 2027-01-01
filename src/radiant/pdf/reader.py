@@ -1,6 +1,5 @@
 import re
-from collections.abc import Iterator
-from itertools import pairwise
+from itertools import chain, pairwise
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError, PdfPage
@@ -9,12 +8,13 @@ from radiant.errors import DamagedError, EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
-from radiant.pdf.lines import LEADER, Line, is_wide, read_tilted
+from radiant.pdf.lines import LEADER, Line, is_wide
 from radiant.pdf.margins import Margins
 from radiant.pdf.page import Page, read_page
 from radiant.pdf.paragraphs import join
 from radiant.pdf.spread import stitch
 from radiant.pdf.tables import Item, Table, lines_in, read_items
+from radiant.pdf.watermarks import Watermarks
 
 BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 """项目符号, 认不出的图形在开头也是"""
@@ -34,11 +34,16 @@ def read(data: bytes) -> str:
         raise
     file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
 
-    items, tilted, widths = [], [], []
-    for number, page in enumerate(_read_pages(file), 1):
-        items.append(read_items(page, number))
-        tilted.append(read_tilted(page, number))
-        widths.append(page.width)
+    items: list[list[Item]] = [[] for _ in range(len(file))]
+    widths = [0.0] * len(file)
+    watermarks = Watermarks()
+    for i in chain(range(len(file)), watermarks.missed()):  # 看到后面才认出水印的页, 最后重读一遍
+        page = _read_page(file, i)
+        watermarks.lift(page, i + 1)
+        items[i] = read_items(page, i + 1)
+        widths[i] = page.width
+    if not any(widths):
+        raise DamagedError("没有一页读得出")
 
     margins = Margins(items)
     parts = [margins.split(page) for page in items]
@@ -59,23 +64,17 @@ def read(data: bytes) -> str:
     for number, (header, _, footer) in enumerate(parts, 1):
         document.append(f"<!-- 第 {number} 页 -->")
         document += _write_all(header, layouts) + pages[number - 1]
-        document += _write_all([*footer, *margins.unwritten(tilted[number - 1])], layouts)
+        document += _write_all([*footer, *watermarks.first_seen(number)], layouts)
     return "\n\n".join(document) + "\n"
 
 
-def _read_pages(file: PdfDocument) -> Iterator[Page]:
-    """各页, 坏掉的打开时是空白, 当成认不出的图"""
+def _read_page(file: PdfDocument, i: int) -> Page:
+    """坏掉的页打开时是空白, 当成认不出的图"""
 
-    is_readable = False
-    for i in range(len(file)):
-        try:
-            page = read_page(_open(file, i))
-            is_readable = True
-        except PdfiumError:
-            page = Page(0, [], [], [], [], has_drawings=True)
-        yield page
-    if not is_readable:
-        raise DamagedError("没有一页读得出")
+    try:
+        return read_page(_open(file, i))
+    except PdfiumError:
+        return Page(0, [], [], [], [], [], has_drawings=True)
 
 
 def _open(file: PdfDocument, i: int) -> PdfPage:

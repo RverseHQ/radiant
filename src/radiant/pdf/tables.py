@@ -5,7 +5,7 @@ from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, read_grids
 from radiant.pdf.lines import Line, alone, column_at, read_lines
 from radiant.pdf.page import Box, Character, Page
-from radiant.pdf.pictures import is_garbled, visible_pictures
+from radiant.pdf.pictures import is_garbled
 
 type Item = Line | Table
 """从上往下读时遇到的东西"""
@@ -78,8 +78,11 @@ def read_items(page: Page, number: int) -> list[Item]:
     for c in [] if is_unreadable else page.characters:
         characters.setdefault(_innermost(grids, c), []).append(c)
     contents: dict[Cell | None, list[Item]] = {cell: [*read_lines(row, number, cell)] for cell, row in characters.items()}
-    for picture in visible_pictures(page):
-        contents.setdefault(_innermost(grids, picture), []).append(alone(IMAGE, picture, number))
+    for picture in page.images:
+        cell = _innermost(grids, picture)
+        if cell and picture.width * picture.height > cell.width * cell.height:  # 盖在表格上的, 比如印章
+            cell = None
+        contents.setdefault(cell, []).append(alone(IMAGE, picture, number))
 
     for i, grid in enumerate(grids, 1):  # 从小到大, 套在格里的先读好
         box = grid.box

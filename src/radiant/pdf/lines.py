@@ -7,7 +7,7 @@ from statistics import median_low
 from radiant.docx.powers import SUPERSCRIPTS
 from radiant.pdf.columns import Area, read_columns
 from radiant.pdf.grid import Cell
-from radiant.pdf.page import Box, Character, Page, Style, is_wide
+from radiant.pdf.page import Box, Character, Style, is_wide
 
 OPENING = "（《“‘【〔「『［([<"
 """不能放在行尾的标点"""
@@ -32,9 +32,6 @@ LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 
 SENTENCE_END = "。！？"
 """一句话的结尾"""
-
-REPEATED = re.compile(r"^(.+?)( \1)+$")
-"""同样的字写了几遍"""
 
 
 @dataclass(slots=True)
@@ -105,12 +102,6 @@ def column_at(columns: list[Area], box: Box) -> Area | None:
 
     x = (box.left + box.right) / 2
     return next((c for c in columns if c.left <= x <= c.right and c.bottom <= box.middle <= c.top), None)
-
-
-def read_tilted(page: Page, number: int) -> list[Line]:
-    """斜着和竖着的字, 多半是水印, 一行里重复几遍的只留一遍"""
-
-    return [replace(line, text=REPEATED.sub(r"\1", line.text)) for line in read_lines(page.tilted, number)]
 
 
 def alone(text: str, box: Box, number: int) -> Line:
