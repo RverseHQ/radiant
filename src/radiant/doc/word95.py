@@ -161,7 +161,7 @@ class Word95(Word97):
         for start, end, look in self.stretches("characters"):
             while start < end:
                 n = bisect_right(ends, start)
-                stop = end if "font" in look else min(end, ends[n])
+                stop = min(end, ends[n])
                 font = (self.style_settings.get(paragraphs[n][2]["pStyle"], {}) | look).get("font", 0)
                 texts.append(decode(data[start:stop], self.encodings.get(font) or unsaid))
                 start = stop

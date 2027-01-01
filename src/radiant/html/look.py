@@ -65,8 +65,7 @@ class Look:
 
         for before in parent.findall("rPr"):
             parent.remove(before)
-        if len(self.settings):
-            parent.append(self.settings)
+        parent.append(self.settings)
 
     @cached_property
     def settings(self) -> Element:

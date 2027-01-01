@@ -61,8 +61,8 @@ def contents(parent: Element) -> Iterator[Element]:
 def is_unseen(drawing: Element) -> bool:
     """图形藏起来了, 或小得只是一个点。电子印章和水印用这种图形存数据"""
 
-    extent, about = drawing.find("extent"), drawing.find("docPr")
-    if extent is not None and about is not None:  # 新的写法, 大小的单位是 12700 分之一磅
+    extent = drawing.find("extent")
+    if extent is not None:  # 新的写法, 大小的单位是 12700 分之一磅
         return max(int(extent.get("cx", 0)), int(extent.get("cy", 0))) < POINT
 
     look = dict(setting.split(":", 1) for setting in drawing.get("style", "").split(";") if ":" in setting)

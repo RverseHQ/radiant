@@ -96,7 +96,6 @@ def _write(paragraph: list[Line], in_cell: bool = False) -> str:
     for line in paragraph[1:]:
         # 西文在空格处换行, 接回来要补上
         text += line.text if is_wide(text[-1]) or is_wide(line.text[0]) or text[-1] == "-" else " " + line.text
-    text = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")  # 表情是分成两半读出来的
     text = LEADER.sub("\t", text)
     if BULLET.match(text):
         return "- " + inline(BULLET.sub("", text))

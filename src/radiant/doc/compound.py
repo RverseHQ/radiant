@@ -22,7 +22,7 @@ def streams(data: bytes, wanted: set[str]) -> dict[str, bytes]:
     while more_fat < FREE and len(fat_places) < len(data) // sector:  # 坏文件里可能绕圈
         *more, more_fat = numbers(read([more_fat]))
         fat_places += more
-    fat = numbers(read([n for n in fat_places if n < FREE]))
+    fat = numbers(read(fat_places))
 
     entries = read(chain(fat, directory))
     small_chains = numbers(read(chain(fat, small_fat)))
