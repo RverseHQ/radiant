@@ -1,16 +1,17 @@
 import re
+from collections.abc import Iterator
 from itertools import pairwise
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError
 
-from radiant.errors import EncryptedError
+from radiant.errors import DamagedError, EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
 from radiant.pdf.lines import LEADER, Line, is_wide, read_tilted
 from radiant.pdf.margins import Margins
-from radiant.pdf.page import read_page
+from radiant.pdf.page import Page, read_page
 from radiant.pdf.paragraphs import join
 from radiant.pdf.spread import stitch
 from radiant.pdf.tables import Item, Table, lines_in, read_items
@@ -23,15 +24,14 @@ def read(data: bytes) -> str:
     """把 PDF 读成 Markdown, 内容和人打开时看到的一致"""
 
     try:
-        sheets = PdfDocument(data)
+        file = PdfDocument(data)
     except PdfiumError as e:
         if e.err_code == pdfium.FPDF_ERR_PASSWORD:
             raise EncryptedError("文件有密码") from e
         raise
 
     items, tilted, widths = [], [], []
-    for number, sheet in enumerate(sheets, 1):
-        page = read_page(sheet)
+    for number, page in enumerate(_read_pages(file), 1):
         items.append(read_items(page, number))
         tilted.append(read_tilted(page, number))
         widths.append(page.width)
@@ -57,6 +57,21 @@ def read(data: bytes) -> str:
         document += _write_all(header, layouts) + pages[number - 1]
         document += _write_all([*footer, *margins.unwritten(tilted[number - 1])], layouts)
     return "\n\n".join(document) + "\n"
+
+
+def _read_pages(file: PdfDocument) -> Iterator[Page]:
+    """各页, 坏掉的打开时是空白, 当成认不出的图"""
+
+    is_readable = False
+    for i in range(len(file)):
+        try:
+            page = read_page(file[i])
+            is_readable = True
+        except PdfiumError:
+            page = Page(0, [], [], [], [], has_drawings=True)
+        yield page
+    if not is_readable:
+        raise DamagedError("没有一页读得出")
 
 
 def _write_all(items: list[Item], layouts: Layouts) -> list[str]:
