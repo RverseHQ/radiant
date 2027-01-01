@@ -83,8 +83,8 @@ class Reader:
         """每一种页眉页脚现在是哪个部件, 一节没有另设的就和上一节相同"""
         self.begun: Line | None = None
         """段落标记藏起来的一段, 下一段接着写在同一行"""
-        self.written: list[list[str]] = []
-        """写过的页眉页脚"""
+        self.written: dict[str, list[str]] = {}
+        """写过的页眉页脚, 按部件找"""
 
     def read(self) -> str:
         """逐节读, 每节前后是它的页眉页脚"""
@@ -118,13 +118,13 @@ class Reader:
             self.margins[tag, reference.get("type", "")] = self.package.linked[reference.attrib["id"]][1]
         lines = []
         for (place, kind), path in self.margins.items():
-            if place != tag or not enabled.get(kind, True):  # 没写或写错种类的, Word 当成平常的
+            if place != tag or path in self.written or not enabled.get(kind, True):  # 没写或写错种类的, Word 当成平常的
                 continue
             content = self.lines(without_unfinished(self.package.parse(path)))
             content = [line for line in content if not PAGE_NUMBER.fullmatch(line)]
-            if content not in self.written:
-                self.written.append(content)
+            if content not in self.written.values():
                 lines += content
+            self.written[path] = content
         return lines
 
     def block(self, element: Element, in_body: bool) -> list[str]:
