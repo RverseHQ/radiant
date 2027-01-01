@@ -43,8 +43,8 @@ class Text:
         """还要跳过几个给老软件看的字"""
         self.half = b""
         """双字节的字刚读了一半"""
-        self.code: str | None = None
-        """正在读的域的代码, 不在读就是空的"""
+        self.field: Element | None = None
+        """正在读代码的域的开头"""
         self.paragraph = Element("p")
         self.run: Element | None = None
         self.run_look: dict[str, int] = {}
@@ -98,11 +98,9 @@ class Text:
 
         text = text.translate(CONTROLS)
         if text:
-            element = Element("t" if self.code is None else "instrText")
+            element = Element("t" if self.field is None else "instrText")
             element.text = text
             self.add(element)
-            if self.code is not None:
-                self.code += text
 
     def add(self, element: Element) -> Element:
         """按现在的样子放下一个元素"""
