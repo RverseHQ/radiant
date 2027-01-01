@@ -43,7 +43,7 @@ def run_settings(settings: Settings, fonts: list[str], styles: Styles, style: st
     if settings.get("font", len(fonts)) < len(fonts):
         SubElement(element, "rFonts", ascii=fonts[settings["font"]])
     if "vertAlign" in settings:
-        SubElement(element, "vertAlign", val="superscript" if settings["vertAlign"] == SUPERSCRIPT else "")
+        SubElement(element, "vertAlign", val="superscript" if settings["vertAlign"] == SUPERSCRIPT else "baseline")
     for name in SWITCHES:
         if name in settings:
             is_on = settings[name]

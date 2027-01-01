@@ -100,24 +100,19 @@ class Styles:
         key = style, *[(setting.tag, setting.get("val"), setting.get("ascii")) for setting in noticed]
         if key not in self.looks:
             own = {setting.tag: setting for setting in noticed}
-            self.looks[key] = Look(self.switches(own, style), self.font(own, style), self.is_raised(own, style))
+            self.looks[key] = Look(
+                switches=self.switches(own, style),
+                font=self.nearest(own, style, "rFonts", "ascii"),
+                is_raised=self.nearest(own, style, "vertAlign", "val") == "superscript",
+            )
         return self.looks[key]
 
-    def font(self, own: dict[str, Element], style: str | None) -> str:
-        """西文字体, 自己写明的优先, 其次是文字的样式和段落的样式"""
+    def nearest(self, own: dict[str, Element], style: str | None, tag: str, attribute: str) -> str:
+        """自己写明的优先, 其次是文字的样式和段落的样式"""
 
-        fonts = own.get("rFonts")
-        if fonts is None or not fonts.get("ascii"):
-            found = (self.inherit(layer, "rPr/rFonts") for layer in (value(own.get("rStyle")), style))
-            fonts = next((setting for setting in found if setting is not None), None)
-        return "" if fonts is None else fonts.get("ascii", "")
-
-    def is_raised(self, own: dict[str, Element], style: str | None) -> bool:
-        """是不是上标, 自己写明的优先, 其次是文字的样式和段落的样式"""
-
-        layers = value(own.get("rStyle")), style
-        settings = own.get("vertAlign"), *(self.inherit(layer, "rPr/vertAlign") for layer in layers)
-        return value(next((setting for setting in settings if setting is not None), None)) == "superscript"
+        inherited = (self.inherit(layer, f"rPr/{tag}") for layer in (value(own.get("rStyle")), style))
+        found = (setting.get(attribute) for setting in (own.get(tag), *inherited) if setting is not None)
+        return next(filter(None, found), "")
 
     def switches(self, own: dict[str, Element], style: str | None) -> set[str]:
         """打开了哪些开关设置, 自己写明的优先"""
