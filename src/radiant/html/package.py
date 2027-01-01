@@ -4,7 +4,7 @@ from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.builder import NOTES, Builder
 from radiant.html.conditions import choose
-from radiant.html.css import Settings, Sheet
+from radiant.html.css import Sheet
 from radiant.html.lists import Lists
 from radiant.translation import Translation
 
@@ -56,7 +56,12 @@ class Package(Translation):
 
         self.root.append(page.body)
         for section, settings in page.sections:
-            self.fill_section(section, settings, page.margins, elsewhere)
+            SubElement(section, "titlePg", val=str(int(settings.get("mso-title-page") == "yes")))
+            for name, (tag, kind) in MARGINS.items():
+                *address, piece = settings.get(name, "").split() or [""]  # 写着网址的在其他网页里
+                margin = (elsewhere if address else page.margins).get(piece)
+                if margin is not None:
+                    self.add_margin(section, tag, kind, margin)
         page.body.extend(section for section, _ in page.sections[-1:])
 
     def build(self, source: str) -> Builder:
@@ -67,15 +72,3 @@ class Package(Translation):
         builder = Builder(self.sheet, self.lists, has_body=BODY.search(source) is not None)
         builder.read(source[start.start() :] if start else source)
         return builder
-
-    def fill_section(
-        self, section: Element, settings: Settings, here: dict[str, Element], elsewhere: dict[str, Element]
-    ) -> None:
-        """一节的页面设置, 写着网址的页眉页脚在其他网页里"""
-
-        SubElement(section, "titlePg", val=str(int(settings.get("mso-title-page") == "yes")))
-        for name, (tag, kind) in MARGINS.items():
-            *address, piece = settings.get(name, "").split() or [""]
-            margin = (elsewhere if address else here).get(piece)
-            if margin is not None:
-                self.add_margin(section, tag, kind, margin)
