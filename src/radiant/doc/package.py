@@ -70,13 +70,19 @@ class Package(Translated):
         """把正文和页眉页脚里的图形放到锚点上, 连同文本框里的字"""
 
         found = self.word.drawings()
-        for story, marks, texts in (("body", "drawing_marks", "boxes"), ("margins", "margin_drawing_marks", "margin_boxes")):
+        for story, after, marks, texts in (
+            ("body", "footnotes", "drawing_marks", "boxes"),
+            ("margins", "macros", "margin_drawing_marks", "margin_boxes"),
+        ):
+            start, end = self.word.starts[story], self.word.starts[after]
             boxes = self.word.ranges(texts)
             for mark, about in zip(*self.word.places(marks)):
                 if len(about) >= 20 and is_dot(about[4:20]):  # Word 95 没有写大小
                     continue
+                if start + mark >= end:  # 坏文件里可能放在自己的文本框里
+                    continue
                 drawing = Element("drawing")
-                self.stories.anchor(self.word.starts[story] + mark, drawing)
+                self.stories.anchor(start + mark, drawing)
                 for thing in found.get(number(about[:4]), ()):
                     if thing == PICTURE:
                         SubElement(drawing, "pic")
