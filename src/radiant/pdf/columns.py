@@ -39,6 +39,9 @@ class Area(Box):
 def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
     """并排的各栏, 套在里面的排在前面"""
 
+    if len(rows) < ROWS:
+        return []
+
     columns: list[Area] = []
     start = 0
     spaces = [_spaces(row) for row in rows]
