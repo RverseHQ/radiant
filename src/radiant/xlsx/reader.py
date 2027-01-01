@@ -1,5 +1,6 @@
 from collections import defaultdict
 from functools import cache
+from itertools import product
 from xml.etree.ElementTree import Element
 
 from radiant.markdown import BR, IMAGE, MARKUP, NOTE, check_size, inline, write_table
@@ -79,9 +80,13 @@ class Sheet:
         for area in self.merges:
             top, left, bottom, right = area
             text = self.cells.get((top, left))
-            for row in range(top, min(bottom, last_row) + 1):
-                for column in range(left, min(right, last_column) + 1):
-                    self.cells.pop((row, column), None)
+            rows, columns = range(top, min(bottom, last_row) + 1), range(left, min(right, last_column) + 1)
+            if len(rows) * len(columns) < len(self.cells):
+                inside = product(rows, columns)
+            else:  # 合并了整张表那么大
+                inside = [(row, column) for row, column in self.cells if row in rows and column in columns]
+            for place in inside:
+                self.cells.pop(place, None)
             corner = self.corner(area)
             if text and corner:
                 self.cells[corner] = text
