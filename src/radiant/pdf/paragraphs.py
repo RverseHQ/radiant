@@ -2,9 +2,6 @@ from radiant.pdf.layout import EVEN, INDENT, Column, Layouts, column
 from radiant.pdf.lines import ENDING, OPENING, Line, is_wide
 from radiant.pdf.tables import Item, Table
 
-FULL_WIDTH = str.maketrans("()[]", "（）［］")
-"""全角和半角的括号常常混着配对"""
-
 
 def join(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
     """把被排版断开的行接回成一段, 跨页的也接, 算在开头那一页"""
@@ -64,14 +61,18 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
         return False
     is_centered = abs(last.left + last.right - line.left - line.right) < 2 * EVEN
     return (
-        starts_at(first.left) and (is_full or first.left < layout.left + size) or starts_at(first.hanging) or is_centered or is_full and line.left < first.left + INDENT * size
+        starts_at(first.left)
+        and (is_full or first.left < layout.left + size)
+        or starts_at(first.hanging)
+        or is_centered
+        or is_full
+        and line.left < first.left + INDENT * size
     )
 
 
 def _is_quoting(above: str, below: str) -> bool:
     """括号或书名号在上一行打开, 到下一行才合上, 话一定没说完"""
 
-    above, below = above.translate(FULL_WIDTH), below.translate(FULL_WIDTH)
     return any(
         above.rfind(mark) > above.rfind(end) and end in below.partition(mark)[0]
         for mark, end in zip(OPENING, ENDING, strict=True)
