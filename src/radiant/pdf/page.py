@@ -168,12 +168,15 @@ def _blank(drawing: PdfObject, box: Box) -> Character:
 
 
 def _guess_blanks(characters: list[Character]) -> list[Character]:
-    """有的软件不画空格, 只把后面的字往右挪。中文和西文之间本来就会空出四分之一个字, 离得更远才是空格"""
+    """有的软件不画空格, 只把后面的字往右挪或挪到下一行。中文和西文之间本来就会空出四分之一个字, 离得更远才是空格"""
 
     return [
         replace(before, left=before.right, text=" ")
         for before, after in pairwise(characters)
-        if before.middle == after.middle and after.left - before.right > after.style.size * 0.4
+        if before.middle != after.middle
+        and not is_wide(before.text)
+        and not is_wide(after.text)
+        or after.left - before.right > after.style.size * 0.4
     ]
 
 

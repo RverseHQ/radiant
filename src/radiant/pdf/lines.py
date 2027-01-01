@@ -44,6 +44,8 @@ class Line(Box):
     text: str
     style: Style
     """大多数字的样子"""
+    ends_in_space: bool
+    """行末画了空格。西文的词写不下也会从中间断开, 那就没有"""
     first_word: float
     """第一个词的宽度, 上一行剩下的地方不够放才会换行"""
     hanging: float
@@ -96,7 +98,7 @@ def alone(text: str, box: Box, number: int) -> Line:
     """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, text, style, 0, 0, [], None, True)
+    return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, True)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
@@ -113,7 +115,8 @@ def _rows(characters: list[Character]) -> list[list[Character]]:
         else:
             rows.append([string])
             bases.append(base)
-    return [_visible(row) for row in rows if any(not c.text.isspace() for string in row for c in string)]
+    drawn = [[c for string in row for c in string] for row in rows]
+    return [row for row in drawn if any(not c.text.isspace() for c in row)]
 
 
 def _strings(characters: list[Character]) -> list[list[Character]]:
@@ -148,13 +151,13 @@ def _is_level(some: Character, other: Character) -> bool:
     return some.bottom < other.middle < some.top and (other.bottom < some.middle < other.top or other.text == " ")
 
 
-def _visible(strings: list[list[Character]]) -> list[Character]:
+def _visible(row: list[Character]) -> list[Character]:
     """从左到右排好, 去掉空白和为了加粗错开一点重复画的字, 看得出的空格补在后一个字前面"""
 
     visible: list[Character] = []
     spaced: set[int] = set()
     """前面画了空格的字"""
-    for character in sorted((c for string in strings for c in string), key=lambda c: c.left):
+    for character in sorted(row, key=lambda c: c.left):
         last = visible[-1] if visible else None
         if character.text.isspace():
             spaced.add(len(visible))
@@ -198,7 +201,8 @@ def _width(before: Character, after: Character) -> int:
     return is_wide(before.text[-1]) + is_wide(after.text[-1])
 
 
-def _line(row: list[Character], number: int, cell: Cell | None) -> Line:
+def _line(drawn: list[Character], number: int, cell: Cell | None) -> Line:
+    row = _visible(drawn)
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
         left=row[0].left,
@@ -208,6 +212,7 @@ def _line(row: list[Character], number: int, cell: Cell | None) -> Line:
         page=number,
         text="".join(c.text for c in row).strip(),
         style=styles.most_common(1)[0][0],
+        ends_in_space=any(c.text.isspace() and c.left > row[-1].left for c in drawn),
         first_word=_first_word(row),
         hanging=_hanging(row),
         columns=[after.left for before, after in pairwise(row) if after.left - before.right > after.style.size],

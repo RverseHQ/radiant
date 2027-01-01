@@ -1,4 +1,5 @@
 import re
+from itertools import pairwise
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError
@@ -94,9 +95,10 @@ def _write(paragraph: list[Line], in_cell: bool = False) -> str:
     """一段写成一行"""
 
     text = paragraph[0].text
-    for line in paragraph[1:]:
-        # 西文在空格处换行, 接回来要补上
-        text += line.text if is_wide(text[-1]) or is_wide(line.text[0]) or text[-1] == "-" else " " + line.text
+    for above, line in pairwise(paragraph):
+        # 西文在空格处换行, 接回来要补上。有的软件在中文的行末也画一个空格, 那不算
+        is_spaced = above.ends_in_space and not is_wide(above.text[-1]) and not is_wide(line.text[0])
+        text += " " * is_spaced + line.text
     text = LEADER.sub("\t", text)
     if BULLET.match(text):
         return "- " + inline(BULLET.sub("", text))
