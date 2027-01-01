@@ -126,6 +126,12 @@ class Text:
                 SubElement(about, "rFonts", ascii=font.name)
         return self.run
 
+    def move_to(self, parent: Element) -> None:
+        """后面的字写在这一段的另一处"""
+
+        self.give_up_half()
+        self.paragraph, self.run = parent, None
+
     def add_note(self, note: Element) -> None:
         """放下注的标记。前面不是自动编号的话, 前一个字就是它的样子, docx 里写在标记后面"""
 

@@ -70,8 +70,6 @@ STARRED = {
         "fldinst",
         "formfield",
         "ffl",
-        "mdPr",
-        "mnaryPr",
         "atnauthor",
         "annotation",
         "pn",

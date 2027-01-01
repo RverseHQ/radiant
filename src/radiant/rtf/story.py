@@ -1,7 +1,6 @@
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.docx.formulas import marks
 from radiant.forms import CHECKBOX, DROPDOWN, UNTOUCHED, add_form
 from radiant.rtf.groups import Group, children, numbers
 from radiant.rtf.rows import RowSettings
@@ -153,8 +152,10 @@ class Story:
                 self.read_field(group)
             case "formfield" if self.field is not None:
                 self.read_form(self.field, group)
-            case "md" | "mnary":
+            case "md" | "mdPr" | "mnary" | "mnaryPr" | "me" | "msub" | "msup":
                 self.read_formula(group)
+            case "mchr" | "mbegChr" | "msepChr" | "mendChr":
+                SubElement(self.text.paragraph, group.name[1:], val=package.fonts.plain(group))
             case "pict" if group:
                 self.text.add(Element("pic"))
             case "shptxt" | "dptxbxtext":
@@ -203,16 +204,12 @@ class Story:
                 add_form(begin, about["fftype"], about.get("ffres", UNTOUCHED), about.get("ffdefres", 0), choices)
 
     def read_formula(self, group: Group) -> None:
-        """公式里带括号或求和号的一部分, 它们写在设置里, 名字比 docx 的多一个 m"""
+        """公式里带括号或求和号的部分, 名字比 docx 的多一个 m"""
 
-        settings = [setting for about in children(group, f"{group.name}Pr") for setting in about if isinstance(setting, Group)]
-        look = {setting.name[1:]: self.package.fonts.plain(setting) for setting in settings}
-        before, between, after = marks(group.name[1:], look)
-        self.text.write(before)
-        for n, part in enumerate(item for item in group if isinstance(item, Group) and not item.name.endswith("Pr")):
-            self.text.write(between if n else "")
-            self.read(part)
-        self.text.write(after)
+        outer = self.text.paragraph
+        self.text.move_to(SubElement(outer, group.name[1:]))
+        self.read(group)
+        self.text.move_to(outer)
 
     def read_note(self, group: Group) -> None:
         """脚注或尾注"""
@@ -224,7 +221,7 @@ class Story:
     def read_shape_setting(self, group: Group) -> None:
         """形状的一项设置, 看得见的只有图片和艺术字"""
 
-        name = "".join(self.package.fonts.plain(item) for item in children(group, "sn"))
+        name = self.package.fonts.inside(group, "sn")
         if name == "gtextUNICODE" or name == "pib" and any(children(value, "pict") for value in children(group, "sv")):
             self.text.add(Element("pic"))
 

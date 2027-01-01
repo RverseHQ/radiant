@@ -2,7 +2,6 @@ from collections.abc import Container
 from dataclasses import replace
 from xml.etree.ElementTree import Element, SubElement
 
-from radiant.docx.formulas import marks
 from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, names, plain, read_settings
 from radiant.html.lists import Lists
@@ -47,11 +46,9 @@ NOTES = {"footnote": "footnotes", "endnote": "endnotes", "comment": "comments"}
 FIELD_MARKS = {"field-begin": "begin", "field-separator": "separate", "field-end": "end"}
 """Word 用没有内容的 span 标出域"""
 
-BRACKETED = {"m:d", "m:nary"}
-"""公式里带括号的和带求和号的部分"""
-
-MARKS = {"m:chr": "chr", "m:begchr": "begChr", "m:sepchr": "sepChr", "m:endchr": "endChr"}
-"""写着括号或求和号的标签, 和 docx 里的名字"""
+BRACKETED = "d", "dPr", "begChr", "sepChr", "endChr", "nary", "naryPr", "chr", "sub", "sup", "e"
+FORMULA: dict[str, str] = {f"m:{name}".lower(): name for name in BRACKETED}
+"""公式里带括号或求和号的部分, 和里面的东西"""
 
 COLUMNS = 63
 """Word 的表格最多这么多列"""
@@ -149,8 +146,8 @@ class Builder:
             self.start_block(tag, attributes, settings)
         elif tag.startswith("v:"):
             self.start_shape(tag, attributes)
-        elif tag.startswith("m:"):
-            self.start_formula(tag, attributes)
+        elif tag in FORMULA:
+            self.start_formula(FORMULA[tag], attributes.get("m:val", ""))
         else:
             self.start_inline(tag, settings)
 
@@ -338,21 +335,12 @@ class Builder:
             top.finish = lambda: setattr(writer, "paragraph", around)  # 回到它所在的段落
             writer.end_paragraph()
 
-    def start_formula(self, tag: str, attributes: dict[str, str]) -> None:
-        """公式的标签, 括号和求和号写在设置里, 读到各部分时才放进去"""
+    def start_formula(self, tag: str, value: str) -> None:
+        """公式照原样写, 里面的字也写在里面"""
 
-        top, outer = self.top, self.opens[-2]
-        if tag in BRACKETED:
-            settings = top.formula = {}
-            top.finish = lambda: self.writer.add_text(marks(tag[2:], settings)[2])
-        elif top.formula is None:
-            return
-        elif tag in MARKS:
-            top.formula[MARKS[tag]] = attributes.get("m:val", "")
-        elif outer.tag in BRACKETED and tag != f"{outer.tag}pr":
-            before, between, _ = marks(outer.tag[2:], top.formula)
-            self.writer.add_text(between if "" in top.formula else before)
-            top.formula[""] = "写过开头了"
+        around = self.writer.open_paragraph()
+        self.writer.paragraph = SubElement(around, tag, val=value)
+        self.top.finish = lambda: setattr(self.writer, "paragraph", around)
 
     def add_void(self, tag: str, settings: Settings) -> None:
         """没有内容的标签, 看得见的只有图片和换行"""

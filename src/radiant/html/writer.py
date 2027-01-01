@@ -31,8 +31,6 @@ class Open:
     """连着的空白怎么办: 空的是合成一个, pre 照原样, run 是 Word 写成硬空格的普通空格"""
     shape: Element | None = None
     """所在的图形"""
-    formula: dict[str, str] | None = None
-    """所在的公式里带括号或求和号的部分, 和它的设置"""
     in_note: bool = False
     is_frame: bool = False
     """是不是图文框"""
@@ -85,6 +83,11 @@ class Writer:
         inner.block.write(about)
         return paragraph
 
+    def open_paragraph(self) -> Element:
+        """正在写的段落, 没有就另起一段"""
+
+        return self.start_paragraph() if self.paragraph is None else self.paragraph
+
     def end_paragraph(self) -> None:
         """后面的字另起一段"""
 
@@ -99,7 +102,7 @@ class Writer:
     def run(self) -> Element:
         """一串样子相同的字"""
 
-        run = SubElement(self.start_paragraph() if self.paragraph is None else self.paragraph, "r")
+        run = SubElement(self.open_paragraph(), "r")
         self.opens[-1].look.write(run)
         return run
 

@@ -1,6 +1,6 @@
 from typing import NamedTuple
 
-from radiant.rtf.groups import Group, Word, plain
+from radiant.rtf.groups import Group, Word, children, plain
 
 CODECS = {
     2: "latin-1",
@@ -74,6 +74,11 @@ class Fonts:
         """组里的字, 不管样子"""
 
         return plain(group, self.codec)
+
+    def inside(self, group: Group, name: str) -> str:
+        """直接在里面的某一种组的字"""
+
+        return "".join(map(self.plain, children(group, name)))
 
     def declare(self, name: str, number: int) -> None:
         """文件头里的一个控制字, 说明编码"""

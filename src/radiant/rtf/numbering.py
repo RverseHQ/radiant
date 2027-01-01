@@ -68,7 +68,7 @@ class Numbering:
         if "pnlvlcont" in about:
             return ""
 
-        before, after = ("".join(fonts.plain(item) for item in children(group, name)) for name in ("pntxtb", "pntxta"))
+        before, after = fonts.inside(group, "pntxtb"), fonts.inside(group, "pntxta")
         format = next((format for word, format in OLD_FORMATS.items() if word in about), "decimal")
         look = format, before, after
         if self.old and self.old[0] == look:
@@ -95,7 +95,7 @@ def read_level(group: Group, fonts: Fonts) -> dict[str, object]:
     """一级编号的格式"""
 
     about = numbers(group)
-    text, places = ("".join(fonts.plain(item) for item in children(group, name)) for name in ("leveltext", "levelnumbers"))
+    text, places = fonts.inside(group, "leveltext"), fonts.inside(group, "levelnumbers")
     size, text = text[:1], text[1:]
     details = {
         "start": about.get("levelstartat", 0),
