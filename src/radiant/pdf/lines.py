@@ -5,13 +5,14 @@ from itertools import pairwise
 from statistics import median_low
 
 from radiant.docx.powers import SUPERSCRIPTS
+from radiant.pdf.columns import Area, read_columns
 from radiant.pdf.grid import Cell
 from radiant.pdf.page import Box, Character, Page, Style, is_wide
 
-OPENING = "（《“‘【〔「『([<"
+OPENING = "（《“‘【〔「『［([<"
 """不能放在行尾的标点"""
 
-ENDING = "）》”’】〕」』)]>"
+ENDING = "）》”’】〕」』］)]>"
 """和上面的一一对应"""
 
 CLOSING = "，。、；：？！,.;:?!%" + ENDING
@@ -54,6 +55,8 @@ class Line(Box):
     """空了一个字以上再接着写的地方, 没画线的表格上下几行会对齐"""
     cell: Cell | None
     """在表格的哪一格里"""
+    area: Area | None
+    """在分栏的哪一栏里"""
     is_alone: bool
     """不和前后相接: 图片, 格里套着的表格的一行"""
 
@@ -83,9 +86,25 @@ class Line(Box):
 
 
 def read_lines(characters: list[Character], number: int, cell: Cell | None = None) -> list[Line]:
-    """第几页的一处地方从上到下的各行"""
+    """第几页的一处地方从上到下的各行, 分栏的一栏一栏读"""
 
-    return [_line(row, number, cell) for row in _rows(characters)]
+    rows = _rows(characters)
+    inked = [sorted((c for c in row if not c.text.isspace()), key=lambda c: c.left) for row in rows]
+    columns = [] if cell else read_columns(inked)
+    if not columns:
+        return [_line(row, number, cell, None) for row in rows]
+
+    parts: dict[Area | None, list[Character]] = {}
+    for c in characters:
+        parts.setdefault(column_at(columns, c), []).append(c)
+    return [_line(row, number, cell, area) for area, part in parts.items() for row in _rows(part)]
+
+
+def column_at(columns: list[Area], box: Box) -> Area | None:
+    """正中落在哪一栏里"""
+
+    x = (box.left + box.right) / 2
+    return next((c for c in columns if c.left <= x <= c.right and c.bottom <= box.middle <= c.top), None)
 
 
 def read_tilted(page: Page, number: int) -> list[Line]:
@@ -98,7 +117,7 @@ def alone(text: str, box: Box, number: int) -> Line:
     """不是一行字, 但也占一行, 按上边缘排在字中间"""
 
     style = Style(0, "", False, 0, False)
-    return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, True)
+    return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True)
 
 
 def _rows(characters: list[Character]) -> list[list[Character]]:
@@ -201,7 +220,7 @@ def _width(before: Character, after: Character) -> int:
     return is_wide(before.text[-1]) + is_wide(after.text[-1])
 
 
-def _line(drawn: list[Character], number: int, cell: Cell | None) -> Line:
+def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | None) -> Line:
     row = _visible(drawn)
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
@@ -217,6 +236,7 @@ def _line(drawn: list[Character], number: int, cell: Cell | None) -> Line:
         hanging=_hanging(row),
         columns=[after.left for before, after in pairwise(row) if after.left - before.right > after.style.size],
         cell=cell,
+        area=area,
         is_alone=False,
     )
 

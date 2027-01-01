@@ -22,27 +22,13 @@ REACH = 2
 class Layout:
     """一处地方的字写在哪两条边之间"""
 
-    def __init__(self, lines: list[Line], weights: list[float], width: float) -> None:
-        cell = lines[0].cell
-        if cell:
-            gaps = [gap for line in lines for gap in (line.left - cell.left, cell.right - line.right) if gap > 0]
-            padding = min([CELL_PADDING, *gaps])
-            self.left, self.right = cell.left + padding, cell.right - padding
-        else:
-            # 行尾的标点可以压扁, 也可以伸到边界外面, 看不出边界在哪里
-            ends = [
-                (line.right, line.width**2 * weight) for line, weight in zip(lines, weights) if line.text[-1] not in CLOSING
-            ]
-            self.left = min(line.left for line in lines)
-            self.right = _usual([*ends, (width - self.left, width**2)])  # 没几行字时, 就当左右两边留得一样多
-        starts, distances = [], {}
-        for (line, below), weight in zip(pairwise(lines), weights):
+    def __init__(self, left: float, right: float, lines: list[Line]) -> None:
+        self.left, self.right = left, right
+        distances: dict[float, list[tuple[float, float]]] = {}
+        for line, below in pairwise(lines):
             distance = line.middle - below.middle
             if not self.fits(line, below) and 0 < distance < 3 * line.style.size:  # 写满了才换行的
-                starts.append((below.left, weight))
-                distances.setdefault(line.style.size, []).append((distance, weight))
-        if not cell and starts:
-            self.left = _usual(starts)
+                distances.setdefault(line.style.size, []).append((distance, 1))
         self.pitches = {size: _usual(found) for size, found in distances.items()}
         """各种大小的字换行后离上一行多远"""
 
@@ -83,26 +69,33 @@ class Layouts:
     def __getitem__(self, line: Line) -> Layout:
         """一行字所在的版式"""
 
-        key = line.cell or line.page
+        key = line.cell or line.area or line.page
         if key not in self.found:
             self.found[key] = self.read(line)
         return self.found[key]
 
     def read(self, line: Line) -> Layout:
-        """同一格里的行, 不在格里就是附近同样宽的页的正文, 越近越算数"""
+        """格的边界是画出来的, 栏和整页的要从字看出来"""
 
-        width = self.widths[line.page - 1]
+        page = [other for other in self.pages[line.page - 1] if other.cell is line.cell and other.area is line.area]
         if line.cell:
-            lines = [other for other in self.pages[line.page - 1] if other.cell is line.cell] or [line]
-            return Layout(lines, [1] * len(lines), width)
+            cell = line.cell
+            gaps = [gap for other in page for gap in (other.left - cell.left, cell.right - other.right) if gap > 0]
+            padding = min([CELL_PADDING, *gaps])
+            return Layout(cell.left + padding, cell.right - padding, page)
+        if line.area:
+            return Layout(line.area.left, _right(page, line.area.right, line.area.width), page)
+
+        # 不到一页的字看不出边界, 就看前后页同样宽的, 越近越算数. 再没有, 就当左右两边留得一样多
+        width = self.widths[line.page - 1]
         nearby = [
-            (other, 1 / (1 + abs(other.page - line.page)))
+            other
             for page in self.pages[max(line.page - 1 - REACH, 0) : line.page + REACH]
             for other in page
-            if not other.cell and self.widths[other.page - 1] == width
+            if not other.cell and not other.area and self.widths[other.page - 1] == width
         ]
-        lines, weights = zip(*nearby or [(line, 1)])
-        return Layout(list(lines), list(weights), width)
+        left = sorted(other.left for other in nearby or [line])[len(nearby) // 20]  # 偶尔有几行字伸到外面
+        return Layout(left, _right(nearby, width - left, width, line.page), nearby)
 
 
 def column(line: Line) -> Column:
@@ -120,3 +113,14 @@ def _usual(weighted: list[tuple[float, float]]) -> float:
             totals[near] += weight
     best = max(totals, key=lambda near: totals[near], default=0)
     return max((value for value, _ in weighted if abs(value - best) < EVEN), default=0)
+
+
+def _right(lines: list[Line], default: float, width: float, page: int = 0) -> float:
+    """写满的行到哪里. 越长的行越可能写满, 行尾的标点可以压扁也可以伸出去, 看不出来"""
+
+    ends = [
+        (line.right, line.width**2 / (1 + abs(line.page - page) if page else 1))
+        for line in lines
+        if line.text[-1] not in CLOSING
+    ]
+    return _usual([*ends, (default, width**2)])

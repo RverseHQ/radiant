@@ -3,7 +3,7 @@ from itertools import groupby
 
 from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, read_grids
-from radiant.pdf.lines import Line, alone, read_lines
+from radiant.pdf.lines import Line, alone, column_at, read_lines
 from radiant.pdf.page import Box, Character, Page
 from radiant.pdf.pictures import is_garbled, visible_pictures
 
@@ -104,6 +104,12 @@ def _innermost(grids: list[Grid], box: Box) -> Cell | None:
 
 
 def _sorted(items: list[Item]) -> list[Item]:
-    """从上往下排"""
+    """从上往下排, 并排的几栏读完一栏再读下一栏"""
 
-    return sorted(items, key=lambda item: (-(item.top if isinstance(item, Table) else item.middle), item.left))
+    columns = sorted({line.area for line in items if isinstance(line, Line) and line.area}, key=lambda area: area.width)
+
+    def place(item: Item) -> tuple[float, ...]:
+        area = column_at(columns, item)
+        return *(area.place if area else ()), -(item.top if isinstance(item, Table) else item.middle), item.left
+
+    return sorted(items, key=place)

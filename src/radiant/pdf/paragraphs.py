@@ -1,6 +1,9 @@
 from radiant.pdf.layout import EVEN, INDENT, Column, Layouts, column
-from radiant.pdf.lines import ENDING, OPENING, Line
+from radiant.pdf.lines import ENDING, OPENING, Line, is_wide
 from radiant.pdf.tables import Item, Table
+
+FULL_WIDTH = str.maketrans("()[]", "（）［］")
+"""全角和半角的括号常常混着配对"""
 
 
 def join(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
@@ -35,7 +38,7 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
     is_beside = last.cell == line.cell if last.page == line.page else starts_page
     if line.is_alone or not is_beside or _is_row(last, line):
         return False
-    if _is_quoting(last.text, line.text):
+    if _is_quoting(last.text, line.text) or _is_upright(last) and _is_upright(line):
         return True
 
     layout = layouts[last]
@@ -66,10 +69,17 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
 def _is_quoting(above: str, below: str) -> bool:
     """括号或书名号在上一行打开, 到下一行才合上, 话一定没说完"""
 
+    above, below = above.translate(FULL_WIDTH), below.translate(FULL_WIDTH)
     return any(
         above.rfind(mark) > above.rfind(end) and end in below.partition(mark)[0]
         for mark, end in zip(OPENING, ENDING, strict=True)
     )
+
+
+def _is_upright(line: Line) -> bool:
+    """竖着写的, 一行只有一个汉字"""
+
+    return len(line.text) == 1 and is_wide(line.text)
 
 
 def _is_row(last: Line, line: Line) -> bool:
