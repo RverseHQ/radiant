@@ -43,7 +43,7 @@
 需要 Python 3.14，只依赖 `pypdfium2`：
 
 ```sh
-uv add git+https://github.com/RverseHQ/radiant
+uv add git+https://github.com/RverseHQ/radiant --tag 0.1.0
 ```
 
 ```python
