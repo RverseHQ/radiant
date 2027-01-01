@@ -1,11 +1,10 @@
 from collections.abc import Container
-from dataclasses import replace
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, names, plain, read_settings
 from radiant.html.lists import Lists
-from radiant.html.look import STRUCK, Look
+from radiant.html.look import Look
 from radiant.html.tables import Table
 from radiant.html.tags import Tag, split
 from radiant.html.writer import Open, Writer
@@ -76,8 +75,6 @@ class Builder:
         self.has_body = has_body
         """有没有写 body 标签, 没写也能看"""
         self.styles: dict[Tag, Style] = {}
-        self.is_over = False
-        """整个网页已经结束, 后面再接一个网页也看不见"""
 
         self.body = Element("body")
         self.opens = [Open("", self.body, [])]
@@ -114,16 +111,12 @@ class Builder:
         """标签的开头"""
 
         tag, attributes, top = item.name, item.attributes, self.top
-        if top.unseen and (tag != "body" or self.is_over):
+        if top.unseen and tag != "body":
             if tag not in VOID:
                 self.opens.append(top.inside(tag=tag))
             return
 
-        if "v:shape" in attributes:  # 文本框里的字也可以写在图形外面, 用 div 指明是哪个图形
-            tag = BOX
         self.end_unfinished(tag)
-        if tag in ROWS and not isinstance(self.top.place, Table):  # 不在表格里, 当它不存在
-            return
         if tag in BLOCKS:
             self.writer.end_paragraph()
 
@@ -154,14 +147,11 @@ class Builder:
     def end_tag(self, tag: str) -> None:
         """标签的结尾"""
 
-        tags = {tag, BOX} if tag == "div" else {tag}
-        found = self.end(tags, {"table"} if tag in ROWS else set() if tag in THROUGH else WALLS - tags)
+        found = self.end({tag}, {"table"} if tag in ROWS else set() if tag in THROUGH else WALLS - {tag})
         if tag in BLOCKS and (found or tag not in ROWS) and not self.top.unseen:
             self.writer.end_paragraph()
         if tag in ("body", "html") or tag == "head" and self.has_body:  # 从这里到下一个 body, 写了什么都看不见
             self.top.unseen = self.top.tag != "body"
-        if tag == "html" and all(outer.tag != "html" for outer in self.opens):
-            self.is_over = True
 
     def add_data(self, data: str) -> None:
         """标签之间的字"""
@@ -188,10 +178,7 @@ class Builder:
         for n in range(len(self.opens) - 1, 0, -1):
             tag = self.opens[n].tag
             if tag in tags:
-                struck = [inner.tag for inner in self.opens[n + 1 :] if inner.tag in STRUCK]
                 self.leave(n)
-                if tag == "p" and struck and not self.top.look.struck:  # 跨段的删除线到了下一段还在
-                    self.opens.append(self.top.inside(tag=struck[0], look=replace(self.top.look, struck=True)))
                 return True
             if tag in walls:
                 break
