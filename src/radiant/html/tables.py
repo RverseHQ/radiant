@@ -8,7 +8,6 @@ class Cell:
 
     element: Element = field(default_factory=lambda: Element("tc"))
     columns: int = 1
-    """占几列, 0 是整行"""
     rows: int = 1
     is_loose: bool = True
     """还没有遇到自己的标签, 只是先装着散在格子外面的字"""
@@ -49,7 +48,6 @@ class Table:
         """写出整张表"""
 
         self.last_cell()  # 空的表格在 Word 里是一格
-        width = max(sum(cell.columns for cell in row) for row in self.rows) or 1
         above: dict[int, Cell] = {}
         """从上面伸下来的格, 按所在的列找"""
         for cells in self.rows:
@@ -63,7 +61,7 @@ class Table:
                     add_cell(row, Element("tc"), columns, "continue")
                 else:
                     cell = waiting.pop() if waiting else Cell()
-                    columns, rows = cell.columns or width, cell.rows
+                    columns, rows = cell.columns, cell.rows
                     add_cell(row, cell.element, columns, "restart")
                 if rows > 1:
                     below[column] = Cell(columns=columns, rows=rows - 1)

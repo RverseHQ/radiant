@@ -16,7 +16,7 @@ VOID = {"area", "base", "br", "col", "embed", "frame", "hr", "img", "input", "li
 HEADINGS = {f"h{n}": str(n - 1) for n in range(1, 7)}
 """标题标签和它的大纲级别"""
 
-CELLS = {"td", "th", "caption"}
+CELLS = {"td", "th"}
 ROWS = {"tr", *CELLS}
 """表格里的标签, 没写结尾时到下一个同类的开始为止"""
 
@@ -238,15 +238,13 @@ class Builder:
         self.start_part(attributes.get("id", ""), settings)
 
     def start_row_or_cell(self, tag: str, attributes: dict[str, str], table: Table) -> None:
-        """表格的一行、一格, 或占满一行的表题"""
+        """表格的一行或一格"""
 
         if tag == "tr":
             table.start_row()
-            return
-        if tag == "caption":
-            table.rows.append([])
-        columns = 0 if tag == "caption" else min(to_number(attributes.get("colspan", "")), COLUMNS) or 1
-        self.top.place = table.start_cell(columns, to_number(attributes.get("rowspan", "")) or 1)
+        else:
+            columns = min(to_number(attributes.get("colspan", "")), COLUMNS) or 1
+            self.top.place = table.start_cell(columns, to_number(attributes.get("rowspan", "")) or 1)
 
     def item_list(self, value: str) -> str:
         """li 所在的列表, value 是它改从几开始数。没有写在列表里的画成圆点"""
