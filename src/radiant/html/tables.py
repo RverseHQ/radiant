@@ -1,5 +1,9 @@
 from dataclasses import dataclass, field
+from functools import cache
 from xml.etree.ElementTree import Element, SubElement
+
+COLUMNS = 63
+"""Word 的表格最多这么多列"""
 
 
 @dataclass
@@ -52,21 +56,28 @@ class Table:
             while waiting or max(above, default=-1) >= column:
                 if column in above:
                     columns, rows = above[column].columns, above[column].rows
-                    add_cell(row, Element("tc"), columns, "continue")
+                    row.append(covered(columns))
                 else:
                     cell = waiting.pop() if waiting else Cell()
                     columns, rows = cell.columns, cell.rows
-                    add_cell(row, cell.element, columns, "restart")
-                if rows > 1:
+                    row.append(merge(cell.element, columns, "restart"))
+                if rows > 1 and column < COLUMNS:
                     below[column] = Cell(columns=columns, rows=rows - 1)
                 column += columns
             above = below
 
 
-def add_cell(row: Element, cell: Element, columns: int, merge: str) -> None:
-    """放下一格, merge 说明它是合并的开头还是被上面的格盖住"""
+def merge(cell: Element, columns: int, kind: str) -> Element:
+    """写上一格占几列, kind 说明它是合并的开头还是被上面的格盖住"""
 
     about = SubElement(cell, "tcPr")
     SubElement(about, "gridSpan", val=str(columns))
-    SubElement(about, "vMerge", val=merge)
-    row.append(cell)
+    SubElement(about, "vMerge", val=kind)
+    return cell
+
+
+@cache
+def covered(columns: int) -> Element:
+    """被上面的格盖住的一格, 大家共用, 不然几个字节的一行就有几十格"""
+
+    return merge(Element("tc"), columns, "continue")

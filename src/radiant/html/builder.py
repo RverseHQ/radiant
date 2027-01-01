@@ -5,7 +5,7 @@ from radiant.forms import read_form
 from radiant.html.css import Settings, Sheet, plain
 from radiant.html.lists import Lists
 from radiant.html.look import Look
-from radiant.html.tables import Table
+from radiant.html.tables import COLUMNS, Table
 from radiant.html.tags import Tag, split
 from radiant.html.writer import Open, Writer
 
@@ -48,9 +48,6 @@ FIELD_MARKS = {"field-begin": "begin", "field-separator": "separate", "field-end
 BRACKETED = "d", "dPr", "begChr", "sepChr", "endChr", "nary", "naryPr", "chr", "sub", "sup", "e"
 FORMULA: dict[str, str] = {f"m:{name}".lower(): name for name in BRACKETED}
 """公式里带括号或求和号的部分, 和里面的东西"""
-
-COLUMNS = 63
-"""Word 的表格最多这么多列"""
 
 
 class Builder:

@@ -2,10 +2,13 @@ from collections import defaultdict
 from functools import cache
 from xml.etree.ElementTree import Element
 
-from radiant.markdown import BR, IMAGE, MARKUP, NOTE, inline, write_table
+from radiant.markdown import BR, IMAGE, MARKUP, NOTE, check_size, inline, write_table
 from radiant.package import Package
 from radiant.xlsx.book import Book, plain, rich
 from radiant.xlsx.drawings import Area, read_drawings
+
+LAST_COLUMN = 1 << 14
+"""Excel 最多有这么多列"""
 
 type Place = tuple[int, int]
 """第几行第几列, 都从 1 数"""
@@ -40,7 +43,7 @@ class Sheet:
         self.hidden_columns: set[int] = set()
         for column in self.root.iter("col"):
             if _is_hidden(column, "width"):
-                self.hidden_columns.update(range(int(column.attrib["min"]), int(column.attrib["max"]) + 1))
+                self.hidden_columns.update(range(int(column.attrib["min"]), min(int(column.attrib["max"]), LAST_COLUMN) + 1))
         self.cells: dict[Place, str] = {}
         """每一格看到的字, 隐藏的也在"""
 
@@ -131,6 +134,7 @@ class Sheet:
             return []
 
         columns = sorted({column for cells in rows.values() for column in cells})
+        check_size(len(rows), len(columns))
         header = ["行", *map(_letters, columns)]
         return [write_table([header, *([str(row), *(cells.get(c, "") for c in columns)] for row, cells in rows.items())])]
 

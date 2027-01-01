@@ -1,5 +1,7 @@
 import re
 
+from radiant.errors import DamagedError
+
 BR, IMAGE, STRIKE, STRIKE_END, NOTE = "\x01", "\x02", "\x03", "\x04", "\x05"
 """标记的占位符。XML 里不可能出现这些字符, 所以能和原文分开转义, 最后才换成 Markdown"""
 
@@ -14,6 +16,10 @@ INLINE_MARKUP = re.compile(
 
 LINE_MARKUP = re.compile(r"(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|-(?=-+$))")
 """原文里在行首会被读成标题、引用、列表或分隔线的字"""
+
+
+MOST_CELLS = 20_000_000
+"""一张表格最多这么多格, 空的也算。正常的表格远远用不到, 而几个字节就能说出有十亿列"""
 
 
 def strike_out(text: str) -> str:
@@ -48,10 +54,18 @@ def escape_start(line: str) -> str:
     return escape(markup) + line[markup.end() :] if markup else line
 
 
+def check_size(rows: int, columns: int) -> None:
+    """表格大得离谱就不读了"""
+
+    if rows * columns > MOST_CELLS:
+        raise DamagedError("表格太大")
+
+
 def write_table(rows: list[list[str]]) -> str:
     """Markdown 表格, 第一行当表头, 短的行用空格子补齐"""
 
     width = max(len(row) for row in rows)
+    check_size(len(rows), width)
     lines = []
     for row in rows:
         cells = [cell.replace("|", "\\|") for cell in row] + [""] * (width - len(row))

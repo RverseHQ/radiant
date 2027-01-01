@@ -11,7 +11,7 @@ from radiant.docx.numbering import Numbering
 from radiant.docx.powers import powers, raise_up
 from radiant.docx.runs import character, contents, runs, settings
 from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
-from radiant.markdown import capitals, escape_start, inline, strike_out, write_table
+from radiant.markdown import capitals, check_size, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
 from radiant.symbols import standard
 
@@ -151,12 +151,14 @@ class Reader:
         merged: set[tuple[int, int]] = set()  # 上一行里上下合并的格, 从第几列起占几列
         for row in blocks(table):
             column = int(value(row, "trPr/gridBefore") or 0)
+            check_size(len(rows) + 1, column)
             cells = [""] * (column - bisect_left(slivers, column))
             above, merged = merged, set()
             beside = False  # 左边的格是不是左右合并的
             for cell in blocks(row):
                 place = column, int(value(cell, "tcPr/gridSpan") or 1)
                 column += place[1]
+                check_size(len(rows) + 1, column)
                 down, across = find(cell, "tcPr/vMerge"), find(cell, "tcPr/hMerge")
                 # 说是并进了别的格, 那边却没有能并的, 就还看得见
                 covered = (continues(down) and place in above) or (continues(across) and beside)
