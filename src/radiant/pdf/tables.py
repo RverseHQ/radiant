@@ -79,8 +79,8 @@ def read_items(page: Page, number: int) -> list[Item]:
     grids = read_grids(page.rules)
     grids = sorted([*grids, *read_ruled(page.rules, page.characters, grids)], key=lambda grid: grid.box.width * grid.box.height)
 
-    characters: dict[Cell | None, list[Character]] = {}
-    for c in page.characters:
+    characters: dict[Cell | None, list[Character]] = {} if grids else {None: page.characters}
+    for c in page.characters if grids else []:
         # 行末的标点可以伸到边线外面, 看它从哪里开始
         place = Box(c.left, c.bottom, c.left + THIN, c.top) if c.text in CLOSING else c
         characters.setdefault(_innermost(grids, place), []).append(c)

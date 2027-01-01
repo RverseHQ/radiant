@@ -30,14 +30,14 @@ class Watermarks:
     def lift(self, page: Page, number: int) -> None:
         """从第几页上揭下水印"""
 
-        styles = {c.style for c in page.characters}
-        unusual = _unusual(page, styles)
+        unusual = _unusual(Counter(c.style for c in page.characters if not c.text.isspace()))
         self.known |= {style for style in unusual if _is_over_body(style, page)}
         # 先揭斜的, 剩下的是横着竖着的, 比如装订线旁边的字
-        marks = [c for c in page.tilted + page.characters if c.style.angle % 90 or c.style.translucent or c.style in self.known]
-        lifted = {id(c) for c in marks}
-        page.characters = [c for c in page.characters if id(c) not in lifted]
-        sideways = [c for c in page.tilted if id(c) not in lifted]
+        styles = {c.style for c in page.tilted + page.characters}
+        lifted = {style for style in styles if style.angle % 90 or style.translucent or style in self.known}
+        marks = [c for c in page.tilted + page.characters if c.style in lifted] if lifted else []
+        page.characters = [c for c in page.characters if c.style not in lifted] if lifted else page.characters
+        sideways = [c for c in page.tilted if c.style not in lifted]
         lines = _read_marks(marks, number) + read_lines(sideways, number)
 
         pictures = visible_pictures(page)
@@ -70,10 +70,12 @@ class Watermarks:
         return list(fresh.values())
 
 
-def _unusual(page: Page, styles: set[Style]) -> set[Style]:
+def _unusual(styles: Counter[Style]) -> set[Style]:
     """浅色的和特别大的字"""
 
-    sizes = Counter(c.style.size for c in page.characters if not c.style.pale and not c.text.isspace())
+    sizes: Counter[float] = Counter()
+    for style, count in styles.items():
+        sizes[style.size] += 0 if style.pale else count
     usual = max(sizes, key=lambda size: sizes[size], default=0)
     return {style for style in styles if style.pale or style.size >= 3 * usual}
 
