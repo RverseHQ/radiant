@@ -17,8 +17,8 @@ from radiant.pdf.spread import stitch
 from radiant.pdf.tables import Item, Table, lines_in, read_items
 from radiant.pdf.watermarks import Watermarks
 
-BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
-"""项目符号, 认不出的图形在开头也是"""
+BULLET = re.compile(rf"^[•●⚫◆▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
+"""项目符号, 认不出的图形在开头也是。■ 不算, 旁边往往有 □, 是勾选的意思"""
 
 WRITTEN = {pdfium.FPDF_ANNOT_FREETEXT, pdfium.FPDF_ANNOT_STAMP, pdfium.FPDF_ANNOT_WIDGET}
 """写着字或者盖着图的批注"""
