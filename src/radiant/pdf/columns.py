@@ -83,17 +83,30 @@ def _split(band: list[Row], place: tuple[float, ...]) -> list[Area]:
 
     parts = _cut(band)
     full = [_full(part) for part in parts]
-    if len(parts) == 1 or not any(map(_is_article, parts, full)):
+    is_apart = _is_apart(parts)
+    if len(parts) == 1 or not is_apart and not any(map(_is_article, parts, full)):
         return []
 
     columns: list[Area] = []
     for part, lengths in zip(parts, full):
         box = _around(part, band, place)
         inner = read_columns(part, box.place)
-        if not inner and len(lengths) < ROWS:
+        if not inner and not is_apart and len(lengths) < ROWS:
             return []
         columns += [*inner, box]
     return columns
+
+
+def _is_apart(parts: list[list[Row]]) -> bool:
+    """并排的几块各写各的, 行和行高低对不上. 表格和并排的落款, 左右是一行一行对齐的"""
+
+    for left, right in pairwise(parts):
+        top, bottom = min(left[0][0].middle, right[0][0].middle), max(left[-1][0].middle, right[-1][0].middle)
+        beside = [[row[0].middle for row in part if bottom <= row[0].middle <= top] for part in (left, right)]
+        level = sum(any(abs(a - b) < 1 for b in beside[1]) for a in beside[0])
+        if min(map(len, beside)) < ROWS or level * 3 > min(map(len, beside)):
+            return False
+    return True
 
 
 def _around(rows: list[Row], band: list[Row] | None = None, place: tuple[float, ...] = ()) -> Area:
