@@ -56,13 +56,15 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
         return abs(line.left - x) < size / 2
 
     is_resized = abs(size - line.style.size) >= 1
-    if len(paragraph) > 1 and starts_at(last.left) or line.left < first.left - size / 2:
-        return last.is_unfinished and (is_full or not is_resized) or not line.is_labeled and not is_resized
+    is_outdented = line.left < first.left - size / 2
+    if is_outdented or len(paragraph) > 1 and starts_at(last.left):
+        is_labeled = line.is_numbered if is_outdented else line.is_labeled  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
+        return last.is_unfinished and (is_full or not is_resized) or not is_labeled and not is_resized
     if line.is_labeled or is_resized or not last.is_unfinished:
         return False
     is_centered = abs(last.left + last.right - line.left - line.right) < 2 * EVEN
     return (
-        starts_at(first.left) or starts_at(first.hanging) or is_centered or is_full and line.left < first.left + INDENT * size
+        starts_at(first.left) and (is_full or first.left < layout.left + size) or starts_at(first.hanging) or is_centered or is_full and line.left < first.left + INDENT * size
     )
 
 
