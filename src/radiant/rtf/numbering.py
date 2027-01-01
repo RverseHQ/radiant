@@ -1,9 +1,9 @@
-from collections.abc import Mapping
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.doc.numbering import FORMATS
 from radiant.rtf.fonts import Fonts
 from radiant.rtf.groups import Group, children, numbers
+from radiant.translation import add_level, add_list
 
 OLD_FORMATS = {
     "pnlvlblt": "bullet",
@@ -43,7 +43,9 @@ class Numbering:
             if str(about.get("listid")) not in series:
                 continue
 
-            element = self.add_list(str(about.get("ls", 0)), str(about.get("listid", 0)))
+            name = str(about.get("ls", 0))
+            self.names.add(name)
+            element = add_list(self.root, name, str(about["listid"]))
             for depth, change in enumerate(children(item, "lfolevel")):
                 levels = children(change, "listlevel")
                 override = SubElement(element, "lvlOverride", ilvl=str(depth))
@@ -52,14 +54,6 @@ class Numbering:
                 if "listoverridestartat" in numbers(change):  # 格式也换了的话, 从几开始写在新格式里
                     starts = [numbers(place).get("levelstartat") for place in (change, *levels)]
                     SubElement(override, "startOverride", val=str(next(filter(None, starts), 0)))
-
-    def add_list(self, name: str, series: str) -> Element:
-        """一个列表"""
-
-        self.names.add(name)
-        element = SubElement(self.root, "num", numId=name)
-        SubElement(element, "abstractNumId", val=series)
-        return element
 
     def old_list(self, group: Group, fonts: Fonts) -> str:
         """老式编号没有列表, 每段都写着自己的格式。返回这一段算在哪个列表里, 不显示编号的是空的"""
@@ -75,20 +69,13 @@ class Numbering:
             return self.old[1]
 
         name = f"old {len(self.root)}"
-        self.add_list(name, name)
+        self.names.add(name)
+        add_list(self.root, name, name)
         series = SubElement(self.root, "abstractNum", abstractNumId=name)
         add_level(series, 0, {"start": about.get("pnstart", 0), "numFmt": format, "lvlText": f"{before}%1{after}"})
         if format != "bullet":  # 中间夹着项目符号不影响数数
             self.old = look, name
         return name
-
-
-def add_level(parent: Element, depth: int, details: Mapping[str, object]) -> None:
-    """一级编号的格式"""
-
-    level = SubElement(parent, "lvl", ilvl=str(depth))
-    for name, value in details.items():
-        SubElement(level, name, val=str(value))
 
 
 def read_level(group: Group, fonts: Fonts) -> dict[str, object]:

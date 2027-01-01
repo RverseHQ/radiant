@@ -2,6 +2,7 @@ import re
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.html.css import Settings, Sheet, plain
+from radiant.translation import add_level, add_list
 
 FORMATS = {
     "a": "lowerLetter",
@@ -40,18 +41,19 @@ class Lists:
         """加一个 ol 或 ul, 返回列表的编号"""
 
         series = str(len(self.root))
-        level = SubElement(SubElement(self.root, "abstractNum", abstractNumId=series), "lvl", ilvl="0")
-        SubElement(level, "numFmt", val="bullet" if tag == "ul" else FORMATS.get(format, "decimal"))
-        SubElement(level, "lvlText", val="%1.")
-        SubElement(level, "start", val=start if start.isdecimal() and int(start) else "1")
+        details = {
+            "start": start if start.isdecimal() and int(start) else "1",
+            "numFmt": "bullet" if tag == "ul" else FORMATS.get(format, "decimal"),
+            "lvlText": "%1.",
+        }
+        add_level(SubElement(self.root, "abstractNum", abstractNumId=series), 0, details)
         return self.add(series)
 
     def add(self, series: str, start: str = "") -> str:
         """加一个引用某个系列的列表, 可以指定重新从几开始"""
 
         name = str(len(self.root))
-        item = SubElement(self.root, "num", numId=name)
-        SubElement(item, "abstractNumId", val=series)
+        item = add_list(self.root, name, series)
         if start:
             SubElement(SubElement(item, "lvlOverride", ilvl="0"), "startOverride", val=start)
         return name
@@ -75,7 +77,7 @@ class Lists:
                 self.names[series, ""] = str(len(self.root))
                 parent = SubElement(self.root, "abstractNum", abstractNumId=self.names[series, ""])
                 for level in DEPTHS:
-                    add_level(parent, self.settings(series, level), level)
+                    add_level(parent, level, read_level(self.settings(series, level), level))
             self.names[series, name] = self.add(self.names[series, ""])
             if not is_first:
                 self.override(self.root[-1], series, name)
@@ -93,28 +95,29 @@ class Lists:
             own = self.settings(series, depth, name)
             level = SubElement(item, "lvlOverride", ilvl=str(depth))
             if "mso-level-text" in own:
-                add_level(level, own, depth)
+                add_level(level, depth, read_level(own, depth))
             elif (first := start(own or self.settings(series, depth))) != "0":
                 SubElement(level, "startOverride", val=first)
 
 
-def add_level(parent: Element, settings: Settings, depth: int) -> None:
+def read_level(settings: Settings, depth: int) -> dict[str, object]:
     """一级编号的格式"""
 
-    level = SubElement(parent, "lvl", ilvl=str(depth))
     format = settings.get("mso-level-number-format", "decimal")
     first, *rest = format.split("-")
-    SubElement(level, "numFmt", val=FORMATS.get(format, first + "".join(map(str.capitalize, rest))))
-    SubElement(level, "lvlText", val=plain(settings.get("mso-level-text", f"%{depth + 1}.")))
-    SubElement(level, "start", val=start(settings))
-    SubElement(level, "suff", val="nothing" if settings.get("mso-level-suffix") == "none" else "tab")
+    details: dict[str, object] = {
+        "start": start(settings),
+        "numFmt": FORMATS.get(format, first + "".join(map(str.capitalize, rest))),
+        "lvlText": plain(settings.get("mso-level-text", f"%{depth + 1}.")),
+        "suff": "nothing" if settings.get("mso-level-suffix") == "none" else "tab",
+    }
     if settings.get("mso-level-legal-format") == "yes":
-        SubElement(level, "isLgl")
+        details["isLgl"] = 1
     if settings.get("mso-level-numbering") == "continue":
-        SubElement(level, "lvlRestart", val="0")
+        details["lvlRestart"] = 0
     elif "mso-level-reset-level" in settings:
-        after = int(settings["mso-level-reset-level"].removeprefix("level")) - 1  # Word 写的比 docx 里的多一
-        SubElement(level, "lvlRestart", val=str(after))
+        details["lvlRestart"] = int(settings["mso-level-reset-level"].removeprefix("level")) - 1  # Word 写的比 docx 里的多一
+    return details
 
 
 def start(settings: Settings) -> str:
