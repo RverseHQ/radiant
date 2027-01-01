@@ -7,6 +7,7 @@ from zipfile import BadZipFile, ZipFile
 from radiant import doc, docx, html, rtf, xlsx
 from radiant.docx import word2003
 from radiant.errors import DamagedError, UnsupportedError
+from radiant.html.charset import decode
 from radiant.markdown import escape_start, inline
 from radiant.package import Package, parse_xml
 
@@ -32,6 +33,7 @@ XML = re.compile(rb"\s*(?:<[?!][^>]*>\s*)*<(?:[\w.-]+:)?(package|wordDocument)\b
 """写成一个 XML 文件的 Word 文档的开头: 前者把各部件原样拼在一起, 后者是 Word 2003 的格式"""
 
 CHINESE_XML = re.compile(rb"""<\?xml[^>]*encoding=["'](?:gbk|gb2312|gb18030)["'][^>]*>""", re.IGNORECASE)
+"""声明成中文编码的 XML 的开头"""
 
 HTML = re.compile(
     rb"\s*(?:<\?xml[^>]*>\s*(?=<!doctype html|<html)|(?=<[a-z!]))(?s:.*)<(?:!doctype html|html|head|body|table|script)\b",
@@ -68,17 +70,24 @@ def read(data: bytes) -> str:
     if MHTML.match(head):
         return html.read_mhtml(data)
 
+    return read_package(unzip(data))
+
+
+def unzip(data: bytes) -> Package:
+    """打开一个压缩包, 嵌在正文里的整份文件先读成 Markdown"""
+
     try:
         archive = ZipFile(BytesIO(data))
     except BadZipFile as e:
         if data.startswith(ZIP):
             raise DamagedError("文件损坏或不完整") from e
         raise UnsupportedError("不是 Office 文件或 PDF") from e
+
     package = Package(archive.NameToInfo, lambda path: parse_xml(archive.read(path)))
     chunks = {name: path for name, (kind, path) in package.linked.items() if kind == "aFChunk"}
     for element in package.root.iter("altChunk") if chunks else ():
         element.text = read_chunk(archive.read(chunks[element.attrib["id"]]))
-    return read_package(package)
+    return package
 
 
 def read_chunk(data: bytes) -> str:
@@ -87,11 +96,7 @@ def read_chunk(data: bytes) -> str:
     try:
         return read(data)
     except UnsupportedError:
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("gb18030", "replace")
-        return "\n\n".join(escape_start(inline(line)) for line in text.splitlines())
+        return "\n\n".join(escape_start(inline(line)) for line in decode(data).splitlines())
 
 
 def read_package(package: Package) -> str:
