@@ -118,16 +118,16 @@ def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
 
 
 def _is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -> bool:
-    """一行是不是被分页拆成了两半: 后一半顶多一格有字, 又不是行头, 或者有字的格都接着前一半的话"""
+    """一行是不是被分页拆成了两半: 后一半没有行头, 又顶多一格有字, 或者有字的格都接着前一半的话"""
 
     uppers = _bottom_row(above)
-    if not _is_aligned(uppers, lowers):
+    has_head = len(lowers) > 1 and below.cells[lowers[0]]
+    if not _is_aligned(uppers, lowers) or has_head:
         return False
 
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
     is_merged = len({cell.row for cell in uppers}) > 1  # 竖着合并的行头, 下面几行本来就空着
-    is_headless = len(lowers) == 1 or not below.cells[lowers[0]] and not is_merged
-    return len(pairs) <= 1 and is_headless or all(a and _reads_on(a, b, layouts) for a, b in pairs)
+    return len(pairs) <= 1 and not is_merged or all(a and _reads_on(a, b, layouts) for a, b in pairs)
 
 
 def _reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
