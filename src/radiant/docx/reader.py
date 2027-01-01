@@ -280,7 +280,7 @@ def find_slivers(table: Element) -> list[int]:
 
     grid = table.find("tblGrid")
     columns = [] if grid is None else grid.findall("gridCol")
-    return [n for n, column in enumerate(columns) if int(column.get("w", SLIVER)) < SLIVER]
+    return [n for n, column in enumerate(columns) if float(column.get("w", SLIVER)) < SLIVER]  # 有的软件写成小数
 
 
 def continues(merge: Element | None) -> bool:
