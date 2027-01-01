@@ -1,8 +1,9 @@
 import re
 import struct
 from functools import cached_property
+from typing import ClassVar
 
-from radiant.doc.binary import number, split_places, strings
+from radiant.doc.binary import number, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
 from radiant.doc.styles import HEADINGS, TITLE
@@ -21,9 +22,6 @@ SPECIAL = 1 << 9
 NO_BASE = 0xFFF
 """不继承别的样式"""
 
-SECTION = 6
-"""每一节附带几个字节"""
-
 MARK = re.compile("[\r\x07][\n\x07]")
 """段落和格子的结尾, 那时占两个字"""
 
@@ -32,6 +30,7 @@ class Text2(Text95):
     """Word 1 和 2 存的文件, 比 Word 95 的更短更少, 样式只看是不是标题"""
 
     TABLE_ENTRY = 6
+    DETAILS: ClassVar = Text95.DETAILS | {"sections": 6}
     PIECES_HEAD = 3
     PARAGRAPH_ENTRY = 1
 
@@ -44,11 +43,6 @@ class Text2(Text95):
 
         start, size = struct.unpack_from("<IH", self.main, 88 + n * self.TABLE_ENTRY)
         return start, number(self.main[start : start + 2]) if name == "fonts" else size  # 字体表的长度有时只写在自己开头
-
-    def places(self, name: str) -> tuple[tuple[int, ...], list[bytes]]:
-        """一张表里的各个位置, 和相邻两个位置之间附带的内容"""
-
-        return split_places(self.table(name), SECTION) if name == "sections" else super().places(name)
 
     def read_section(self, end: int, about: bytes) -> Settings:
         """一节的设置, 前面一个字节是长度"""

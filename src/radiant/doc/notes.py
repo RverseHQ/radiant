@@ -17,8 +17,8 @@ def read_notes(kind: str, text: Text, stories: Stories) -> Element:
     for n, (mark, about, place) in enumerate(zip(*text.places(f"{MARKS[kind]}_marks"), text.ranges(kind))):
         note = SubElement(root, "note", id=str(n))
         if kind == "comments":
-            note.set("author", authors[number(about[20:22])])
-            mark = min(mark, range_ends.get(about[26:], mark))
+            note.set("author", authors[number(about[text.AUTHOR_AT :][:2])])
+            mark = min(mark, range_ends.get(about[-4:], mark))
         stories.anchor(mark, Element(f"{MARKS[kind]}Reference", id=str(n)))
         stories.fill(note, *place)
     return root

@@ -3,7 +3,7 @@ from bisect import bisect_right
 from collections.abc import Iterator
 from functools import cached_property
 from itertools import accumulate, islice, pairwise
-from typing import Any, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 from radiant.doc.binary import block, blocks, number, split_places, strings
 from radiant.doc.drawings import drawings
@@ -93,6 +93,10 @@ class Text:
     """样式的名字一个字占几个字节, 前面的长度和后面的 0 也各占这么多"""
     PARAGRAPH_ENTRY = 13
     """一页里每个段落占几个字节, 第一个是设置在哪里, 其余的没用"""
+    AUTHOR_AT = 20
+    """每个批注标记附带的内容里, 从哪里起写着是第几个人写的"""
+    DETAILS: ClassVar[dict[str, int]] = {}
+    """这一版里附带的内容和 TABLES 写的不一样长的表"""
 
     def __init__(self, files: dict[str, bytes]) -> None:
         self.main = files["worddocument"]
@@ -122,7 +126,7 @@ class Text:
     def places(self, name: str) -> tuple[tuple[int, ...], list[bytes]]:
         """一张表里的各个位置, 和相邻两个位置之间附带的内容"""
 
-        return split_places(self.table(name), TABLES[name][1])
+        return split_places(self.table(name), self.DETAILS.get(name, TABLES[name][1]))
 
     def ranges(self, name: str) -> list[tuple[int, int]]:
         """某一部分里的每一条, 比如每条脚注, 从哪里到哪里, 不算看不见的收尾段落"""

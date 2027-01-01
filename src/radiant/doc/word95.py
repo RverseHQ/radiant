@@ -3,8 +3,9 @@ import struct
 from bisect import bisect_right
 from collections.abc import Iterator
 from functools import cached_property
+from typing import ClassVar
 
-from radiant.doc.binary import number, split_places, strings
+from radiant.doc.binary import number, strings
 from radiant.doc.settings import STYLE, Settings, read_settings
 from radiant.doc.settings95 import modern_settings
 from radiant.doc.text import PAGE, TABLES, Piece, Text
@@ -14,17 +15,6 @@ LATER = {"comment_range_names", "comment_ranges", "comment_range_ends"}
 
 MOVED = {"drawing_marks": 38, "margin_drawing_marks": 39}
 """在文件头里换过位置的表"""
-
-DETAILS = {
-    "characters": 2,
-    "paragraphs": 2,
-    "comment_marks": 20,
-    "drawing_marks": 6,
-    "margin_drawing_marks": 6,
-    "boxes": 0,
-    "margin_boxes": 0,
-}
-"""这几张表每个位置附带的内容和现在不一样长"""
 
 WESTERN = "cp1252"
 """西文的编码"""
@@ -62,6 +52,16 @@ class Text95(Text):
     """文件头里一张表的位置和长度占几个字节"""
     NAME_WIDTH = 1
     PARAGRAPH_ENTRY = 7
+    AUTHOR_AT = 10
+    DETAILS: ClassVar = {
+        "characters": 2,
+        "paragraphs": 2,
+        "comment_marks": 20,
+        "drawing_marks": 6,
+        "margin_drawing_marks": 6,
+        "boxes": 0,
+        "margin_boxes": 0,
+    }
 
     def __init__(self, files: dict[str, bytes]) -> None:
         main = files["worddocument"]
@@ -76,14 +76,6 @@ class Text95(Text):
             return 0, 0
         n = MOVED.get(name, TABLES[name][0])
         return struct.unpack_from("<2I", self.main, 88 + n * self.TABLE_ENTRY + (10 if n >= 38 else 0))
-
-    def places(self, name: str) -> tuple[tuple[int, ...], list[bytes]]:
-        """一张表里的各个位置, 和相邻两个位置之间附带的内容"""
-
-        starts, details = split_places(self.table(name), DETAILS.get(name, TABLES[name][1]))
-        if name == "comment_marks":
-            details = [bytes(10) + detail for detail in details]  # 开头的缩写后来加长了 10 个字节
-        return starts, details
 
     def drawings(self) -> dict[int, list[int]]:
         """全部图形, 只写着各有几个文本框, 框依次分给它们。图形的编号就是它存的位置"""
