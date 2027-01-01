@@ -64,8 +64,8 @@ def _walk(holder: Handle, count: Callable, get: Callable, group: Group, is_moved
 def is_artifact(handle: Handle) -> bool:
     """文件自己说它不是正文, 是页眉、页脚、页码或水印"""
 
-    name, length = (pdfium.FPDF_WCHAR * 16)(), ctypes.c_ulong()
     for i in range(pdfium.FPDFPageObj_CountMarks(handle)):
+        name, length = (pdfium.FPDF_WCHAR * 16)(), ctypes.c_ulong()
         pdfium.FPDFPageObjMark_GetName(pdfium.FPDFPageObj_GetMark(handle, i), name, ctypes.sizeof(name), length)
         if bytes(name).startswith("Artifact\0".encode("utf-16-le")):
             return True

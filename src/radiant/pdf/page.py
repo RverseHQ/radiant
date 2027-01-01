@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from functools import cache
+from functools import cache, lru_cache
 from itertools import pairwise
 from typing import NamedTuple
 from unicodedata import category, normalize
@@ -203,7 +203,7 @@ def _characters(
         if source not in styles:  # 一次画出来的字样子都相同
             styles[source] = _style(textpage, i, *inks.get(source, (BLACK, False)))
         style = styles[source]
-        if not sight.is_certain(source) and not sight.shows(source, Box(left, bottom, right, top)):
+        if source in sight.doubtful and not sight.shows(source, Box(left, bottom, right, top)):
             continue
         # 有的字体把自己的高度说错了, 所以只信基线。一次画出来的字底边没动, 基线也就没动
         if (source, bottom) != last_level:
@@ -279,12 +279,12 @@ def _is_blank(textpage: ctypes._Pointer, i: int) -> bool:
 
 
 def _font_name(name: bytes) -> str:
-    """该用 UTF-8, 但不少中文软件直接写 GBK"""
+    """去掉前面的编号。该用 UTF-8, 但不少中文软件直接写 GBK"""
 
     try:
-        return name.decode()
+        return SUBSET.sub("", name.decode())
     except UnicodeDecodeError:
-        return name.decode("gb18030", "replace")
+        return SUBSET.sub("", name.decode("gb18030", "replace"))
 
 
 def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style:
@@ -297,16 +297,23 @@ def _style(textpage: ctypes._Pointer, i: int, ink: Ink, artifact: bool) -> Style
     text = pdfium.FPDFText_GetTextObject(textpage, i)
     if name.value.startswith(ANONYMOUS):
         pdfium.FPDFFont_GetFamilyName(pdfium.FPDFTextObj_GetFont(text), name, 128)
-    font = SUBSET.sub("", _font_name(name.value))
     mode = pdfium.FPDFTextObj_GetTextRenderMode(text)
     size = pdfium.FPDFText_GetFontSize(textpage, i)
+    return _look(size, matrix.a, matrix.b, matrix.c, matrix.d, name.value, mode, ink, artifact)
+
+
+@lru_cache(1 << 12)
+def _look(size: float, a: float, b: float, c: float, d: float, name: bytes, mode: int, ink: Ink, artifact: bool) -> Style:
+    """画法说明的样子。有的文件一次只画一个字, 但样子就那么几种"""
+
+    font = _font_name(name)
     return Style(
-        size=round(abs(size) * math.hypot(matrix.c, matrix.d), 1),
+        size=round(abs(size) * math.hypot(c, d), 1),
         font=font,
         # 字体没有粗体时, Word 靠描边加粗
         bold=mode == pdfium.FPDF_TEXTRENDERMODE_FILL_STROKE or "Bold" in font,
         # 字号可以是负的, 那就又倒过来一次
-        angle=round(math.degrees(math.atan2(matrix.b * size, matrix.a * size))) % 360,
+        angle=round(math.degrees(math.atan2(b * size, a * size))) % 360,
         invisible=mode == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE,
         translucent=ink.is_translucent,
         pale=ink.is_pale,
