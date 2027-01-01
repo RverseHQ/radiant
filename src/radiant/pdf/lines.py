@@ -33,6 +33,9 @@ LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 UNREADABLE = re.compile(f"{UNKNOWN}[{UNKNOWN} ]*{UNKNOWN}")
 """一串认不出的字"""
 
+BOLD_SHIFT = 0.12
+"""字体没有粗体时把字错开这么多再画一遍, 单位是字"""
+
 SENTENCE_END = "。！？"
 """一句话的结尾"""
 
@@ -91,7 +94,7 @@ def read_lines(characters: list[Character], number: int, cell: Cell | None = Non
     """第几页的一处地方从上到下的各行, 分栏的一栏一栏读"""
 
     rows = _rows(characters)
-    inked = [sorted((c for c in row if not c.text.isspace()), key=lambda c: c.left) for row in rows]
+    inked = [sorted((c for string in row for c in string if not c.text.isspace()), key=lambda c: c.left) for row in rows]
     columns = [] if cell else read_columns(inked)
     if not cell:
         columns += read_blocks([row for row in inked if not column_at(columns, row[0])])
@@ -118,8 +121,8 @@ def alone(text: str, box: Box, number: int, content: int = 0) -> Line:
     return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True, content)
 
 
-def _rows(characters: list[Character]) -> list[list[Character]]:
-    """把高低差不多的字归成一行"""
+def _rows(characters: list[Character]) -> list[list[list[Character]]]:
+    """把高低差不多的几串字归成一行"""
 
     rows: list[list[list[Character]]] = []
     bases: list[Character] = []
@@ -132,8 +135,7 @@ def _rows(characters: list[Character]) -> list[list[Character]]:
         else:
             rows.append([string])
             bases.append(base)
-    drawn = [[c for string in row for c in string] for row in rows]
-    return [row for row in drawn if any(not c.text.isspace() for c in row)]
+    return [row for row in rows if any(not c.text.isspace() for string in row for c in string)]
 
 
 def _strings(characters: list[Character]) -> list[list[Character]]:
@@ -142,7 +144,7 @@ def _strings(characters: list[Character]) -> list[list[Character]]:
     strings: list[list[Character]] = []
     last = None
     for c in characters:
-        if last and abs(c.left - last.right) < max(c.style.size, last.style.size) * 0.3 and _is_beside(last, c):
+        if last and _is_beside(last, c):
             strings[-1].append(c)
         else:
             strings.append([c])
@@ -151,9 +153,10 @@ def _strings(characters: list[Character]) -> list[list[Character]]:
 
 
 def _is_beside(last: Character, c: Character) -> bool:
+    gap, size = abs(c.left - last.right), max(c.style.size, last.style.size)
     if c.style.size == last.style.size:
-        return c.bottom == last.bottom
-    return c.bottom < last.top and c.top > last.bottom
+        return gap < size * 0.1 and c.bottom == last.bottom
+    return gap < size * 0.3 and c.bottom < last.top and c.top > last.bottom
 
 
 def _base(string: list[Character]) -> Character:
@@ -168,18 +171,19 @@ def _is_level(some: Character, other: Character) -> bool:
     return some.bottom < other.middle < some.top and (other.bottom < some.middle < other.top or other.text == " ")
 
 
-def _visible(row: list[Character]) -> list[Character]:
+def _visible(strings: list[list[Character]]) -> list[Character]:
     """从左到右排好, 去掉空白和为了加粗错开一点重复画的字, 看得出的空格补在后一个字前面"""
 
     visible: list[Character] = []
     spaced: set[int] = set()
     """前面画了空格的字"""
-    for character in sorted(row, key=lambda c: c.left):
-        last = visible[-1] if visible else None
-        if character.text.isspace():
+    drawn: dict[str, list[Character]] = {}
+    for c in (c for string in sorted(strings, key=lambda string: string[0].left) for c in string):
+        if c.text.isspace():
             spaced.add(len(visible))
-        elif not last or character.text != last.text or character.left - last.left > character.width / 2:
-            visible.append(character)
+        elif not any(_is_again(c, other) for other in drawn.setdefault(c.text, [])):
+            drawn[c.text].append(c)
+            visible.append(c)
 
     wide = [is_wide(c.text[-1]) for c in visible]
     gaps = [(b.left - a.right, x + y) for (a, b), (x, y) in zip(pairwise(visible), pairwise(wide), strict=True)]
@@ -197,6 +201,13 @@ def _visible(row: list[Character]) -> list[Character]:
         if gap > usual + visible[i].style.size * (0.1 if is_drawn else least):
             visible[i] = replace(visible[i], text=" " + visible[i].text)
     return _raise_powers(visible)
+
+
+def _is_again(c: Character, other: Character) -> bool:
+    """同一个字重复画, 最多错开十分之一个字, 挨着写的两个一样的字至少隔五分之一"""
+
+    near = c.style.size * BOLD_SHIFT
+    return abs(c.left - other.left) < near and abs(c.bottom - other.bottom) < near / 2
 
 
 def _usual(gaps: list[float]) -> float:
@@ -218,8 +229,8 @@ def _raise_powers(row: list[Character]) -> list[Character]:
     return raised
 
 
-def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | None) -> Line:
-    row = _visible(drawn)
+def _line(strings: list[list[Character]], number: int, cell: Cell | None, area: Area | None) -> Line:
+    row = _visible(strings)
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
         left=row[0].left,
@@ -229,7 +240,7 @@ def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | N
         page=number,
         text=UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip(),
         style=styles.most_common(1)[0][0],
-        ends_in_space=any(c.text.isspace() and c.left > row[-1].left for c in drawn),
+        ends_in_space=any(c.text.isspace() and c.left > row[-1].left for string in strings for c in string),
         first_word=_first_word(row),
         hanging=_hanging(row),
         columns=[after.left for before, after in pairwise(row) if after.left - before.right > after.style.size],
