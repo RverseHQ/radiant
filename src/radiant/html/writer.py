@@ -33,12 +33,16 @@ class Open:
     is_frame: bool = False
     """是不是图文框"""
     unseen: bool = False
+    around: frozenset[str] = frozenset()
+    """它和外面各层都有哪些标签"""
     finish: Callable[[], None] | None = None
     """结束时要做的事"""
 
-    def inside(self, **changes: Any) -> Open:
+    def inside(self, tag: str, **changes: Any) -> Open:
         """里面一层标签, 没说的都和这一层一样。标准库的 replace 慢三倍"""
 
+        changes["tag"] = tag
+        changes["around"] = self.around if tag in self.around else self.around | {tag}
         changes.setdefault("finish", None)
         return Open(**self.__dict__ | changes)
 

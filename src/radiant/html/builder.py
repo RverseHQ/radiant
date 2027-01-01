@@ -1,4 +1,3 @@
-from collections.abc import Container
 from xml.etree.ElementTree import Element, SubElement
 
 from radiant.forms import read_form
@@ -48,6 +47,9 @@ FIELD_MARKS = {"field-begin": "begin", "field-separator": "separate", "field-end
 BRACKETED = "d", "dPr", "begChr", "sepChr", "endChr", "nary", "naryPr", "chr", "sub", "sup", "e"
 FORMULA: dict[str, str] = {f"m:{name}".lower(): name for name in BRACKETED}
 """公式里带括号或求和号的部分, 和里面的东西"""
+
+LARGEST = 65534
+"""网页里的数最大到这里, 和浏览器一样"""
 
 
 class Builder:
@@ -152,8 +154,11 @@ class Builder:
             while self.end(CELLS if tag in CELLS else ROWS, {"table"}):
                 pass
 
-    def end(self, tags: Container[str], walls: Container[str]) -> bool:
+    def end(self, tags: set[str], walls: set[str]) -> bool:
         """结束最近的一个标签和它里面的, 不越过 walls"""
+
+        if self.top.around.isdisjoint(tags):  # 有的网页几万个标签都没写结尾, 不能每次都从头找
+            return False
 
         for n in range(len(self.opens) - 1, 0, -1):
             tag = self.opens[n].tag
@@ -301,4 +306,4 @@ class Builder:
 def to_number(text: str) -> int:
     """只认整个都是数字的, 其他的 Word 当没写"""
 
-    return int(text) if text.isdecimal() else 0
+    return min(int(text[:9]), LARGEST) if text.isdecimal() else 0
