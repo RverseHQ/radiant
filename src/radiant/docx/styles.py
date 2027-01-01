@@ -42,8 +42,6 @@ class Styles:
         defaults = [style for style in root.findall("style[@type='paragraph']") if style.get("default") in ("1", "true", "on")]
         self.default = defaults[0].get("styleId") if defaults else None
         """没写样式的段落用的样式"""
-        self.switched_by_default = {setting.tag for setting in root.iterfind("docDefaults/rPrDefault/rPr/*") if switch(setting)}
-        """整份文档默认打开的开关"""
         self.headings = {
             name: int(heading[1]) - 1
             for name, style in self.styles.items()
@@ -54,8 +52,6 @@ class Styles:
         """查过的结果, 同样的设置会查上万次"""
         self.looks: dict[tuple[object, ...], Look] = {}
         """见过的各种样子, 一份文档里几千段字往往只有几种"""
-        self.switched: dict[tuple[str | None, str | None], set[str]] = {}
-        """run 的样式和段落的样式一起打开了哪些开关"""
 
     def inherit(self, style: str | None, path: str) -> Element | None:
         """样式里的设置, 自己没有就看它继承的样式"""
@@ -117,17 +113,9 @@ class Styles:
     def switches(self, own: dict[str, Element], style: str | None) -> set[str]:
         """打开了哪些开关设置, 自己写明的优先"""
 
-        styles = value(own.get("rStyle")), style
-        if styles not in self.switched:
-            on = self.switched_by_default & SWITCHES
-            for layer in styles:  # 文字的样式和段落的样式都改了默认的, 就又改回来
-                on = on ^ {name for name in SWITCHES if self.flips(layer, name)}
-            self.switched[styles] = on
+        by_run, by_paragraph = (
+            {name for name in SWITCHES if switch(self.inherit(layer, f"rPr/{name}"))}
+            for layer in (value(own.get("rStyle")), style)
+        )
         written = SWITCHES & own.keys()
-        return self.switched[styles] - written | {name for name in written if switch(own[name])}
-
-    def flips(self, style: str | None, name: str) -> bool:
-        """样式里的开关是不是和整份文档默认的相反"""
-
-        setting = self.inherit(style, f"rPr/{name}")
-        return setting is not None and switch(setting) != (name in self.switched_by_default)
+        return (by_run ^ by_paragraph) - written | {name for name in written if switch(own[name])}  # 两种样式都开就是关

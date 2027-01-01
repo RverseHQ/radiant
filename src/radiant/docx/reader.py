@@ -231,7 +231,7 @@ class Reader:
                 match element.tag:
                     case "fldChar" | "instrText" | "delInstrText":
                         shown = self.fields.read(element)
-                    case "t" | "delText" if self.fields.is_in_code():
+                    case "t" | "delText" if self.fields.codes and self.fields.is_in_code():
                         shown = self.fields.read(element)
                     case _ if "vanish" in switches:
                         pass
@@ -245,7 +245,8 @@ class Reader:
                             shown = capitals(shown)
                 if is_raised and shown:
                     shown = raise_up(shown)
-                shown = self.fields.keep(shown)
+                if self.fields.codes:
+                    shown = self.fields.keep(shown)
                 text += strike_out(shown) if struck else shown
         return text, boxes
 

@@ -35,25 +35,19 @@ class Fields:
         self.in_result: list[bool] = []
         """各层域是不是已经读到结果"""
 
-    def is_hiding(self) -> bool:
-        """现在读到的字是不是看不见"""
-
-        return any(self.codes)
-
     def is_in_code(self) -> bool:
         """现在读到的字是不是代码, 不管写在哪种元素里"""
 
-        return bool(self.in_result) and not self.in_result[-1]
+        return not self.in_result[-1]
 
     def keep(self, shown: str) -> str:
         """还在读外层的代码时, 里层显示出来的字也只是代码的一部分, 比如按钮上的公式编号"""
 
-        if not self.is_hiding():
+        unseen = [n for n, code in enumerate(self.codes) if code]
+        if not unseen:
             return shown
-
-        outer = max(n for n, code in enumerate(self.codes) if code)
-        if not self.in_result[outer]:
-            self.codes[outer] += shown
+        if not self.in_result[unseen[-1]]:
+            self.codes[unseen[-1]] += shown
         return ""
 
     def read(self, mark: Element) -> str:
