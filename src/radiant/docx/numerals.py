@@ -51,6 +51,9 @@ LISTED = {
 }
 """逐个列举的编号, 用完后 Word 改用阿拉伯数字"""
 
+LARGEST = 32767
+"""编号最大到这里, 坏文件里更大的写成罗马数字会有几兆长"""
+
 FULL_WIDTH = str.maketrans("0123456789", "０１２３４５６７８９")
 CHINESE = str.maketrans("0123456789", "○一二三四五六七八九")
 
@@ -61,6 +64,8 @@ def numeral(n: int, format: str | None) -> str:
     match format:
         case "none" | "bullet":  # “%1.%2”里引用的那一级是项目符号, 就空着
             return ""
+        case _ if n > LARGEST:
+            return str(n)
         case "upperRoman":
             return roman(n)
         case "lowerRoman":

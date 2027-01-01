@@ -8,6 +8,9 @@ from radiant.docx.styles import STRIKES, Styles
 from radiant.markdown import capitals, strike_out
 from radiant.package import find, switch, value
 
+DEEPEST = 8
+"""最深的一级, 比它还深的是正文, 没有编号"""
+
 NO_LIST = None, "0"
 """没有编号, 0 是特意去掉样式里的编号"""
 
@@ -44,7 +47,8 @@ class Numbering:
         depth = value(own, "ilvl") or value(self.styles.inherit(style, "pPr/numPr/ilvl"))
         if list_id is None and self.is_owned(style):
             list_id = value(self.styles.inherit(style, "pPr/numPr/numId"))
-        return None if list_id in NO_LIST else (list_id, int(depth or 0))
+        place = list_id, int(depth or 0)
+        return None if list_id in NO_LIST or place[1] > DEEPEST else place
 
     def label(self, list_id: str | None, depth: int, about: Element, style: str | None) -> str:
         """段落的编号, 带上它和正文之间的空格。修订改变了编号时, 旧的划掉, 新的跟在后面"""
