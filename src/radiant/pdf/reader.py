@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from itertools import pairwise
 
 import pypdfium2.raw as pdfium
-from pypdfium2 import PdfDocument, PdfiumError
+from pypdfium2 import PdfDocument, PdfiumError, PdfPage
 
 from radiant.errors import DamagedError, EncryptedError
 from radiant.markdown import IMAGE, escape_start, inline, write_table
@@ -19,6 +19,9 @@ from radiant.pdf.tables import Item, Table, lines_in, read_items
 BULLET = re.compile(rf"^[•●⚫◆■▪➢❖·{IMAGE}]\s*(?=[^{IMAGE}])")
 """项目符号, 认不出的图形在开头也是"""
 
+WRITTEN = {pdfium.FPDF_ANNOT_FREETEXT, pdfium.FPDF_ANNOT_STAMP, pdfium.FPDF_ANNOT_WIDGET}
+"""写着字或者盖着图的批注"""
+
 
 def read(data: bytes) -> str:
     """把 PDF 读成 Markdown, 内容和人打开时看到的一致"""
@@ -29,6 +32,7 @@ def read(data: bytes) -> str:
         if e.err_code == pdfium.FPDF_ERR_PASSWORD:
             raise EncryptedError("文件有密码") from e
         raise
+    file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
 
     items, tilted, widths = [], [], []
     for number, page in enumerate(_read_pages(file), 1):
@@ -65,13 +69,33 @@ def _read_pages(file: PdfDocument) -> Iterator[Page]:
     is_readable = False
     for i in range(len(file)):
         try:
-            page = read_page(file[i])
+            page = read_page(_open(file, i))
             is_readable = True
         except PdfiumError:
             page = Page(0, [], [], [], [], has_drawings=True)
         yield page
     if not is_readable:
         raise DamagedError("没有一页读得出")
+
+
+def _open(file: PdfDocument, i: int) -> PdfPage:
+    """批注框、印章和表单里填的字单独存着, 先画进页面里。圈圈画画的不要, 会和表格的线混在一起"""
+
+    page = file[i]
+    has_extra = False
+    for k in reversed(range(pdfium.FPDFPage_GetAnnotCount(page))):
+        annotation = pdfium.FPDFPage_GetAnnot(page, k)
+        if pdfium.FPDFAnnot_GetSubtype(annotation) in WRITTEN:
+            has_extra = True
+        else:
+            pdfium.FPDFPage_RemoveAnnot(page, k)
+        pdfium.FPDFPage_CloseAnnot(annotation)
+    if not has_extra:
+        return page
+
+    pdfium.FPDFPage_Flatten(page, pdfium.FLAT_NORMALDISPLAY)
+    page.close()
+    return file[i]
 
 
 def _write_all(items: list[Item], layouts: Layouts) -> list[str]:
