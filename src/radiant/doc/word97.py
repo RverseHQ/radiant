@@ -8,6 +8,7 @@ from typing import Any, ClassVar, NamedTuple
 from radiant.doc.binary import block, blocks, number, split_places, strings
 from radiant.doc.drawings import drawings
 from radiant.doc.settings import STYLE, Settings, lengthen, read_settings
+from radiant.errors import DamagedError
 
 STORIES = "body", "footnotes", "margins", "macros", "comments", "endnotes", "boxes", "margin_boxes"
 """全文依次分成这几部分: 正文, 脚注, 页眉页脚, 宏, 批注, 尾注, 文本框, 页眉页脚里的文本框"""
@@ -105,6 +106,8 @@ class Word97:
         self.starts = dict(zip(STORIES, accumulate(struct.unpack_from("<7I", self.main, self.SIZES_AT), initial=0)))
         """各部分从哪里开始"""
         self.pieces = list(self.read_pieces())
+        if sum(piece.end - piece.start for piece in self.pieces) > len(self.main):  # 坏文件里很多段可以指着同一处
+            raise DamagedError("字比文件还多")
         self.characters = self.read_characters()
 
     def read_characters(self) -> str:
