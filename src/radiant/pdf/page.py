@@ -95,7 +95,7 @@ def read_page(page: PdfPage) -> Page:
             ink = read_ink(drawing)
             inks[source] = ink, drawing.is_artifact
             sight.write(source, drawing, ink)
-            if box.left == box.right and box.bottom == box.top:
+            if box.left == box.right:
                 _thicken(drawing.handle)
             continue
         if drawing.kind == pdfium.FPDF_PAGEOBJ_PATH:
