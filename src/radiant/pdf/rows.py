@@ -84,21 +84,27 @@ def visible(row: list[Character]) -> list[Character]:
     found: list[Character] = []
     spaced: set[int] = set()
     """前面画了空格的字"""
-    drawn: dict[str, list[Character]] = {}
+    drawn: dict[tuple[str, int], list[Character]] = {}
+    """同样的字按左边分开放, 找重复画的时候只看附近"""
     for c in row:
         if c.text.isspace():
             spaced.add(len(found))
-        elif not any(_is_again(c, other) for other in drawn.setdefault(c.text, [])):
-            drawn[c.text].append(c)
+            continue
+        place = round(c.left / _shift(c))
+        if not any(_is_again(c, other) for x in (place - 1, place, place + 1) for other in drawn.get((c.text, x), ())):
+            drawn.setdefault((c.text, place), []).append(c)
             found.append(c)
     return _raise_powers(_with_spaces(found, spaced))
 
 
-def _is_again(c: Character, other: Character) -> bool:
-    """为了加粗错开一点又画一遍。挨着写的两个一样的字至少隔五分之一个字"""
+def _shift(c: Character) -> float:
+    """为了加粗再画一遍, 最多错开这么多。挨着写的两个一样的字至少隔五分之一个字"""
 
-    near = c.style.size * BOLD_SHIFT
-    return abs(c.left - other.left) < near and abs(c.bottom - other.bottom) < near / 2
+    return max(c.style.size, 1) * BOLD_SHIFT
+
+
+def _is_again(c: Character, other: Character) -> bool:
+    return abs(c.left - other.left) < _shift(c) and abs(c.bottom - other.bottom) < _shift(c) / 2
 
 
 def _with_spaces(row: list[Character], spaced: set[int]) -> list[Character]:
