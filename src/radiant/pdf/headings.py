@@ -89,11 +89,11 @@ def join_titles(paragraphs: list[Paragraph], layouts: Layouts) -> list[Paragraph
 
 
 def is_same_title(last: Line, line: Line, layouts: Layouts) -> bool:
-    """都居中, 又紧挨着。西文的接起来会少空格, 不接"""
+    """都居中, 又紧挨着。有编号的是另一个标题, 西文的接起来会少空格, 都不接"""
 
     is_near = 0 < last.middle - line.middle < 2.5 * line.style.size
     is_centered = all(layouts[some].is_centered(some, line.style.size) for some in (last, line))
-    return is_near and is_centered and (is_wide(last.text[-1]) or is_wide(line.text[0]))
+    return is_near and is_centered and not numbering(line) and (is_wide(last.text[-1]) or is_wide(line.text[0]))
 
 
 def is_text(line: Line) -> bool:
