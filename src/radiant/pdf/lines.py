@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from radiant.pdf.columns import Area, read_blocks, read_columns
+from radiant.pdf.glyphs import UNKNOWN, is_wide
 from radiant.pdf.grid import Cell
-from radiant.pdf.page import UNKNOWN, Box, Character, Picture, Style, is_wide
+from radiant.pdf.page import Box, Character, Picture, Style
 from radiant.pdf.rows import CLOSING, OPENING, read_rows, visible
 
 NUMBER = (

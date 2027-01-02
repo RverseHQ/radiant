@@ -1,7 +1,8 @@
 from collections import Counter
 from unicodedata import category, name
 
-from radiant.pdf.page import UNKNOWN, Page
+from radiant.pdf.glyphs import UNKNOWN
+from radiant.pdf.page import Page
 
 MIXED = 3
 """一种字体里有这么多种不常见的文字, 是读错了, 不是外文"""

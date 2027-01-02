@@ -1,35 +1,21 @@
 import ctypes
 import math
-import re
 from collections import Counter
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from functools import cache, lru_cache
-from itertools import pairwise
+from functools import lru_cache
 from typing import NamedTuple
-from unicodedata import category, normalize
+from unicodedata import normalize
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfPage
 
 from radiant.pdf.box import Box
-from radiant.pdf.drawings import Drawing, read_drawings
+from radiant.pdf.drawings import read_drawings
 from radiant.pdf.fast import Handle, fast
+from radiant.pdf.glyphs import ANONYMOUS, character, font_name
 from radiant.pdf.ink import BLACK, Ink, read_ink
 from radiant.pdf.sight import Sight
-from radiant.symbols import STANDARD, SYMBOLS, symbol
-
-SUBSET = re.compile(r"^[A-Z]{6}\+")
-"""字体名前面的编号, 表示只嵌入了用到的字"""
-
-ANONYMOUS = b"CIDFont+"
-"""Windows 自带的 PDF 打印机把字体都改名叫 CIDFont+F1 这样, 真名只在嵌入的字体里"""
-
-SYMBOL_FONTS = {"Wingdings-Regular": "Wingdings", "Wingdings2": "Wingdings 2", "SymbolMT": "Symbol"}
-"""符号字体在 PDF 里的名字 -> 在 Word 里的名字"""
-
-RADICALS = str.maketrans("⺠⻄⻅⻆⻉⻋⻓⻔⻘⻚⻛⻜⻝⻢⻣⻥⻦⻨⻩⻬⻮⻰", "民西见角贝车长门青页风飞食马骨鱼鸟麦黄齐齿龙")
-"""有的字体把字写成长得一样的部首, 这些是 Unicode 没有规定对应关系的"""
+from radiant.pdf.strokes import THIN, draw_mode, is_curved, read_rules
 
 TINY = 6
 """正文比这还小, 就是缩印的"""
@@ -37,17 +23,8 @@ TINY = 6
 READABLE = 10.5
 """平常的字号, 五号"""
 
-UNKNOWN = "\ufffd"
-"""字体没有说明是什么的字"""
-
-THIN = 3
-"""细到看上去是一条线"""
-
 TILE = 12
 """带花样的边框是用小图一段一段拼的, 每段不到这么长。扫描件也会切成细条, 但是长得多"""
-
-CURVED = 12
-"""转成曲线的一个字至少有这么多个点, 圆角的框没有"""
 
 
 class Style(NamedTuple):
@@ -124,14 +101,14 @@ def read_page(page: PdfPage) -> Page:
         if drawing.kind == pdfium.FPDF_PAGEOBJ_PATH:
             if max(box.width, box.height) <= THIN:  # 插图常由上万个小点画成, 里面不会有线, 也垫不住字
                 continue
-            is_filled, is_stroked = _drawn(drawing)
+            is_filled, is_stroked = draw_mode(drawing)
             ink = read_ink(drawing) if is_filled else BLACK
             if is_filled:
                 sight.fill(ink, box)
-                if (ink.is_translucent or ink.is_pale) and _is_curved(drawing):
+                if (ink.is_translucent or ink.is_pale) and is_curved(drawing):
                     curves.append(box)
             if is_stroked or not ink.is_translucent:
-                rules += _rules(drawing, is_stroked)
+                rules += read_rules(drawing, is_stroked)
         elif drawing.kind != pdfium.FPDF_PAGEOBJ_IMAGE:
             continue
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
@@ -205,7 +182,7 @@ def _characters(textpage: Handle, count: int, sight: Sight, inks: dict[int | Non
         if style.angle:
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
-        text = _text(fast.FPDFText_GetUnicode(textpage, i), style.font)
+        text = character(fast.FPDFText_GetUnicode(textpage, i), style.font)
         if "\uff10" <= text <= "\uff5a" and right - left < style.size * 0.97 and text.isalnum():
             text = normalize("NFKC", text)  # 方正的软件把半角的数字字母存成全角的编码
         if (source, left, right, bottom) == last_place:  # 连字 ﬀ 是一个字, 写着两个字母
@@ -224,41 +201,6 @@ def _thicken(text: object) -> None:
     fast.FPDFTextObj_SetTextRenderMode(text, pdfium.FPDF_TEXTRENDERMODE_STROKE)
     fast.FPDFPageObj_SetStrokeWidth(text, 1)
     fast.FPDFPageObj_SetMatrix(text, matrix)  # 这时才重新算有多大
-
-
-def is_wide(text: str) -> bool:
-    """中文和全角标点"""
-
-    return "\u2e80" <= text <= "\uffef"
-
-
-@cache
-def _text(code: int, font: str) -> str:
-    """一个字看上去是什么"""
-
-    text = chr(code)
-    if code == 2:  # pdfium 用它表示行末的连字符
-        return "-"
-    if "\u2e80" <= text <= "\u2fdf":
-        return normalize("NFKC", text).translate(RADICALS)
-    font = SYMBOL_FONTS.get(font, font)
-    # 符号字体的字有的写成普通字母, Symbol 里别的字已经是对的
-    if (font in SYMBOLS or font.startswith("Wingdings")) and (
-        text.isascii() and text.isalpha() or font != "Symbol" and code < 0x100 and not text.isspace()
-    ):
-        return symbol(font, code)
-    if category(text) == "Co":
-        return STANDARD.get(text) or symbol(font, code)
-    return UNKNOWN if category(text) in ("Cc", "Cn") and not text.isspace() else text
-
-
-def _font_name(name: bytes) -> str:
-    """去掉前面的编号。该用 UTF-8, 但不少中文软件直接写 GBK"""
-
-    try:
-        return SUBSET.sub("", name.decode())
-    except UnicodeDecodeError:
-        return SUBSET.sub("", name.decode("gb18030", "replace"))
 
 
 def _style(textpage: Handle, i: int, ink: Ink, artifact: bool) -> Style:
@@ -280,7 +222,7 @@ def _style(textpage: Handle, i: int, ink: Ink, artifact: bool) -> Style:
 def _look(size: float, a: float, b: float, c: float, d: float, name: bytes, mode: int, ink: Ink, artifact: bool) -> Style:
     """画法说明的样子。有的文件一次只画一个字, 但样子就那么几种"""
 
-    font = _font_name(name)
+    font = font_name(name)
     return Style(
         size=round(abs(size) * math.hypot(c, d), 1),
         font=font,
@@ -293,54 +235,6 @@ def _look(size: float, a: float, b: float, c: float, d: float, name: bytes, mode
         pale=ink.is_pale,
         artifact=artifact,
     )
-
-
-def _drawn(path: Drawing) -> tuple[bool, bool]:
-    """有没有填色, 有没有描边"""
-
-    fill, stroke = ctypes.c_int(), ctypes.c_int()
-    fast.FPDFPath_GetDrawMode(path.handle, fill, stroke)
-    return bool(fill.value), bool(stroke.value)
-
-
-def _is_curved(path: Drawing) -> bool:
-    """弯弯曲曲, 像一个字"""
-
-    count = fast.FPDFPath_CountSegments(path.handle)
-    segments = (fast.FPDFPath_GetPathSegment(path.handle, i) for i in range(count))
-    return count >= CURVED and any(fast.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
-
-
-def _outlines(path: Drawing) -> list[list[tuple[float, float]]]:
-    """一次可以画好几笔, 这里是每一笔经过的点"""
-
-    matrix = path.matrix
-    x, y = ctypes.c_float(), ctypes.c_float()
-    to_x, to_y = ctypes.byref(x), ctypes.byref(y)
-    outlines: list[list[tuple[float, float]]] = []
-    for i in range(fast.FPDFPath_CountSegments(path.handle)):
-        segment = fast.FPDFPath_GetPathSegment(path.handle, i)
-        fast.FPDFPathSegment_GetPoint(segment, to_x, to_y)
-        if fast.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
-            outlines.append([])
-        outlines[-1].append(matrix.on_point(x.value, y.value))
-    return outlines
-
-
-def _rules(path: Drawing, is_stroked: bool) -> list[Box]:
-    """一次画的东西里横的和竖的线, 只填色的只有细条才是线, 别的是底纹"""
-
-    boxes = []
-    for points in _outlines(path):
-        boxes += [_around(pair) for pair in pairwise(points)] if is_stroked else [_around(points)]
-    return [box for box in boxes if min(box.width, box.height) < THIN < max(box.width, box.height)]
-
-
-def _around(points: Iterable[tuple[float, float]]) -> Box:
-    """正好围住这些点"""
-
-    xs, ys = zip(*points, strict=True)
-    return Box(min(xs), min(ys), max(xs), max(ys))
 
 
 def _turn[T: Box](box: T, angle: int) -> T:

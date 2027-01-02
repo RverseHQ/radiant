@@ -4,9 +4,10 @@ from itertools import groupby
 from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, distinct, read_grids
 from radiant.pdf.lines import Line, alone, column_at, read_lines
-from radiant.pdf.page import THIN, Box, Character, Page
+from radiant.pdf.page import Box, Character, Page
 from radiant.pdf.rows import CLOSING
 from radiant.pdf.ruled import read_ruled
+from radiant.pdf.strokes import THIN
 
 type Item = Line | Table
 """从上往下读时遇到的东西"""

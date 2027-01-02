@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from itertools import pairwise
 
-from radiant.pdf.page import Box, Character, is_wide
+from radiant.pdf.glyphs import is_wide
+from radiant.pdf.page import Box, Character
 
 GUTTER = 1
 """两栏之间至少空这么多个字, 比词间的空格宽得多"""
