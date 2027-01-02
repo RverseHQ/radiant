@@ -31,9 +31,6 @@ WRITTEN = {pdfium.FPDF_ANNOT_FREETEXT, pdfium.FPDF_ANNOT_STAMP, pdfium.FPDF_ANNO
 ROOM = 3
 """格里除了两边的空白还放得下一个字, 那就不是一个长词放不下才断开的"""
 
-CLOCK = re.compile(r"\d{1,2}:\d\d")
-"""时刻, 和前面的日期总隔着空格"""
-
 
 PDFIUM = Lock()
 """pdfium 只能一个线程用, 几个一起用会读串, 还会让整个进程崩掉"""
@@ -165,7 +162,7 @@ def _write(paragraph: list[Line], in_cell: bool = False) -> str:
     for above, line in pairwise(paragraph):
         # 西文在空格处换行, 接回来要补上。有的软件在中文的行末也画一个空格, 那不算
         has_room = above.cell is not None and above.cell.width - above.width > ROOM * above.style.size
-        is_apart = above.ends_in_space or has_room or CLOCK.match(line.text) is not None
+        is_apart = above.ends_in_space or has_room
         is_spaced = is_apart and above.text[-1] != "-" and not is_wide(above.text[-1]) and not is_wide(line.text[0])
         text += " " * is_spaced + line.text
     text = LEADER.sub("\t", text)

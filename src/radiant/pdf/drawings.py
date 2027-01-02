@@ -1,5 +1,5 @@
 import ctypes
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import NamedTuple
 
 import pypdfium2.raw as pdfium
@@ -40,13 +40,16 @@ class Drawing(NamedTuple):
         return _matrix(self.handle).multiply(self.group.placement)
 
 
-def read_drawings(page: PdfPage) -> Iterator[Drawing]:
-    """按画的顺序, 组拆开"""
-
-    return _walk(page, fast.FPDFPage_CountObjects, fast.FPDFPage_GetObject, Group(PdfMatrix(), False, False), False)
+PAGE = Group(PdfMatrix(), False, False)
+"""直接画在页面上的"""
 
 
-def _walk(holder: PdfPage | Handle, count: Callable, get: Callable, group: Group, is_moved: bool) -> Iterator[Drawing]:
+def read_drawings(holder: PdfPage | Handle, group: Group = PAGE) -> Iterator[Drawing]:
+    """一页或一组里画的东西, 按画的顺序, 里面的组拆开"""
+
+    is_page = group is PAGE
+    count = fast.FPDFPage_CountObjects if is_page else fast.FPDFFormObj_CountObjects
+    get = fast.FPDFPage_GetObject if is_page else fast.FPDFFormObj_GetObject
     edges = [ctypes.c_float() for _ in range(4)]
     to_edges = [ctypes.byref(edge) for edge in edges]
     for i in range(count(holder)):
@@ -58,11 +61,11 @@ def _walk(holder: PdfPage | Handle, count: Callable, get: Callable, group: Group
                 group.is_faded or bool(fast.FPDFPageObj_HasTransparency(handle)),
                 group.is_artifact or _is_marked(handle),
             )
-            yield from _walk(handle, fast.FPDFFormObj_CountObjects, fast.FPDFFormObj_GetObject, inside, True)
+            yield from read_drawings(handle, inside)
             continue
         fast.FPDFPageObj_GetBounds(handle, *to_edges)
         bounds = [edge.value for edge in edges]
-        yield Drawing(handle, kind, Box(*(group.placement.on_rect(*bounds) if is_moved else bounds)), group)
+        yield Drawing(handle, kind, Box(*(bounds if is_page else group.placement.on_rect(*bounds))), group)
 
 
 def _is_marked(handle: Handle) -> bool:
