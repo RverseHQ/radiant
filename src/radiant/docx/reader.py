@@ -7,11 +7,11 @@ from xml.etree.ElementTree import Element
 from radiant.docx.fields import Fields, without_unfinished
 from radiant.docx.notes import Notes
 from radiant.docx.numbering import Numbering
-from radiant.docx.powers import powers, raise_up
 from radiant.docx.runs import character, contents, runs, settings
 from radiant.docx.styles import BODY, CAPITALS, STRIKES, Styles
 from radiant.markdown import capitals, check_size, escape_start, inline, strike_out, write_table
 from radiant.package import Parts, find, switch, value
+from radiant.powers import powers, raise_up
 from radiant.symbols import standard
 
 SLIVER = 6

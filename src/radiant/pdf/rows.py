@@ -3,9 +3,9 @@ from dataclasses import replace
 from itertools import pairwise
 from statistics import median_low
 
-from radiant.docx.powers import SUPERSCRIPTS
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.page import Character
+from radiant.powers import SUPERSCRIPTS
 
 OPENING = "（《“‘【〔「『［([<"
 """不能放在行尾的标点"""
