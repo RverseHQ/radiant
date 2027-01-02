@@ -1,6 +1,7 @@
 import re
 from bisect import bisect
 from itertools import chain, pairwise
+from threading import Lock
 
 import pypdfium2.raw as pdfium
 from pypdfium2 import PdfDocument, PdfiumError, PdfPage
@@ -34,31 +35,29 @@ CLOCK = re.compile(r"\d{1,2}:\d\d")
 """时刻, 和前面的日期总隔着空格"""
 
 
+PDFIUM = Lock()
+"""pdfium 只能一个线程用, 几个一起用会读串, 还会让整个进程崩掉"""
+
+
 def read(data: bytes) -> str:
     """把 PDF 读成 Markdown, 内容和人打开时看到的一致"""
 
-    try:
-        file = PdfDocument(data)
-    except PdfiumError as e:
-        if e.err_code == pdfium.FPDF_ERR_PASSWORD:
-            raise EncryptedError("文件有密码") from e
-        raise
-    file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
-
-    items: list[list[Item]] = [[] for _ in range(len(file))]
-    widths = [0.0] * len(file)
-    separators: list[list[Box]] = [[] for _ in range(len(file))]
     watermarks = Watermarks()
-    for i in chain(range(len(file)), watermarks.missed()):  # 看到后面才认出水印的页, 最后重读一遍
-        page = _read_page(file, i)
-        watermarks.lift(page, i + 1)
-        items[i] = read_items(page, i + 1)
-        widths[i] = page.width
-        separators[i] = read_separators(page)
+    with PDFIUM, _open_file(data) as file:
+        items: list[list[Item]] = [[] for _ in range(len(file))]
+        widths = [0.0] * len(file)
+        separators: list[list[Box]] = [[] for _ in range(len(file))]
+        for i in chain(range(len(file)), watermarks.missed()):  # 看到后面才认出水印的页, 最后重读一遍
+            page = _read_page(file, i)
+            watermarks.lift(page, i + 1)
+            items[i] = read_items(page, i + 1)
+            widths[i] = page.width
+            separators[i] = read_separators(page)
+        is_tagged = pdfium.FPDFCatalog_IsTagged(file)
     if not any(widths):
         raise DamagedError("没有一页读得出")
 
-    margins = Margins(items, pdfium.FPDFCatalog_IsTagged(file))
+    margins = Margins(items, is_tagged)
     parts = [margins.split(page) for page in items]
     bodies = [body for _, body, _ in parts]
     layouts = Layouts([lines_in(body) for body in bodies], widths)
@@ -82,6 +81,19 @@ def read(data: bytes) -> str:
         document += _write_all([*footer, *watermarks.first_seen(number)], layouts)
     # pdfium 把超出两个字节的字拆成两半给出来
     return ("\n\n".join(document) + "\n").encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _open_file(data: bytes) -> PdfDocument:
+    try:
+        file = PdfDocument(data)
+    except PdfiumError as e:
+        if e.err_code == pdfium.FPDF_ERR_PASSWORD:
+            raise EncryptedError("文件有密码") from e
+        if e.err_code == pdfium.FPDF_ERR_SECURITY:
+            raise EncryptedError("文件的加密方式不支持") from e
+        raise
+    file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
+    return file
 
 
 def _read_page(file: PdfDocument, i: int) -> Page:
