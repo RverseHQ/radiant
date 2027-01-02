@@ -1,5 +1,5 @@
 import math
-from itertools import groupby, pairwise
+from itertools import groupby, pairwise, takewhile
 from statistics import mode
 
 from radiant.pdf.grid import NEAR, Cell, distinct
@@ -151,8 +151,10 @@ def _is_tail(head: list[Item], tail: list[Item]) -> bool:
 
 
 def _reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
-    """下面开头的话是接着上面说的"""
+    """下面开头的话是接着上面说的, 只看上面的最后一页: 每页一个大框的文件, 前面的页都并在上面这一格里"""
 
+    page = above[-1].page
+    above = [*takewhile(lambda item: item.page == page, reversed(above))][::-1]
     return len(join([*above, *below], layouts)) < len(join(above, layouts)) + len(join(below, layouts))
 
 
