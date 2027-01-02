@@ -1,6 +1,12 @@
-from radiant.pdf.layout import EVEN, INDENT, Column, Layouts, column
+from radiant.pdf.layout import EVEN, INDENT, Layout, Layouts
 from radiant.pdf.lines import ENDING, OPENING, Line, is_wide
 from radiant.pdf.tables import Item, Table
+
+FAR = 3.5
+"""一段里的两行最多隔这么多个字"""
+
+type Column = tuple[int, int] | None
+"""表格里的一栏, 用左右边框表示, 不在表格里是 None"""
 
 
 def join(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
@@ -26,48 +32,54 @@ def join(items: list[Item], layouts: Layouts) -> list[list[Line] | Table]:
 
 
 def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: Layouts) -> bool:
-    """这一行是不是接着上一段
+    """这一行是不是接着上一段. 换行只有一个原因: 剩下的地方放不下下一个词. 放得下还换了行, 就是分段"""
 
-    换行只有一个原因: 剩下的地方放不下下一个词. 放得下还换了行, 就是分段. 放不下也可能是段尾碰巧写满了, 再看下一行从哪里开始
-    """
-
-    first, last = paragraph[0], paragraph[-1]
+    last = paragraph[-1]
     is_beside = last.cell == line.cell if last.page == line.page else starts_page
     if line.is_alone or not is_beside or _is_row(last, line):
         return False
     if _is_quoting(last.text, line.text) or _is_upright(last) and _is_upright(line):
         return True
+    return not layouts[last].fits(last, line) and _goes_on(paragraph, line, layouts[last])
 
-    layout = layouts[last]
-    if layout.fits(last, line):
-        return False
 
+def _goes_on(paragraph: list[Line], line: Line, layout: Layout) -> bool:
+    """放不下也可能是段尾碰巧写满了, 所以还要看下一行: 样子变没变, 从哪里开始, 有没有编号"""
+
+    first, last = paragraph[0], paragraph[-1]
     size = last.style.size
-    is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
-    """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
-    distance = last.middle - line.middle if last.page == line.page else 0
-    if distance > layout.pitch(size) * 1.8:
-        return False
 
     def starts_at(x: float) -> bool:
         return abs(line.left - x) < size / 2
 
-    is_resized = abs(size - line.style.size) >= 1
-    is_outdented = line.left < first.left - size / 2
-    if is_outdented or len(paragraph) > 1 and starts_at(last.left):
-        is_labeled = line.is_numbered if is_outdented else line.is_labeled  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
-        return last.is_unfinished and (is_full or not is_resized) or not is_labeled and not is_resized
-    if line.is_labeled or is_resized or not last.is_unfinished:
+    is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
+    """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
+    distance = last.middle - line.middle if last.page == line.page else 0
+    if distance > FAR * size or abs(size - line.style.size) >= 1 and not is_full:
+        return False
+    if line.left < first.left - size / 2:  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
+        return last.is_unfinished or not line.is_numbered
+    if len(paragraph) > 1 and starts_at(last.left):
+        return last.is_unfinished or not line.is_labeled
+    if line.is_labeled or not last.is_unfinished:
         return False
     is_centered = abs(last.left + last.right - line.left - line.right) < 2 * EVEN
+    is_hanging = first.is_labeled and starts_at(first.hanging)
+    is_indented = first.left > layout.left + size
     return (
-        starts_at(first.left)
-        and (is_full or first.left < layout.left + size)
-        or starts_at(first.hanging)
-        or is_centered
+        is_centered
+        or is_hanging
+        or starts_at(first.left)
+        and not is_indented
         or is_full
         and line.left < first.left + INDENT * size
     )
+
+
+def column(line: Line) -> Column:
+    """一行字所在的栏"""
+
+    return (round(line.cell.left), round(line.cell.right)) if line.cell else None
 
 
 def _is_quoting(above: str, below: str) -> bool:
