@@ -16,7 +16,7 @@ def hide_garbled(page: Page) -> None:
     for (font, text), count in Counter((c.style.font, c.text) for c in page.characters).items():
         for letter in text.strip():
             fonts.setdefault(font, Counter())[letter] += count
-    garbled = {font for font, letters in fonts.items() if _is_garbled(letters)}
+    garbled = {font for font, letters in fonts.items() if is_garbled(letters)}
     if sum(fonts[font].total() for font in garbled) > sum(letters.total() for letters in fonts.values()) / 2:
         page.characters = []
         page.has_drawings = True
@@ -27,7 +27,7 @@ def hide_garbled(page: Page) -> None:
             c.text = UNKNOWN
 
 
-def _is_garbled(letters: Counter[str]) -> bool:
+def is_garbled(letters: Counter[str]) -> bool:
     """正常的字体偶尔有一两个字没说明, 乱码的字体里各种各样, 或者没几个认得出"""
 
     strange = [t for t in letters if category(t)[0] in "LM" and not t.encode("gbk", "ignore")]

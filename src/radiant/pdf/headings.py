@@ -2,8 +2,9 @@ import re
 from collections import Counter
 from itertools import groupby, pairwise
 
+from radiant.pdf.glyphs import is_wide
 from radiant.pdf.layout import Layouts
-from radiant.pdf.lines import LABEL, Line, is_wide
+from radiant.pdf.lines import LABEL, Line
 from radiant.pdf.tables import Table
 
 type Look = tuple[float, bool, str]
@@ -21,12 +22,10 @@ class Headings:
 
     def __init__(self, blocks: list[list[Line] | Table], layouts: Layouts) -> None:
         self.layouts = layouts
-        sentences = [
-            line for b in blocks if not isinstance(b, Table) and b[-1].text[-1] == "。" for line in b if _is_text(line)
-        ]
+        sentences = [line for b in blocks if not isinstance(b, Table) and b[-1].text[-1] == "。" for line in b if is_text(line)]
         looks: Counter[Look] = Counter()
         for line in sentences or [line for b in blocks for line in (b.lines if isinstance(b, Table) else b)]:
-            looks[_look(line)] += len(line.text)
+            looks[look_of(line)] += len(line.text)
 
         self.body = max(looks, key=lambda look: looks[look], default=(0.0, False, ""))
         """正文的样子: 写成句子的里面最常见的, 一句都没有的就是标题和表格, 看表格里的字"""
@@ -53,7 +52,7 @@ class Headings:
         return (
             all(abs(before - after) < line.style.size for before, after in sides)
             and 0 < last.middle - line.middle < 2.5 * line.style.size
-            and not _numbering(upper[0]) + _numbering(line)
+            and not numbering(upper[0]) + numbering(line)
             and is_wide(last.text[-1]) + is_wide(line.text[0]) > 0
         )
 
@@ -68,33 +67,33 @@ class Headings:
 
         if isinstance(block, Table) or not self.is_heading(block):
             return ()
-        look = _look(block[0])
-        return look[:1] if look[0] > self.body[0] else look, _numbering(block[0])
+        look = look_of(block[0])
+        return look[:1] if look[0] > self.body[0] else look, numbering(block[0])
 
     def is_heading(self, paragraph: list[Line]) -> bool:
         first = paragraph[0]
-        look = size, bold, kind = _look(first)
+        look = size, bold, kind = look_of(first)
         body_size, body_bold, body_kind = self.body
         return (
             (size > body_size or size == body_size and (bold > body_bold or kind not in ("", body_kind)))
-            and all(_is_text(line) and _look(line) == look for line in paragraph)
+            and all(is_text(line) and look_of(line) == look for line in paragraph)
             and not UNTITLED.fullmatch("".join(line.text for line in paragraph))
             and first.left - (layout := self.layouts[first]).left < layout.right - first.right + 3 * size  # 靠右的是落款
         )
 
 
-def _is_text(line: Line) -> bool:
+def is_text(line: Line) -> bool:
     """不是图片、表格和目录"""
 
     return not line.is_alone and not line.cell and not line.is_contents
 
 
-def _look(line: Line) -> Look:
+def look_of(line: Line) -> Look:
     kind = re.search("YaHei|雅黑|Hei|黑|Kai|楷|XBS|小标宋", line.style.font)
     return line.style.size, line.style.bold, kind[0] if kind else ""
 
 
-def _numbering(line: Line) -> str:
+def numbering(line: Line) -> str:
     """编号的样子, 比如“第三章”和“第十章”都是“第一章”, 没有编号就是空的"""
 
     label = LABEL.match(line.text)

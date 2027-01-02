@@ -43,5 +43,5 @@ def read_ink(drawing: Drawing) -> Ink:
 
     red, green, blue, opacity = (ctypes.c_uint() for _ in range(4))
     fast.FPDFPageObj_GetFillColor(drawing.handle, red, green, blue, opacity)
-    most = 254 if drawing.group.is_faded else 255
+    most = 254 if drawing.group.is_translucent else 255
     return Ink(red.value, green.value, blue.value, min(opacity.value, most))

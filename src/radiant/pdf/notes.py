@@ -1,8 +1,9 @@
 import re
 from collections import Counter
 
+from radiant.pdf.box import Box
 from radiant.pdf.lines import Line
-from radiant.pdf.page import Box, Page
+from radiant.pdf.page import Page
 from radiant.pdf.tables import Item
 
 MARK = re.compile(r"[\[〔(（]?\d{1,3}(?![\d.,．、%])|[①-⑳*＊∗†‡]")

@@ -21,6 +21,12 @@ class Box:
         return self.top - self.bottom
 
     @property
+    def center(self) -> float:
+        """左右的正中"""
+
+        return (self.left + self.right) / 2
+
+    @property
     def middle(self) -> float:
         """上下的正中"""
 
@@ -52,3 +58,10 @@ class Pile:
 
         level = slice(bisect_left(self.bottoms, box.bottom - self.tallest), bisect_right(self.bottoms, box.top))
         return any(map(box.touches, self.boxes[level]))
+
+
+def around(points: Iterable[tuple[float, float]]) -> Box:
+    """正好围住这些点"""
+
+    xs, ys = zip(*points, strict=True)
+    return Box(min(xs), min(ys), max(xs), max(ys))

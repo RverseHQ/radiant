@@ -2,7 +2,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import chain, pairwise
 
-from radiant.pdf.columns import stops_midway
+from radiant.pdf.areas import stops_midway
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.lines import Line
 from radiant.pdf.rows import CLOSING
@@ -67,18 +67,18 @@ class Layouts:
         if key not in self.found:
             self.found[key] = self.read(line)
             lines = [other for other in self.pages[line.page - 1] if not other.cell and not other.area]
-            for block in _blocks(lines) if key == line.page else []:
+            for block in split_blocks(lines) if key == line.page else []:
                 layout = Layout(min(line.left for line in block), max(line.right for line in block))
-                if layout.width < self.found[key].width - block[0].style.size and _is_wrapped(block, layout):
-                    self.found |= {id(line): layout for line in block}
-        return self.found.get(id(line)) or self.found[key]
+                if layout.width < self.found[key].width - block[0].style.size and is_wrapped(block, layout):
+                    self.found |= dict.fromkeys(block, layout)
+        return self.found.get(line) or self.found[key]
 
     def read(self, line: Line) -> Layout:
         """一栏或者一页的版式"""
 
         if line.area:
             lines = [other for other in self.pages[line.page - 1] if other.area is line.area]
-            return Layout(line.area.left, _right(lines, line.page, line.area.right, line.area.width))
+            return Layout(line.area.left, right_edge(lines, line.page, line.area.right, line.area.width))
 
         # 不到一页的字看不出边界, 就看前后页同样宽的, 越近越算数. 再没有, 就当左右两边留得一样多
         width = self.widths[line.page - 1]
@@ -87,10 +87,10 @@ class Layouts:
             other for other in chain(*pages) if not other.cell and not other.area and self.widths[other.page - 1] == width
         ] or [line]
         left = sorted(other.left for other in lines)[len(lines) // 20]  # 偶尔有几行字伸到外面
-        return Layout(left, _right(lines, line.page, width - left, width))
+        return Layout(left, right_edge(lines, line.page, width - left, width))
 
 
-def _blocks(lines: list[Line]) -> list[list[Line]]:
+def split_blocks(lines: list[Line]) -> list[list[Line]]:
     """上下挨着, 左边差不多齐的几行算一块"""
 
     blocks: list[list[Line]] = []
@@ -104,7 +104,7 @@ def _blocks(lines: list[Line]) -> list[list[Line]]:
     return blocks
 
 
-def _is_wrapped(block: list[Line], layout: Layout) -> bool:
+def is_wrapped(block: list[Line], layout: Layout) -> bool:
     """以最长的一行为边界, 大半的行话没说完又恰好放不下下一个词, 就是排满了才换行的: 抄送的单位, 表格下的说明, 文本框"""
 
     wrapped = [
@@ -116,7 +116,7 @@ def _is_wrapped(block: list[Line], layout: Layout) -> bool:
     return len(wrapped) >= (2 if hanging else 3) and len(wrapped) * 2 >= len(block) - 1
 
 
-def _right(lines: list[Line], page: int, default: float, width: float) -> float:
+def right_edge(lines: list[Line], page: int, default: float, width: float) -> float:
     """写满的行到哪里: 占分量最多的地方. 越长的行越可能写满, 行尾的标点可以压扁也可以伸出去, 看不出来"""
 
     close = sorted(line.right for line in lines if 0 < default - line.right < 2 * line.style.size)

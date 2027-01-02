@@ -14,7 +14,7 @@ class Group(NamedTuple):
 
     placement: PdfMatrix
     """从组里的坐标到页面上的"""
-    is_faded: bool
+    is_translucent: bool
     is_artifact: bool
     """文件自己说它不是正文"""
 
@@ -31,13 +31,13 @@ class Drawing(NamedTuple):
     def is_artifact(self) -> bool:
         """文件自己说它不是正文, 是页眉、页脚、页码或水印"""
 
-        return self.group.is_artifact or _is_marked(self.handle)
+        return self.group.is_artifact or is_marked(self.handle)
 
     @property
     def matrix(self) -> PdfMatrix:
         """从它自己的坐标到页面上的"""
 
-        return _matrix(self.handle).multiply(self.group.placement)
+        return matrix_of(self.handle).multiply(self.group.placement)
 
 
 PAGE = Group(PdfMatrix(), False, False)
@@ -57,9 +57,9 @@ def read_drawings(holder: PdfPage | Handle, group: Group = PAGE) -> Iterator[Dra
         kind = fast.FPDFPageObj_GetType(handle)
         if kind == pdfium.FPDF_PAGEOBJ_FORM:
             inside = Group(
-                _matrix(handle).multiply(group.placement),
-                group.is_faded or bool(fast.FPDFPageObj_HasTransparency(handle)),
-                group.is_artifact or _is_marked(handle),
+                matrix_of(handle).multiply(group.placement),
+                group.is_translucent or bool(fast.FPDFPageObj_HasTransparency(handle)),
+                group.is_artifact or is_marked(handle),
             )
             yield from read_drawings(handle, inside)
             continue
@@ -68,7 +68,7 @@ def read_drawings(holder: PdfPage | Handle, group: Group = PAGE) -> Iterator[Dra
         yield Drawing(handle, kind, Box(*(bounds if is_page else group.placement.on_rect(*bounds))), group)
 
 
-def _is_marked(handle: Handle) -> bool:
+def is_marked(handle: Handle) -> bool:
     """标了 Artifact"""
 
     for i in range(fast.FPDFPageObj_CountMarks(handle)):
@@ -79,7 +79,7 @@ def _is_marked(handle: Handle) -> bool:
     return False
 
 
-def _matrix(handle: Handle) -> PdfMatrix:
+def matrix_of(handle: Handle) -> PdfMatrix:
     matrix = pdfium.FS_MATRIX()
     fast.FPDFPageObj_GetMatrix(handle, matrix)
     return PdfMatrix.from_raw(matrix)

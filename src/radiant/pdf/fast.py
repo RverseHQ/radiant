@@ -13,13 +13,13 @@ class Fast:
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         function = getattr(pdfium, name)
-        kinds = [ctypes.c_void_p if _is_handle(kind) else kind for kind in (function.restype, *function.argtypes)]
+        kinds = [ctypes.c_void_p if is_handle(kind) else kind for kind in (function.restype, *function.argtypes)]
         plain = ctypes.CFUNCTYPE(*kinds)(ctypes.cast(function, ctypes.c_void_p).value or 0)
         setattr(self, name, plain)  # 下次就不再经过这里
         return plain
 
 
-def _is_handle(kind: Any) -> bool:
+def is_handle(kind: Any) -> bool:
     """指着看不到里面的东西, 不是要写回来的数"""
 
     return issubclass(kind, ctypes._Pointer) and ctypes.sizeof(kind._type_) == 0

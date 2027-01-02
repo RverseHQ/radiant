@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import pairwise, product
 from operator import neg
 
-from radiant.pdf.page import Box
+from radiant.pdf.box import Box
 
 NEAR = 4
 """两条线近到中间放不下字, 看上去就是同一条, 比如双线"""
@@ -54,12 +54,12 @@ def read_grids(rules: list[Box]) -> list[Grid]:
     """页面上的线围成的格子"""
 
     across = join_rules([rule for rule in rules if rule.height < NEAR])
-    down = [_flip(line) for line in join_rules([_flip(rule) for rule in rules if rule.width < NEAR])]
-    grids = [_grid(*group) for group in _connected(across, down)]
+    down = [flip(line) for line in join_rules([flip(rule) for rule in rules if rule.width < NEAR])]
+    grids = [make_grid(*group) for group in connected(across, down)]
     return [grid for grid in grids if grid]
 
 
-def _flip(box: Box) -> Box:
+def flip(box: Box) -> Box:
     """横竖对调"""
 
     return Box(box.bottom, box.left, box.top, box.right)
@@ -86,7 +86,7 @@ def join_rules(rules: list[Box]) -> list[Box]:
     return [line for line in lines if line.width > NEAR]
 
 
-def _connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list[Box]]]:
+def connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list[Box]]]:
     """碰在一起的横线和竖线归成一组"""
 
     xs = [line.left for line in down]  # 竖线已经从左往右排好
@@ -94,7 +94,7 @@ def _connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list
     """每条竖线在哪一组"""
     for line in across:
         near = down[bisect(xs, line.left - NEAR) : bisect_left(xs, line.right + NEAR)]
-        touched = _distinct_groups(groups[other] for other in near if other.bottom - NEAR < line.bottom < other.top + NEAR)
+        touched = distinct_groups(groups[other] for other in near if other.bottom - NEAR < line.bottom < other.top + NEAR)
         if not touched:
             continue
         largest, *others = sorted(touched, key=lambda group: -len(group[1]))
@@ -103,25 +103,25 @@ def _connected(across: list[Box], down: list[Box]) -> list[tuple[list[Box], list
             largest[0].extend(group[0])
             largest[1].extend(group[1])
             groups |= dict.fromkeys(group[1], largest)
-    return _distinct_groups(groups.values())
+    return distinct_groups(groups.values())
 
 
-def _distinct_groups[T](groups: Iterable[T]) -> list[T]:
+def distinct_groups[T](groups: Iterable[T]) -> list[T]:
     """同一组只留一次"""
 
     return list({id(group): group for group in groups}.values())
 
 
-def _grid(across: list[Box], down: list[Box]) -> Grid | None:
+def make_grid(across: list[Box], down: list[Box]) -> Grid | None:
     """一组线围成的格子, 围不成方格的就没有, 比如流程图"""
 
     if len(across) + len(down) < SIDES:
         return None
 
-    xs = _positions([line.left for line in down], across)
-    ys = _positions([line.bottom for line in across], [_flip(line) for line in down])[::-1]
-    walls = {place for line in across for place in _crossed(line, ys, _middles(xs))}
-    fences = {(row, column) for line in down for column, row in _crossed(_flip(line), xs, _middles(ys))}
+    xs = positions_of([line.left for line in down], across)
+    ys = positions_of([line.bottom for line in across], [flip(line) for line in down])[::-1]
+    walls = {place for line in across for place in crossed(line, ys, middles_of(xs))}
+    fences = {(row, column) for line in down for column, row in crossed(flip(line), xs, middles_of(ys))}
     grid = divide(xs, ys, walls, fences)
 
     # 相邻的两处之间, 有线就该是两格, 没线就该是同一格
@@ -148,7 +148,7 @@ def divide(xs: list[float], ys: list[float], walls: set[Place], fences: set[Plac
     return Grid(xs, ys, cells)
 
 
-def _positions(lines: list[float], crossing: list[Box]) -> list[float]:
+def positions_of(lines: list[float], crossing: list[Box]) -> list[float]:
     """一个方向的线的位置。最外面的边可以不画, 有两条线伸到哪里表格就到哪里, 只有一条的是流程图的箭头"""
 
     start = sorted(line.left for line in crossing)[:2][-1]
@@ -156,14 +156,14 @@ def _positions(lines: list[float], crossing: list[Box]) -> list[float]:
     return distinct([min(start, *lines), *lines, max(end, *lines)])
 
 
-def _crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
+def crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
     """一条横线在第几条的位置, 经过哪几栏"""
 
     here = [i for i, position in enumerate(positions) if abs(line.bottom - position) < NEAR]
     return [(i, k) for i in here for k, middle in enumerate(middles) if line.left < middle < line.right]
 
 
-def _middles(positions: list[float]) -> list[float]:
+def middles_of(positions: list[float]) -> list[float]:
     """每两条线的正中"""
 
     return [(a + b) / 2 for a, b in pairwise(positions)]
