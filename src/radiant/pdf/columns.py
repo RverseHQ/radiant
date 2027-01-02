@@ -1,7 +1,8 @@
 import math
-from bisect import bisect
+from bisect import bisect, bisect_left
 from dataclasses import dataclass
 from itertools import groupby, pairwise
+from operator import itemgetter
 
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.page import Box, Character
@@ -17,6 +18,12 @@ ROWS = 3
 
 LENGTH = 8
 """写满的行至少这么多个字, 再窄就是表格"""
+
+NESTED = 3
+"""最多套这么多层, 报纸就是。满纸散着的字能一直套下去"""
+
+TRIES = 30
+"""连着这么多处都切不开, 就不是分栏的。真的分栏最多到第十几处, 满纸散着的字有上万处"""
 
 type Row = list[Character]
 """同一行的字, 从左到右"""
@@ -36,7 +43,7 @@ class Area(Box):
 def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
     """并排的各栏, 套在里面的排在前面"""
 
-    if len(rows) < ROWS:
+    if len(rows) < ROWS or len(place) >= NESTED * 2:
         return []
 
     columns: list[Area] = []
@@ -51,11 +58,14 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
             band = i + 1 - up, i + down
             if band in tried or band[1] - band[0] < ROWS:
                 continue
+            if len(tried) == TRIES:
+                return columns
             tried.add(band)
             found = _split(rows[slice(*band)], place)
             if found:
                 columns += found
                 start = i + down
+                tried.clear()
                 break
     return columns
 
@@ -107,7 +117,9 @@ def _follow(rows: list[Row], spaces: list[list[Gap]], gap: Gap) -> tuple[int, Ga
     """第一行里的空白贯穿几行, 剩下多宽"""
 
     for count, (last, row) in enumerate(pairwise(rows), 1):
-        shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in spaces[count]), key=lambda space: space[1] - space[0])
+        beside = spaces[count]
+        near = beside[bisect(beside, gap[0], key=itemgetter(1)) : bisect_left(beside, gap[1], key=itemgetter(0))]
+        shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in near), key=lambda space: space[1] - space[0], default=(0, 0))
         if shared[1] - shared[0] < OVERHANG * row[0].style.size or not _is_close(last, row):
             return count, gap
         gap = shared
