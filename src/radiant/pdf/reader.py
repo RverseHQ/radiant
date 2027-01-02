@@ -7,6 +7,7 @@ from pypdfium2 import PdfDocument, PdfiumError
 from radiant.errors import DamagedError
 from radiant.pdf.box import Box
 from radiant.pdf.files import PDFIUM, open_file, open_page
+from radiant.pdf.frames import take_apart
 from radiant.pdf.garbled import hide_garbled
 from radiant.pdf.headings import mark_headings
 from radiant.pdf.layout import Layouts
@@ -34,7 +35,8 @@ def read(data: bytes) -> str:
     headers, bodies, footers = zip(*(margins.split(sheet.items) for sheet in sheets), strict=True)
     layouts = Layouts([lines_in(body) for body in bodies], [sheet.width for sheet in sheets])
     bodies, notes = zip(*(split_notes(body, sheet.separators) for body, sheet in zip(bodies, sheets, strict=True)), strict=True)
-    blocks = mark_headings(join(list(chain(*stitch(bodies, layouts))), layouts), layouts)
+    bodies = take_apart(bodies, stitch(bodies, layouts), layouts)
+    blocks = mark_headings(join(list(chain(*bodies)), layouts), layouts)
 
     pages: list[list[str]] = [[] for _ in sheets]
     for block in blocks:

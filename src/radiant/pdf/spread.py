@@ -1,6 +1,5 @@
-import math
 from collections.abc import Sequence
-from itertools import groupby, pairwise, takewhile
+from itertools import pairwise, takewhile
 from statistics import mode
 
 from radiant.pdf.grid import NEAR, Cell, distinct
@@ -10,29 +9,41 @@ from radiant.pdf.paragraphs import join
 from radiant.pdf.tables import Item, Table, lines_in
 
 
-def stitch(pages: Sequence[list[Item]], layouts: Layouts) -> list[list[Item]]:
-    """接上跨页的表格, 每页还是一张。只是边框的拆掉, 看得出是表头又没有再印的补上"""
+def stitch(pages: Sequence[list[Item]], layouts: Layouts) -> list[list[Table]]:
+    """接上跨页的表格: 被拆开的行并好, 各页的列对齐, 补上没有再印的表头。给出每张表格在各页上的部分"""
 
-    frames = set()
-    length = length_of([item for page in pages for item in page])
-    for run in chains(list(pages)):
-        mend(run, layouts)
-        frame = frame_of(run, length, layouts)
-        if frame:
-            frames.add(frame)
-        else:
-            repeat_header(run)
-        share_columns(run)
-    return [[part for item in page for part in taken_apart(item, frames)] for page in pages]
+    tables = parts_of_tables(pages)
+    for parts in tables:
+        mend(parts, layouts)
+        repeat_header(parts)
+        share_columns(parts)
+    return tables
 
 
-def mend(run: list[Table], layouts: Layouts) -> None:
+def parts_of_tables(pages: Sequence[list[Item]]) -> list[list[Table]]:
+    """前一页最后和后一页最前的两张左右对齐, 就是同一张"""
+
+    tables: list[list[Table]] = []
+    for above, page in pairwise([[], *pages]):
+        for i, item in enumerate(page):
+            if not isinstance(item, Table):
+                continue
+            last = above[-1] if above and i == 0 else None
+            if isinstance(last, Table) and is_near([last.left, last.right], [item.left, item.right]):
+                tables[-1].append(item)
+            else:
+                tables.append([item])
+    return tables
+
+
+def mend(parts: list[Table], layouts: Layouts) -> None:
     """被分页拆成两半的行并回前一页"""
 
-    header = header_of(run[0])
-    above = run[0]
-    for table in run[1:]:
-        rows = table.rows[count_printed(run[0], header, table) :]
+    first, *rest = parts
+    header = header_of(first)
+    above = first
+    for table in rest:
+        rows = table.rows[len(header) if is_printed(header, first, table) else 0 :]
         if rows and is_split(above, table, rows[0], layouts):
             for upper, lower in zip(bottom_row(above), rows[0], strict=True):
                 for item in table.cells[lower]:
@@ -46,83 +57,26 @@ def mend(run: list[Table], layouts: Layouts) -> None:
         above = table
 
 
-def share_columns(run: list[Table]) -> None:
+def share_columns(parts: list[Table]) -> None:
     """有的页少画几条竖线, 各页一起数才对得上。各有各的竖线就是碰巧挨着的两张表"""
 
-    for above, table in pairwise(run):
+    for above, table in pairwise(parts):
         columns = distinct([*above.columns, *table.columns])
         if len(columns) == max(len(above.columns), len(table.columns)):
             above.columns[:] = columns
             table.columns = above.columns
 
 
-def repeat_header(run: list[Table]) -> None:
+def repeat_header(parts: list[Table]) -> None:
     """后面的页没有再印表头, 就补上"""
 
-    first, *rest = run
+    first, *rest = parts
     header = header_of(first)
     if not stands_out(first, header):
         return
     for table in rest:
-        if table.cells and is_near(table.columns, first.columns) and not count_printed(first, header, table):
+        if table.cells and is_near(table.columns, first.columns) and not is_printed(header, first, table):
             table.header = {cell: first.cells[cell] for row in header for cell in row}
-
-
-def count_printed(first: Table, header: list[list[Cell]], table: Table) -> int:
-    """这一页又印了几行表头"""
-
-    if not is_near(table.columns, first.columns):
-        return 0
-    return len(header) if texts_of(table, table.rows[: len(header)]) == texts_of(first, header) else 0
-
-
-def chains(pages: list[list[Item]]) -> list[list[Table]]:
-    """各张表格在每一页上的部分, 前一页最后和后一页最前的两张左右对齐, 就是同一张"""
-
-    runs: list[list[Table]] = []
-    for above, page in pairwise([[], *pages]):
-        for i, item in enumerate(page):
-            if not isinstance(item, Table):
-                continue
-            last = above[-1] if above and i == 0 else None
-            if isinstance(last, Table) and is_near([last.left, last.right], [item.left, item.right]):
-                runs[-1].append(item)
-            else:
-                runs.append([item])
-    return runs
-
-
-def frame_of(run: list[Table], length: int, layouts: Layouts) -> Cell | None:
-    """只是给正文镶的边, 正文是哪一格: 里面不止一段或者整张表只有它, 字比整张表其余的加起来还多, 旁边有标签的比全文其余的还多"""
-
-    contents = [(table, cell) for table in run for cell in table.cells]
-    sizes = {cell: length_of(table.cells[cell]) for table, cell in contents}
-    table, cell = max(contents, key=lambda pair: sizes[pair[1]])
-    beside = sum(other.bottom < cell.top and other.top > cell.bottom for other in table.cells) - 1
-    if beside > 1 or sizes[cell] * 2 <= (length if beside else sum(sizes.values())):
-        return None
-    return cell if len(join(table.cells[cell], layouts)) > 1 or len(sizes) == 1 else None
-
-
-def length_of(items: list[Item]) -> int:
-    """有多少字"""
-
-    return sum(len(line.text) for line in lines_in(items))
-
-
-def taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
-    """拆开镶边的表格, 剩下的行还是表格"""
-
-    if not isinstance(item, Table):
-        return [item]
-    if frames.isdisjoint(item.cells):
-        return [item] if item.cells else []  # 只有后半行的表格并走了就空了
-
-    parts: list[Item] = []
-    for is_frame, rows in groupby(item.rows, key=lambda row: not frames.isdisjoint(row)):
-        cells = [cell for row in rows for cell in row]
-        parts += [inside for cell in cells for inside in item.cells[cell]] if is_frame else [item.part(cells)]
-    return parts
 
 
 def is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -> bool:
@@ -159,21 +113,24 @@ def continues(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
 
 
 def header_of(table: Table) -> list[list[Cell]]:
-    """表头: 从第一行起, 到每一栏都分出来为止"""
+    """表头: 从第一行起, 到每一列都分出来为止"""
 
-    rows = table.rows
     missing = {cell.column for cell in table.cells}
-    bottom = math.inf
-    for i, (row, below) in enumerate(pairwise(rows), 1):
+    for i, row in enumerate(table.rows[:-1], 1):
         missing -= {cell.column for cell in row}
-        bottom = min(bottom, *(cell.bottom for cell in row))
-        if not missing and bottom >= below[0].top:
-            return rows[:i]
+        if not missing:
+            return table.rows[:i]
     return []
 
 
+def is_printed(header: list[list[Cell]], first: Table, table: Table) -> bool:
+    """这一页又印了一遍表头"""
+
+    return texts_of(table, table.rows[: len(header)]) == texts_of(first, header)
+
+
 def stands_out(table: Table, header: list[list[Cell]]) -> bool:
-    """表头和下面的行一眼看得出不同: 和同一栏下面的字样子不同"""
+    """表头和下面的行一眼看得出不同: 和同一列下面的字样子不同"""
 
     heads = [line for row in header for cell in row for line in lines_in(table.cells[cell])]
     columns: dict[int, list[Line]] = {}
