@@ -16,21 +16,8 @@ type Run = list[Character]
 def read_ruled(rules: list[Box], characters: list[Character], grids: list[Grid]) -> list[Grid]:
     """只画了横线的表格, 栏从上下贯通的空白看出来"""
 
-    groups: list[list[Box]] = []
-    for line in reversed(join_rules([rule for rule in rules if rule.height < NEAR < rule.width])):  # 从上往下
-        same = (g for g in groups if abs(g[0].left - line.left) < NEAR and abs(g[0].right - line.right) < NEAR)
-        group = next(same, None)
-        if group:
-            group.append(line)
-        else:
-            groups.append([line])
-    groups = [group for group in groups if len(group) >= LINES]
-    if not groups:
-        return []
-
-    posts = [rule for rule in rules if rule.width < NEAR < rule.height]
     found: list[Grid] = []
-    for group in sorted(groups, key=len, reverse=True):
+    for group in _same_width(rules):
         lines = [line for line in group if not any(_overlaps(grid.box, line) for grid in [*grids, *found])]
         if len(lines) < LINES:
             continue
@@ -41,8 +28,23 @@ def read_ruled(rules: list[Box], characters: list[Character], grids: list[Grid])
         rows = _runs([c for c in band if c.left > left])
         if sum(_is_number(row[0]) for row in rows) * 2 > len(rows):  # 财务报表的线只画在数字下面, 名字在左边
             rows = _runs(band)
+        posts = [rule for rule in rules if rule.width < NEAR < rule.height]
         found += [grid for part, some in _tables(lines, rows, posts) if (grid := _grid(part, some))]
     return found
+
+
+def _same_width(rules: list[Box]) -> list[list[Box]]:
+    """左右对齐的横线各有哪些, 从上往下, 多的在前面"""
+
+    groups: list[list[Box]] = []
+    for line in reversed(join_rules([rule for rule in rules if rule.height < NEAR < rule.width])):
+        same = (g for g in groups if abs(g[0].left - line.left) < NEAR and abs(g[0].right - line.right) < NEAR)
+        group = next(same, None)
+        if group:
+            group.append(line)
+        else:
+            groups.append([line])
+    return sorted((group for group in groups if len(group) >= LINES), key=len, reverse=True)
 
 
 def _is_number(run: Run) -> bool:
@@ -78,10 +80,8 @@ def _tables(lines: list[Box], rows: list[list[Run]], posts: list[Box]) -> list[t
     tables: list[tuple[list[Box], list[list[Run]]]] = [([lines[0]], [])]
     for above, below in pairwise(lines):
         band = [row for row in rows if below.middle < row[0][0].middle < above.middle]
-        is_drawn = any(
-            post.bottom + NEAR < above.middle and below.middle + NEAR < post.top and above.left < post.left < above.right
-            for post in posts
-        )
+        between = Box(above.left, below.middle + NEAR, above.right, above.middle - NEAR)
+        is_drawn = any(map(between.touches, posts))
         size = max((run[0].style.size for row in band for run in row), default=0)
         is_split = sum(len(row) > 1 for row in band) * 2 >= len(band)
         if not is_drawn and (is_split or above.middle - below.middle < 3 * size):
