@@ -117,7 +117,7 @@ def _sorted(items: list[Item]) -> list[Item]:
     columns = sorted({line.area for line in items if isinstance(line, Line) and line.area}, key=lambda area: area.width)
 
     def place(item: Item) -> tuple[float, ...]:
-        area = column_at(columns, item)
+        area = item.area if isinstance(item, Line) and item.area else column_at(columns, item)
         return *(area.place if area else ()), -(item.top if isinstance(item, Table) else item.middle), item.left
 
     return sorted(items, key=place)
