@@ -123,7 +123,8 @@ def _with_spaces(row: list[Character], spaced: set[int]) -> list[Character]:
     for i, (c, (gap, count)) in enumerate(zip(row[1:], gaps, strict=True), 1):
         least, usual = limits[count]
         if i in spaced:
-            least = 0.1
+            around = row[i - 1].text[-1] + c.text[0]
+            least = -0.2 if around.isascii() and around.isalpha() else 0.1  # 斜体的 f 会伸到空格上面
         elif (row[i - 1].text[-1] in OPENING) != (c.text in CLOSING):  # 标点自己就占着一块空白, 空着的括号除外
             least = math.inf
         shown.append(replace(c, text=" " + c.text) if gap > usual + c.style.size * least else c)
