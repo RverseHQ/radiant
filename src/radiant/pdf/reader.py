@@ -8,16 +8,16 @@ from radiant.errors import DamagedError
 from radiant.pdf.box import Box
 from radiant.pdf.files import PDFIUM, open_file, open_page
 from radiant.pdf.garbled import hide_garbled
-from radiant.pdf.headings import Headings
+from radiant.pdf.headings import mark_headings
 from radiant.pdf.layout import Layouts
 from radiant.pdf.margins import Margins
 from radiant.pdf.notes import read_separators, split_notes
 from radiant.pdf.page import Page, read_page
 from radiant.pdf.paragraphs import join
 from radiant.pdf.spread import stitch
-from radiant.pdf.tables import Item, Table, lines_in, read_items
+from radiant.pdf.tables import Item, lines_in, read_items
 from radiant.pdf.watermarks import Watermarks
-from radiant.pdf.writing import write_grid, write_margin, write_paragraph
+from radiant.pdf.writing import write_block, write_margin
 
 
 def read(data: bytes) -> str:
@@ -34,20 +34,16 @@ def read(data: bytes) -> str:
     headers, bodies, footers = zip(*(margins.split(sheet.items) for sheet in sheets), strict=True)
     layouts = Layouts([lines_in(body) for body in bodies], [sheet.width for sheet in sheets])
     bodies, notes = zip(*(split_notes(body, sheet.separators) for body, sheet in zip(bodies, sheets, strict=True)), strict=True)
-    blocks = join(list(chain(*stitch(bodies, layouts))), layouts)
-    headings = Headings(blocks, layouts)
+    blocks = mark_headings(join(list(chain(*stitch(bodies, layouts))), layouts), layouts)
 
     pages: list[list[str]] = [[] for _ in sheets]
     for block in blocks:
-        if isinstance(block, Table):
-            pages[block.page - 1].append(write_grid(block, layouts))
-        elif block:  # 并到上一行标题里的就空了
-            pages[block[0].page - 1].append(headings.mark(block) + write_paragraph(block))
+        pages[block.page - 1].append(write_block(block, layouts))
 
     document = []
     for number, (header, page, note, footer) in enumerate(zip(headers, pages, notes, footers, strict=True), 1):
         document += [f"<!-- 第 {number} 页 -->", *write_margin(header, layouts), *page]
-        document += [write_paragraph(block) for block in join(note, layouts) if not isinstance(block, Table)]
+        document += [write_block(block, layouts) for block in join(note, layouts)]
         document += write_margin([*footer, *watermarks.first_seen(number)], layouts)
     # pdfium 把超出两个字节的字拆成两半给出来
     return ("\n\n".join(document) + "\n").encode("utf-16", "surrogatepass").decode("utf-16", "replace")

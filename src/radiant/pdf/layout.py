@@ -1,8 +1,9 @@
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import chain, pairwise
 
-from radiant.pdf.areas import stops_midway
+from radiant.pdf.areas import Area, stops_midway
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.lines import Line
 from radiant.pdf.rows import CLOSING
@@ -34,11 +35,14 @@ class Layout:
     def width(self) -> float:
         return self.right - self.left
 
+    def is_centered(self, line: Line, slack: float = EVEN) -> bool:
+        return abs(line.left - self.left - (self.right - line.right)) < slack
+
     def room(self, line: Line) -> float:
-        """这一行还剩多宽. 居中的行两边都是剩下的, 靠右的行剩在左边"""
+        """这一行还剩多宽。居中的行两边都是剩下的, 靠右的行剩在左边"""
 
         before, after = line.left - self.left, self.right - line.right
-        if abs(before - after) < EVEN:
+        if self.is_centered(line):
             return before + after
         return before if before > INDENT * line.style.size else after
 
@@ -50,44 +54,48 @@ class Layout:
 
 
 class Layouts:
-    """各处的版式"""
+    """各行字所在的版式"""
 
-    def __init__(self, pages: list[list[Line]], widths: list[float]) -> None:
+    def __init__(self, pages: list[list[Line]], widths: Sequence[float]) -> None:
+        self.pages = [[line for line in page if not line.is_alone and (line.area or not line.cell)] for page in pages]
+        """不算写在格里的, 格的边界是画出来的"""
         self.widths = widths
         """各页的纸多宽"""
-        self.pages = [[line for line in page if not line.is_alone] for page in pages]
-        self.found: dict[object, Layout] = {}
+        self.found: dict[Area | int | Line, Layout] = {}
+        """一栏的, 第几页的, 和页上窄的一块里各行的"""
 
     def __getitem__(self, line: Line) -> Layout:
-        """一行字所在的版式. 格的边界是画出来的, 栏和整页的要从字看出来"""
-
-        if line.cell and not line.area:
-            return Layout(line.cell.left + CELL_PADDING, line.cell.right - CELL_PADDING)
-        key = line.area or line.page
-        if key not in self.found:
-            self.found[key] = self.read(line)
-            lines = [other for other in self.pages[line.page - 1] if not other.cell and not other.area]
-            for block in split_blocks(lines) if key == line.page else []:
-                layout = Layout(min(line.left for line in block), max(line.right for line in block))
-                if layout.width < self.found[key].width - block[0].style.size and is_wrapped(block, layout):
-                    self.found |= dict.fromkeys(block, layout)
-        return self.found.get(line) or self.found[key]
-
-    def read(self, line: Line) -> Layout:
-        """一栏或者一页的版式"""
-
         if line.area:
-            lines = [other for other in self.pages[line.page - 1] if other.area is line.area]
-            return Layout(line.area.left, right_edge(lines, line.page, line.area.right, line.area.width))
+            if line.area not in self.found:
+                self.found[line.area] = self.read_area(line.area, line.page)
+            return self.found[line.area]
+        if line.cell:
+            return Layout(line.cell.left + CELL_PADDING, line.cell.right - CELL_PADDING)
+        if line.page not in self.found:
+            self.found[line.page] = self.read_page(line)
+            self.add_narrow(line.page)
+        return self.found.get(line) or self.found[line.page]
 
-        # 不到一页的字看不出边界, 就看前后页同样宽的, 越近越算数. 再没有, 就当左右两边留得一样多
+    def read_area(self, area: Area, page: int) -> Layout:
+        lines = [line for line in self.pages[page - 1] if line.area is area]
+        return Layout(area.left, right_edge(lines, page, area.right, area.width))
+
+    def read_page(self, line: Line) -> Layout:
+        """不到一页的字看不出边界, 就看前后页同样宽的, 越近越算数。再没有, 就当左右两边留得一样多"""
+
         width = self.widths[line.page - 1]
-        pages = self.pages[max(line.page - 1 - REACH, 0) : line.page + REACH]
-        lines = [
-            other for other in chain(*pages) if not other.cell and not other.area and self.widths[other.page - 1] == width
-        ] or [line]
+        near = chain(*self.pages[max(line.page - 1 - REACH, 0) : line.page + REACH])
+        lines = [other for other in near if not other.area and self.widths[other.page - 1] == width] or [line]
         left = sorted(other.left for other in lines)[len(lines) // 20]  # 偶尔有几行字伸到外面
         return Layout(left, right_edge(lines, line.page, width - left, width))
+
+    def add_narrow(self, page: int) -> None:
+        """比一页窄的几块字, 各以自己最长的一行为边界: 抄送的单位, 表格下的说明, 文本框"""
+
+        for block in split_blocks([line for line in self.pages[page - 1] if not line.area]):
+            layout = Layout(min(line.left for line in block), max(line.right for line in block))
+            if layout.width < self.found[page].width - block[0].style.size and is_wrapped(block, layout):
+                self.found |= dict.fromkeys(block, layout)
 
 
 def split_blocks(lines: list[Line]) -> list[list[Line]]:
@@ -105,7 +113,7 @@ def split_blocks(lines: list[Line]) -> list[list[Line]]:
 
 
 def is_wrapped(block: list[Line], layout: Layout) -> bool:
-    """以最长的一行为边界, 有几行话没说完又恰好放不下下一个词, 就是排满了才换行的: 抄送的单位, 表格下的说明, 文本框"""
+    """有几行话没说完, 又恰好放不下下一个词, 就是排满了才换行的"""
 
     wrapped = [
         line
@@ -117,7 +125,7 @@ def is_wrapped(block: list[Line], layout: Layout) -> bool:
 
 
 def right_edge(lines: list[Line], page: int, default: float, width: float) -> float:
-    """写满的行到哪里: 占分量最多的地方. 越长的行越可能写满, 行尾的标点可以压扁也可以伸出去, 看不出来"""
+    """写满的行到哪里: 占分量最多的地方。越长的行越可能写满, 行尾的标点可以压扁也可以伸出去, 看不出来"""
 
     close = sorted(line.right for line in lines if 0 < default - line.right < 2 * line.style.size)
     ends = [(close[-1] if len(close) > 1 else default, width**2)]  # 没几行字时, 默认的边界也算一行写满的
