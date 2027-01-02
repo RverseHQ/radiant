@@ -121,7 +121,10 @@ def read_page(page: PdfPage) -> Page:
 
     textpage = page.get_textpage()
     characters = _characters(ctypes.addressof(textpage.raw.contents), textpage.count_chars(), sight, inks)
-    angles = Counter(c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent)
+    # 图表的刻度常常竖着写, 数字比正文还多, 所以只数文字
+    angles = Counter(
+        c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent and c.text.isalpha()
+    )
     upright = max(angles, key=lambda angle: angles[angle], default=0)
     return _enlarge(
         Page(
