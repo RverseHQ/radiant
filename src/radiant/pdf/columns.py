@@ -10,9 +10,6 @@ from radiant.pdf.page import Box, Character
 GUTTER = 1
 """两栏之间至少空这么多个字, 比词间的空格宽得多"""
 
-OVERHANG = 0.5
-"""行尾的标点可以伸进栏间这么多个字"""
-
 ROWS = 3
 """每一栏至少有这么多行写满了才换的"""
 
@@ -48,7 +45,7 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
 
     columns: list[Area] = []
     start = 0
-    spaces = [[(-math.inf, row[0].left), *_gaps(row, OVERHANG), (row[-1].right, math.inf)] for row in rows]
+    spaces = [[(-math.inf, row[0].left), *_gaps(row, GUTTER), (_end(row[-1]), math.inf)] for row in rows]
     tried: set[tuple[int, int]] = set()
     """表格里每一行的每个空白都会碰到同样的几行"""
     for i, row in enumerate(rows):
@@ -120,7 +117,7 @@ def _follow(rows: list[Row], spaces: list[list[Gap]], gap: Gap) -> tuple[int, Ga
         beside = spaces[count]
         near = beside[bisect(beside, gap[0], key=itemgetter(1)) : bisect_left(beside, gap[1], key=itemgetter(0))]
         shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in near), key=lambda space: space[1] - space[0], default=(0, 0))
-        if shared[1] - shared[0] < OVERHANG * row[0].style.size or not _is_close(last, row):
+        if shared[1] - shared[0] < GUTTER * row[0].style.size or not _is_close(last, row):
             return count, gap
         gap = shared
     return len(rows), gap
@@ -132,12 +129,12 @@ def _cut(rows: list[Row]) -> list[list[Row]]:
     strings = []
     """各行里连着的一串字: 从哪里到哪里, 开头的字多大"""
     for row in rows:
-        starts = [i for i in range(1, len(row)) if row[i].left - row[i - 1].right > OVERHANG * row[i].style.size]
-        strings += [(row[i].left, row[j - 1].right, row[i].style.size) for i, j in pairwise([0, *starts, len(row)])]
+        starts = [i for i in range(1, len(row)) if row[i].left - _end(row[i - 1]) > GUTTER * row[i].style.size]
+        strings += [(row[i].left, _end(row[j - 1]), row[i].style.size) for i, j in pairwise([0, *starts, len(row)])]
     strings.sort()
     edges, end = [], strings[0][1]
     for left, right, size in strings:
-        if left - end > OVERHANG * size:
+        if left - end > GUTTER * size:
             edges.append(left)
         end = max(end, right)
 
@@ -182,4 +179,10 @@ def _width(row: Row) -> float:
 def _gaps(row: Row, size: float) -> list[Gap]:
     """一行里空了这么多个字以上的地方"""
 
-    return [(a.right, b.left) for a, b in pairwise(row) if b.left - a.right > size * b.style.size]
+    return [(_end(a), b.left) for a, b in pairwise(row) if b.left - _end(a) > size * b.style.size]
+
+
+def _end(c: Character) -> float:
+    """一个字看上去到哪里. 行尾的逗号句号可以伸进栏间, 但只有左半边有墨"""
+
+    return (c.left + c.right) / 2 if c.text[-1] in "，。、；：）》”" else c.right
