@@ -2,7 +2,9 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import chain
 
-from radiant.pdf.lines import CLOSING, Line, is_wide
+from radiant.pdf.lines import Line
+from radiant.pdf.page import is_wide
+from radiant.pdf.rows import CLOSING
 
 EVEN = 2
 """位置差这么多以内算对齐"""

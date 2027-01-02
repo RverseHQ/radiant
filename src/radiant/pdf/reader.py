@@ -11,10 +11,10 @@ from radiant.pdf.garbled import hide_garbled
 from radiant.pdf.grid import NEAR
 from radiant.pdf.headings import Headings
 from radiant.pdf.layout import Layouts
-from radiant.pdf.lines import LEADER, Line, is_wide
+from radiant.pdf.lines import LEADER, Line
 from radiant.pdf.margins import Margins
 from radiant.pdf.notes import read_separators, split_notes
-from radiant.pdf.page import Box, Page, read_page
+from radiant.pdf.page import Box, Page, is_wide, read_page
 from radiant.pdf.paragraphs import join
 from radiant.pdf.spread import stitch
 from radiant.pdf.tables import Item, Table, lines_in, read_items

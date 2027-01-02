@@ -3,8 +3,8 @@ from itertools import pairwise
 from statistics import median
 
 from radiant.pdf.grid import NEAR, Cell, Grid, Place, join_rules
-from radiant.pdf.lines import read_rows
 from radiant.pdf.page import Box, Character
+from radiant.pdf.rows import read_rows
 
 LINES = 3
 """三线表: 顶上, 表头下面, 底下"""
@@ -65,7 +65,7 @@ def _runs(characters: list[Character]) -> list[list[Run]]:
 
     rows = []
     for drawn in read_rows(characters):
-        row = sorted((c for string in drawn for c in string if not c.text.isspace()), key=lambda c: c.left)
+        row = sorted((c for c in drawn if not c.text.isspace()), key=lambda c: c.left)
         runs = [[row[0]]]
         for last, c in pairwise(row):
             is_bullet = len(runs[-1]) == 1 and last.text in BULLETS

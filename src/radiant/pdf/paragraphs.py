@@ -1,5 +1,7 @@
 from radiant.pdf.layout import EVEN, INDENT, Layout, Layouts
-from radiant.pdf.lines import ENDING, OPENING, Line, is_wide
+from radiant.pdf.lines import Line
+from radiant.pdf.page import is_wide
+from radiant.pdf.rows import ENDING, OPENING
 from radiant.pdf.tables import Item, Table
 
 FAR = 3.5
