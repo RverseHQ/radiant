@@ -32,6 +32,9 @@ ROOM = 3
 """格里除了两边的空白还放得下一个字, 那就不是一个长词放不下才断开的"""
 
 
+MOST_PAGES = 100_000
+"""正常的文件远远用不到, 而几个字节就能说出有一百万页"""
+
 PDFIUM = Lock()
 """pdfium 只能一个线程用, 几个一起用会读串, 还会让整个进程崩掉"""
 
@@ -41,6 +44,9 @@ def read(data: bytes) -> str:
 
     watermarks = Watermarks()
     with PDFIUM, _open_file(data) as file:
+        file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
+        if len(file) > MOST_PAGES:
+            raise DamagedError("页数太多")
         items: list[list[Item]] = [[] for _ in range(len(file))]
         widths = [0.0] * len(file)
         separators: list[list[Box]] = [[] for _ in range(len(file))]
@@ -82,15 +88,13 @@ def read(data: bytes) -> str:
 
 def _open_file(data: bytes) -> PdfDocument:
     try:
-        file = PdfDocument(data)
+        return PdfDocument(data)
     except PdfiumError as e:
         if e.err_code == pdfium.FPDF_ERR_PASSWORD:
             raise EncryptedError("文件有密码") from e
         if e.err_code == pdfium.FPDF_ERR_SECURITY:
             raise EncryptedError("文件的加密方式不支持") from e
         raise
-    file.init_forms()  # 有的表单只存了填的值, 画成什么样要现算
-    return file
 
 
 def _read_page(file: PdfDocument, i: int) -> Page:
