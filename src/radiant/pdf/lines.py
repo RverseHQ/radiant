@@ -28,6 +28,12 @@ PAGE_NUMBER = re.compile(
 LEADER = re.compile(r"\s*[.．…·]{6,}\s*")
 """目录里标题和页码之间的点"""
 
+LEFTWARD = r"\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc"
+"""希伯来文和阿拉伯文这些从右往左写的字"""
+
+FACING = str.maketrans("()[]{}<>«»", ")(][}{><»«")
+"""左右相对的括号"""
+
 UNREADABLE = re.compile(f"{UNKNOWN}[{UNKNOWN} ]*{UNKNOWN}")
 """一串认不出的字"""
 
@@ -125,9 +131,24 @@ def alone(text: str, box: Box, number: int) -> Line:
     return Line(box.left, box.top, box.right, box.top, number, text, style, False, 0, 0, [], None, None, True, content)
 
 
+def _read_backwards(text: str) -> str:
+    """从右往左写的字倒过来才是读的顺序, 括号也跟着换方向, 夹着的数字和西文还是从左往右"""
+
+    backwards = len(re.findall(f"[{LEFTWARD}]", text))
+    if not backwards:
+        return text
+    if backwards * 2 <= sum(map(str.isalpha, text)):  # 西文里夹着几个词
+        return re.sub(rf"[{LEFTWARD}](?:[\s{LEFTWARD}]*[{LEFTWARD}])?", _flip, text)
+    return re.sub(rf"[^\W{LEFTWARD}](?:[^{LEFTWARD}]*[^\W{LEFTWARD}])?", _flip, text[::-1].translate(FACING))
+
+
+def _flip(run: re.Match[str]) -> str:
+    return run[0][::-1].translate(FACING)
+
+
 def _line(drawn: list[Character], number: int, cell: Cell | None, area: Area | None) -> Line:
     row = visible(drawn)
-    text = UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip()
+    text = _read_backwards(UNREADABLE.sub(UNKNOWN, "".join(c.text for c in row)).strip())
     styles = Counter(c.style for c in row if is_wide(c.text[-1])) or Counter(c.style for c in row)
     return Line(
         left=row[0].left,
