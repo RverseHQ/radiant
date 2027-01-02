@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from dataclasses import replace
 
 from radiant.markdown import IMAGE
@@ -31,29 +30,28 @@ class Margins:
     def split(self, page: list[Item]) -> tuple[list[Item], list[Item], list[Item]]:
         """页眉、正文、页脚, 前面写过的页眉页脚不再写, 页码不写"""
 
-        numbers = {i for i, line in enumerate(page) if is_page_number(line.text) and self.is_proven(line)}
-        header = self.read_margin(page, range(len(page)), numbers, is_footer=False)
+        numbers = {line for line in page if is_page_number(line.text) and self.is_proven(line)}
+        header = self.read_margin(page, numbers, is_footer=False)
         # 页眉可以是表格, 页脚不会: 前后两页底部一样的表多半是空白的样表
-        tables = [i for i, item in enumerate(page) if isinstance(item, Table)]
-        below = range(max([-1, *header, *tables]) + 1, len(page))
-        footer = self.read_margin(page, reversed(below), numbers, is_footer=True)[::-1]
+        below = max((i for i, item in enumerate(page, 1) if item in header or isinstance(item, Table)), default=0)
+        footer = self.read_margin(page[below:][::-1], numbers, is_footer=True)[::-1]
 
-        body = [i for i in range(len(page)) if i not in header and i not in footer]
+        body = [item for item in page if item not in header and item not in footer]
         if not body:  # 整页都和前后页一样, 比如每页一张扫描图, 那就是正文
-            body = [i for i in header + footer if i not in numbers and not is_artifact(page[i])]
-        header, footer = ([i for i in part if i not in numbers and i not in body] for part in (header, footer))
-        self.headers |= {(page[i].text, round(page[i].middle)) for i in header if page[i].text != IMAGE}
-        return self.unwritten(page[i] for i in header), [page[i] for i in body], self.unwritten(page[i] for i in footer)
+            body = [item for item in page if item not in numbers and not is_artifact(item)]
+        header, footer = ([item for item in part if item not in numbers and item not in body] for part in (header, footer))
+        self.headers |= {(line.text, round(line.middle)) for line in header if line.text != IMAGE}
+        return self.unwritten(header), body, self.unwritten(footer)
 
-    def read_margin(self, page: list[Item], order: Iterable[int], numbers: set[int], is_footer: bool) -> list[int]:
+    def read_margin(self, page: list[Item], numbers: set[Item], is_footer: bool) -> list[Item]:
         """从纸边数起哪些行是页眉页脚, 页码只会有一个, 图不挡着后面的"""
 
-        found: list[int] = []
-        for i in order:
-            is_number = i in numbers and numbers.isdisjoint(found)
-            if is_number or self.is_margin(page[i], is_footer):
-                found.append(i)
-            elif page[i].text != IMAGE:
+        found: list[Item] = []
+        for item in page:
+            is_number = item in numbers and numbers.isdisjoint(found)
+            if is_number or self.is_margin(item, is_footer):
+                found.append(item)
+            elif item.text != IMAGE:
                 break
         return found
 
@@ -86,7 +84,7 @@ class Margins:
 
         return [other for other in self.level(line) if abs(line.left - other.left) < SAME]
 
-    def unwritten(self, lines: Iterable[Item]) -> list[Item]:
+    def unwritten(self, lines: list[Item]) -> list[Item]:
         """去掉页码和前面写过的"""
 
         fresh = []

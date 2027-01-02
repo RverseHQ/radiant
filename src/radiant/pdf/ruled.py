@@ -93,8 +93,7 @@ def read_grid(lines: list[Box], rows: list[Parts]) -> Grid | None:
         return None
     left = min(lines[0].left, *(row[0][0].left for row in rows))
     xs = [left, *column_edges(split), lines[0].right]
-    aligned = sum(start == end for row in split for start, end in {span(xs, part) for part in row})
-    if len(xs) < 3 or aligned * 2 < len(split) * (len(xs) - 1):  # 图上的标注凑不满一半的格子
+    if len(xs) < 3:
         return None
 
     ys = [lines[0].middle]
