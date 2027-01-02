@@ -108,7 +108,7 @@ def read_page(page: PdfPage) -> Page:
     """读出页面上看得见的东西"""
 
     pictures: list[Picture] = []
-    sight = Sight(Box(*page.get_bbox()), pictures)
+    sight = Sight()
     inks: dict[int | None, tuple[Ink, bool]] = {}
     rules, curves, has_drawings = [], [], False
     for drawing in read_drawings(page):
@@ -136,6 +136,7 @@ def read_page(page: PdfPage) -> Page:
             continue
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
             content = fast.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
+            sight.grounds.append(box)
             pictures.append(Picture(box.left, box.bottom, box.right, box.top, content, drawing.is_artifact))
         else:
             rules.append(box)
@@ -210,8 +211,6 @@ def _characters(textpage: Handle, count: int, sight: Sight, inks: dict[int | Non
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
         text = _text(fast.FPDFText_GetUnicode(textpage, i), style.font)
-        if text == UNKNOWN and _is_blank(textpage, i):
-            text = " "
         if (source, left, right, bottom) == last_place:  # 连字 ﬀ 是一个字, 写着两个字母
             characters[-1].text += text
             continue
@@ -264,14 +263,6 @@ def _text(code: int, font: str) -> str:
     if category(text) == "Co":
         return STANDARD.get(text) or symbol(font, code)
     return UNKNOWN if category(text) in ("Cc", "Cn") and not text.isspace() else text
-
-
-def _is_blank(textpage: Handle, i: int) -> bool:
-    """第 i 个字没有墨"""
-
-    left, right, bottom, top = (ctypes.c_double() for _ in range(4))
-    fast.FPDFText_GetCharBox(textpage, i, left, right, bottom, top)
-    return left.value == right.value or bottom.value == top.value
 
 
 def _font_name(name: bytes) -> str:

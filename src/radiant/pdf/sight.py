@@ -1,7 +1,5 @@
 import ctypes
-from collections.abc import Sequence
 
-import pypdfium2.raw as pdfium
 from pypdfium2 import PdfMatrix
 
 from radiant.pdf.box import Box
@@ -11,35 +9,23 @@ from radiant.pdf.ink import Ink
 
 
 class Sight:
-    """一页上哪些字看得见: 在纸上, 没有被剪掉, 也不和白纸一个颜色"""
+    """一页上哪些字看得见: 没有被剪掉, 也不是白纸上的白字"""
 
-    def __init__(self, paper: Box, pictures: Sequence[Box]) -> None:
-        self.paper = paper
+    def __init__(self) -> None:
         self.grounds: list[Box] = []
-        """上了颜色的地方"""
-        self.pictures = pictures
+        """上了颜色的地方和图"""
         self.windows: dict[Handle, Box] = {}
         """剪成什么样, 键是剪裁路径第一段的地址。很多字共用一条路径"""
-        self.doubtful: dict[int, tuple[list[Box], tuple[Sequence[Box], ...] | None]] = {}
-        """哪一次画的字不一定看得见: 只从哪里露出来, 要垫着什么才看得见
-
-        白字要垫着颜色, 透明的字是扫描件的 OCR 文字, 看见的是图上的字
-        """
+        self.doubtful: dict[int, tuple[list[Box], bool]] = {}
+        """哪一次画的字不一定看得见: 只从哪里露出来, 是不是白字"""
 
     def write(self, source: int, text: Drawing, ink: Ink) -> None:
         """画了一串字"""
 
         path = fast.FPDFPageObj_GetClipPath(text.handle)
         windows = [self.window_at(path, i, text.group.placement) for i in range(fast.FPDFClipPath_CountPaths(path))]
-        backings = None
-        if not self.paper.touches(text.box):
-            backings = ()
-        elif not ink.opacity or fast.FPDFTextObj_GetTextRenderMode(text.handle) == pdfium.FPDF_TEXTRENDERMODE_INVISIBLE:
-            backings = (self.pictures,)
-        elif ink.is_white:
-            backings = self.grounds, self.pictures
-        if backings is not None or not all(window.holds(text.box) for window in windows):
-            self.doubtful[source] = windows, backings
+        if ink.is_white or not all(window.holds(text.box) for window in windows):
+            self.doubtful[source] = windows, ink.is_white
 
     def window_at(self, path: Handle, i: int, placement: PdfMatrix) -> Box:
         """剪出来的第几层"""
@@ -58,10 +44,9 @@ class Sight:
     def shows(self, source: int, box: Box) -> bool:
         """其中的一个字看不看得见。打印驱动会把一页切成几条, 切在字上就分两次各画半个, 所以露出一点就算"""
 
-        windows, backings = self.doubtful[source]
-        if not all(window.touches(box) for window in windows):
-            return False
-        return backings is None or any(backing.touches(box) for boxes in backings for backing in boxes)
+        windows, is_white = self.doubtful[source]
+        is_cut = not all(window.touches(box) for window in windows)
+        return not is_cut and (not is_white or any(ground.touches(box) for ground in self.grounds))
 
 
 def _window(path: Handle, i: int, placement: PdfMatrix) -> Box:
