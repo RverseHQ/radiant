@@ -75,12 +75,11 @@ class Headings:
         first = paragraph[0]
         look = size, bold, kind = _look(first)
         body_size, body_bold, body_kind = self.body
-        layout = self.layouts[first]
         return (
             (size > body_size or size == body_size and (bold > body_bold or kind not in ("", body_kind)))
             and all(_is_text(line) and _look(line) == look for line in paragraph)
             and not UNTITLED.fullmatch("".join(line.text for line in paragraph))
-            and first.left - layout.left < layout.right - first.right + 3 * size  # 靠右的是落款
+            and first.left - (layout := self.layouts[first]).left < layout.right - first.right + 3 * size  # 靠右的是落款
         )
 
 
