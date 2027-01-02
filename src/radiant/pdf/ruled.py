@@ -9,9 +9,6 @@ from radiant.pdf.rows import read_rows
 LINES = 3
 """三线表: 顶上, 表头下面, 底下"""
 
-BULLETS = "•●⚫◆■▪➢❖·"
-"""项目符号, 和后面的字算在一起"""
-
 type Run = list[Character]
 """一行里连着的字"""
 
@@ -68,8 +65,7 @@ def _runs(characters: list[Character]) -> list[list[Run]]:
         row = sorted((c for c in drawn if not c.text.isspace()), key=lambda c: c.left)
         runs = [[row[0]]]
         for last, c in pairwise(row):
-            is_bullet = len(runs[-1]) == 1 and last.text in BULLETS
-            if c.left - last.right > c.style.size / 2 and not is_bullet:
+            if c.left - last.right > c.style.size / 2:
                 runs.append([])
             runs[-1].append(c)
         rows.append(runs)
@@ -97,10 +93,10 @@ def _tables(lines: list[Box], rows: list[list[Run]], posts: list[Box]) -> list[t
 
 
 def _grid(lines: list[Box], rows: list[list[Run]]) -> Grid | None:
-    """几条横线之间的格子, 大半的行要分得出两栏以上"""
+    """几条横线之间的格子, 要有几行分得出两栏以上"""
 
     split = [row for row in rows if len(row) > 1]
-    if len(split) < LINES or len(split) * 2 < len(rows):
+    if len(split) < LINES:
         return None
     left = min(lines[0].left, *(row[0][0].left for row in rows))
     xs = [left, *_gutters(split), lines[0].right]
