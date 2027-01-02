@@ -196,7 +196,7 @@ def _visible(strings: list[list[Character]]) -> list[Character]:
     spaced: set[int] = set()
     """前面画了空格的字"""
     drawn: dict[str, list[Character]] = {}
-    for c in (c for string in sorted(strings, key=lambda string: string[0].left) for c in string):
+    for c in (c for string in sorted(strings, key=_start) for c in string):
         if c.text.isspace():
             spaced.add(len(visible))
         elif not any(_is_again(c, other) for other in drawn.setdefault(c.text, [])):
@@ -219,6 +219,13 @@ def _visible(strings: list[list[Character]]) -> list[Character]:
         if gap > usual + visible[i].style.size * (0.1 if is_drawn else least):
             visible[i] = replace(visible[i], text=" " + visible[i].text)
     return _raise_powers(visible)
+
+
+def _start(string: list[Character]) -> float:
+    """从哪里开始。“《”的左半边是空白, 前面的字可以叠进去"""
+
+    first = string[0]
+    return first.left + first.width / 2 * (first.text in OPENING and first.width > first.style.size / 2)
 
 
 def _is_again(c: Character, other: Character) -> bool:

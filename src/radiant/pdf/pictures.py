@@ -1,7 +1,13 @@
-from radiant.pdf.page import Box, Character, Page, Picture
+from radiant.pdf.page import Box, Page, Picture
 
 ICON = 12
 """比一个字还小的图多半是装饰"""
+
+SHEET = 0.6
+"""图的宽和高都超过页宽的这么多, 就是一整页, 不是印章和插图"""
+
+WRITTEN = 0.1
+"""图上的字占了这么大地方, 图里就不会另有内容。一页正文占三成"""
 
 
 def visible_pictures(page: Page) -> list[Picture]:
@@ -16,15 +22,17 @@ def visible_pictures(page: Page) -> list[Picture]:
             last.content += image.content
         else:
             pictures.append(image)
-    return [p for p in pictures if min(p.width, p.height) > ICON and not _is_scan(p, page.characters)]
+    return [p for p in pictures if min(p.width, p.height) > ICON and not _is_scan(p, page)]
 
 
-def _is_scan(picture: Box, characters: list[Character]) -> bool:
-    """上面盖了看不见的 OCR 文字"""
+def _is_scan(picture: Box, page: Page) -> bool:
+    """上面盖了看不见的 OCR 文字, 或者图有一页大, 又写满了看得见的字"""
 
-    covered = [
-        c.style.invisible
-        for c in characters
-        if picture.left < c.left < picture.right and picture.bottom < c.middle < picture.top
-    ]
-    return sum(covered) > len(covered) / 2
+    covered = [c for c in page.characters if picture.left < c.left < picture.right and picture.bottom < c.middle < picture.top]
+    is_sheet = min(picture.width, picture.height) > page.width * SHEET
+    written = sum(c.width * c.style.size for c in covered)
+    return (
+        sum(c.style.invisible for c in covered) > len(covered) / 2
+        or is_sheet
+        and written > picture.width * picture.height * WRITTEN
+    )

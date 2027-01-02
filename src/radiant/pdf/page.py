@@ -206,6 +206,8 @@ def _characters(textpage: Handle, count: int, sight: Sight, inks: dict[int | Non
             box = _turn(Box(left, bottom, right, top), style.angle)
             left, right = box.left, box.right
         text = _text(fast.FPDFText_GetUnicode(textpage, i), style.font)
+        if "\uff10" <= text <= "\uff5a" and right - left < style.size * 0.97 and text.isalnum():
+            text = normalize("NFKC", text)  # 方正的软件把半角的数字字母存成全角的编码
         if (source, left, right, bottom) == last_place:  # 连字 ﬀ 是一个字, 写着两个字母
             characters[-1].text += text
             continue
