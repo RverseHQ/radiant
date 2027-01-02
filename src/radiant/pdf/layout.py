@@ -2,6 +2,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import chain, pairwise
 
+from radiant.pdf.columns import stops_midway
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.lines import Line
 from radiant.pdf.rows import CLOSING
@@ -109,9 +110,7 @@ def _is_wrapped(block: list[Line], layout: Layout) -> bool:
     wrapped = [
         line
         for line, below in pairwise(block)
-        if not layout.fits(line, below)
-        and (line.text[-1].isalpha() or line.text[-1] in "，、；,;-")
-        and line.width > 8 * line.style.size
+        if not layout.fits(line, below) and stops_midway(line.text) and line.width > 8 * line.style.size
     ]
     return len(wrapped) >= 3 and len(wrapped) * 2 >= len(block) - 1
 

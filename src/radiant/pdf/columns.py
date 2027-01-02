@@ -127,11 +127,17 @@ def _full(rows: list[Row]) -> list[float]:
         _width(row)
         for row in rows
         if row[-1].right > edge - (2 if is_wide(row[-1].text[-1]) else 4) * row[-1].style.size
-        and (row[-1].text[-1].isalpha() or row[-1].text[-1] in "，、；,;-")
+        and stops_midway(row[-1].text)
         and _width(row) > LENGTH * row[0].style.size
         and not _gaps(row, 2)
     ]
     return full if len(full) >= ROWS else []
+
+
+def stops_midway(text: str) -> bool:
+    """话停在半中间, 结尾是字或者逗号"""
+
+    return text[-1].isalpha() or text[-1] in "，、；,;-"
 
 
 def _is_close(last: Row, row: Row) -> bool:
