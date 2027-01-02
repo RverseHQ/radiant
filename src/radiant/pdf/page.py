@@ -109,8 +109,8 @@ def read_page(page: PdfPage) -> Page:
                     curves.append(box)
             if is_stroked or not ink.is_translucent:
                 rules += read_rules(drawing, is_stroked)
-        elif drawing.kind != pdfium.FPDF_PAGEOBJ_IMAGE:
-            continue
+        elif drawing.kind == pdfium.FPDF_PAGEOBJ_SHADING:  # 渐变的底
+            sight.grounds.append(box)
         elif max(box.width, box.height) > TILE or round(min(box.width, box.height), 1) > THIN:
             content = fast.FPDFImageObj_GetImageDataRaw(drawing.handle, None, 0)
             sight.grounds.append(box)
@@ -120,7 +120,11 @@ def read_page(page: PdfPage) -> Page:
         has_drawings = has_drawings or min(box.width, box.height) >= THIN
 
     textpage = page.get_textpage()
-    characters = _characters(ctypes.addressof(textpage.raw.contents), textpage.count_chars(), sight, inks)
+    letters = ctypes.addressof(textpage.raw.contents), textpage.count_chars()
+    characters = _characters(*letters, sight, inks)
+    if has_drawings and not characters:  # 图纸的字是用线条画的, 上面盖着看不见的字, 说的就是画的什么
+        sight.doubtful.clear()
+        characters = _characters(*letters, sight, inks)
     # 图表的刻度常常竖着写, 数字比正文还多, 所以只数文字
     angles = Counter(
         c.style.angle for c in characters if c.style.angle % 90 == 0 and not c.style.translucent and c.text.isalpha()
