@@ -38,7 +38,7 @@ def read_rules(path: Drawing, is_stroked: bool) -> list[Box]:
 def outlines(path: Drawing) -> list[list[tuple[float, float]]]:
     """一次可以画好几笔, 这里是每一笔经过的点"""
 
-    matrix = path.matrix
+    a, b, c, d, e, f = path.matrix.get()  # 一页有上万个点, 自己算比 on_point 快
     x, y = ctypes.c_float(), ctypes.c_float()
     to_x, to_y = ctypes.byref(x), ctypes.byref(y)
     strokes: list[list[tuple[float, float]]] = []
@@ -47,5 +47,6 @@ def outlines(path: Drawing) -> list[list[tuple[float, float]]]:
         fast.FPDFPathSegment_GetPoint(segment, to_x, to_y)
         if fast.FPDFPathSegment_GetType(segment) == pdfium.FPDF_SEGMENT_MOVETO:
             strokes.append([])
-        strokes[-1].append(matrix.on_point(x.value, y.value))
+        px, py = x.value, y.value
+        strokes[-1].append((a * px + c * py + e, b * px + d * py + f))
     return strokes

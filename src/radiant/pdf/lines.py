@@ -2,14 +2,14 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from radiant.pdf.areas import Area, area_at, read_areas, trimmed
+from radiant.pdf.areas import Area, area_at, read_areas
 from radiant.pdf.box import Box
 from radiant.pdf.characters import Character, Style
 from radiant.pdf.glyphs import UNKNOWN, is_wide
 from radiant.pdf.grid import Cell
 from radiant.pdf.leftward import in_reading_order
 from radiant.pdf.page import Picture
-from radiant.pdf.rows import CLOSING, OPENING, Row, inked, read_rows, split_row, visible
+from radiant.pdf.rows import CLOSING, OPENING, Row, read_rows, split_row, visible
 
 NUMBER = (
     r"[（(]?\d{1,3}([)）、]|[.．](?!\d))|[（(]?[a-zA-Z][)）]|\d{1,2}([.．]\d{1,2})+|[（(]?[一二三四五六七八九十]+[)）、]"
@@ -88,7 +88,7 @@ def read_lines(characters: list[Character], page: int, cell: Cell | None = None)
     """第几页的一处地方从上到下的各行, 分栏的一栏一栏读"""
 
     rows = read_rows(characters)
-    areas = read_areas([trimmed(inked(row)) for row in rows])
+    areas = read_areas(rows)
     if not areas:
         return [make_line(row, page, cell, None) for row in rows]
 

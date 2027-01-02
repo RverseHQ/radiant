@@ -37,12 +37,13 @@ def read_rows(characters: list[Character]) -> list[Row]:
     bases: list[Character] = []
     """每行最大的字, 上标下标和它比高低"""
     for string in sorted(strings(characters), key=lambda string: -base(string).middle):
-        if rows and is_level(bases[-1], base(string)):
+        largest = base(string)
+        if rows and is_level(bases[-1], largest):
             rows[-1].append(string)
-            bases[-1] = base([bases[-1], base(string)])
+            bases[-1] = base([bases[-1], largest])
         else:
             rows.append([string])
-            bases.append(base(string))
+            bases.append(largest)
     ordered = [[c for string in sorted(row, key=start) for c in string] for row in rows]
     return [row for row in ordered if any(not c.text.isspace() for c in row)]
 
@@ -90,12 +91,8 @@ def start(string: Row) -> float:
 def split_row(row: Row, size: float) -> list[Row]:
     """从空了这么多个字以上的地方断开"""
 
-    parts = [[row[0]]]
-    for last, c in pairwise(row):
-        if c.left - last.right > size * c.style.size:
-            parts.append([])
-        parts[-1].append(c)
-    return parts
+    starts = [i for i, (last, c) in enumerate(pairwise(row), 1) if c.left - last.right > size * c.style.size]
+    return [row[i:j] for i, j in pairwise([0, *starts, len(row)])]
 
 
 def gutters(parts: list[Row], size: float) -> list[Gap]:

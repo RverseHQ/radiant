@@ -51,8 +51,9 @@ class Watermarks:
 
         drawn = page.tilted + page.characters
         lifted = {style for style in {c.style for c in drawn} if style.angle % 90 or style.translucent or style in self.known}
-        marks = [c for c in drawn if c.style in lifted]
-        page.characters = [c for c in page.characters if c.style not in lifted]
+        marks = [c for c in drawn if c.style in lifted] if lifted else []  # 大多数页没有水印, 不用逐字看
+        if marks:
+            page.characters = [c for c in page.characters if c.style not in lifted]
         sideways = read_lines([c for c in page.tilted if c.style not in lifted], number)
         return {line.text: line for line in read_marks(marks, number) if not is_page_number(line.text)} | {
             (line.text, round(line.left), round(line.middle)): line for line in sideways if not is_page_number(line.text)

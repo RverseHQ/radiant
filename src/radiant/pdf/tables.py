@@ -115,7 +115,8 @@ def fill_cells(page: Page, number: int, grids: list[Grid]) -> dict[Cell | None, 
 def innermost(grids: list[Grid], box: Box) -> Cell | None:
     """正中落在哪一格里, 一层套一层时是最里面的, 不在表格里就没有"""
 
-    return next((cell for grid in grids if (cell := grid.cell_at(box.center, box.middle))), None)
+    x, y = box.center, box.middle
+    return next((cell for grid in grids if (cell := grid.cell_at(x, y))), None)
 
 
 def from_top(items: list[Item]) -> list[Item]:

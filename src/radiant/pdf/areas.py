@@ -6,7 +6,7 @@ from operator import itemgetter
 
 from radiant.pdf.box import Box
 from radiant.pdf.characters import Character
-from radiant.pdf.rows import FAR, Gap, Row, gutters, split_row
+from radiant.pdf.rows import FAR, Gap, Row, gutters, inked, split_row
 
 GUTTER = 1
 """两栏之间至少空这么多个字, 比词间的空格宽得多"""
@@ -32,10 +32,14 @@ class Area(Box):
     """读的次序: 这一排栏的上边, 栏的左边。栏里套着栏就接着往后写"""
 
 
-def read_areas(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
+def read_areas(rows: list[Row]) -> list[Area]:
     """并排的各栏, 套在里面的排在前面"""
 
-    if len(rows) < ROWS or len(place) >= NESTED * 2:
+    return find_areas([trimmed(inked(row)) for row in rows], ()) if len(rows) >= ROWS else []
+
+
+def find_areas(rows: list[Row], place: tuple[float, ...]) -> list[Area]:
+    if len(place) >= NESTED * 2:
         return []
 
     areas: list[Area] = []
@@ -119,7 +123,7 @@ def split(band: list[Row], place: tuple[float, ...]) -> list[Area]:
     for part in parts:
         left, top = min(row[0].left for row in part), band[0][0].top
         area = Area(left, band[-1][0].bottom, max(row[-1].right for row in part), top, (*place, -top, left))
-        inner = read_areas(part, area.place)
+        inner = find_areas(part, area.place)
         if not inner and not has_own_rows and not is_prose(part):
             return []
         areas += [*inner, area]
