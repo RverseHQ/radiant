@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import pairwise
 
-from radiant.pdf.columns import Area, read_blocks, read_columns
+from radiant.pdf.columns import Area, read_columns
 from radiant.pdf.glyphs import UNKNOWN, is_wide
 from radiant.pdf.grid import Cell
 from radiant.pdf.page import Box, Character, Picture, Style
@@ -101,8 +101,6 @@ def read_lines(characters: list[Character], number: int, cell: Cell | None = Non
     rows = read_rows(characters)
     inked = [sorted((c for c in row if not c.text.isspace()), key=lambda c: c.left) for row in rows]
     columns = read_columns(inked)
-    if not cell:
-        columns += read_blocks([row for row in inked if not column_at(columns, row[0])])
     if not columns:
         return [_line(row, number, cell, None) for row in rows]
 

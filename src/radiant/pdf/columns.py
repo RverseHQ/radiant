@@ -17,12 +17,6 @@ ROWS = 3
 LENGTH = 8
 """写满的行至少这么多个字, 再窄就是表格"""
 
-NARROW = 0.9
-"""只有整页的这么宽"""
-
-INDENT = 4
-"""首行最多缩进这么多个字, “抄送：”后面的行也是这样对齐"""
-
 type Row = list[Character]
 """同一行的字, 从左到右"""
 
@@ -63,21 +57,6 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
                 start = i + below
                 break
     return columns
-
-
-def read_blocks(rows: list[Row]) -> list[Area]:
-    """旁边没有字的一栏, 比整页窄, 换行不看整页的边界: 抄送的单位, 表格下面的说明, 文本框"""
-
-    blocks: list[list[Row]] = []
-    for row in rows:
-        if blocks and abs(row[0].left - blocks[-1][0][0].left) < INDENT * row[0].style.size and _is_close(blocks[-1][-1], row):
-            blocks[-1].append(row)
-        else:
-            blocks.append([row])
-
-    page = _around(rows, rows, ()).width if rows else 0
-    boxes = [_around(block, block, ()) for block in blocks if sum(_full(block)) * 2 > sum(map(_width, block))]
-    return [box for box in boxes if box.width < page * NARROW]
 
 
 def _split(band: list[Row], place: tuple[float, ...]) -> list[Area]:
