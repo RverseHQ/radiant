@@ -31,6 +31,6 @@ def split_notes(body: list[Item], separators: list[Box]) -> tuple[list[Item], li
         is_aligned = any(abs(line.left - separator.left) < 1 for line in above)
         is_marked = len(below) > 0 and MARK.match(below[0].text) is not None
         is_small = all(isinstance(line, Line) and 0 < line.style.size < usual for line in below)
-        if is_aligned and is_marked and is_small and all(line.left < separator.right for line in below):
+        if is_aligned and is_marked and is_small:
             return above, below
     return body, []

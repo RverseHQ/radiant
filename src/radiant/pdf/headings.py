@@ -45,14 +45,13 @@ class Headings:
                     lower.clear()
 
     def is_same_title(self, upper: list[Line], lower: list[Line]) -> bool:
-        """样子相同的两段是一个标题排成几行: 都居中, 紧挨着, 没有编号. 西文的接起来会少空格, 不接"""
+        """样子相同的两段是一个标题排成几行: 都居中, 紧挨着. 西文的接起来会少空格, 不接"""
 
         last, line = upper[-1], lower[0]
         sides = [(other.left - self.layouts[other].left, self.layouts[other].right - other.right) for other in [*upper, *lower]]
         return (
             all(abs(before - after) < line.style.size for before, after in sides)
             and 0 < last.middle - line.middle < 2.5 * line.style.size
-            and not numbering(upper[0]) + numbering(line)
             and is_wide(last.text[-1]) + is_wide(line.text[0]) > 0
         )
 

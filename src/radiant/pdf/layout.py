@@ -34,11 +34,11 @@ class Layout:
     def width(self) -> float:
         return self.right - self.left
 
-    def room(self, line: Line, below: Line) -> float:
+    def room(self, line: Line) -> float:
         """这一行还剩多宽. 居中的行两边都是剩下的, 靠右的行剩在左边"""
 
         before, after = line.left - self.left, self.right - line.right
-        if abs(before - after) < EVEN and abs(line.left - below.left) > EVEN:
+        if abs(before - after) < EVEN:
             return before + after
         return before if before > INDENT * line.style.size else after
 
@@ -46,7 +46,7 @@ class Layout:
         """下一行的第一个词这一行也放得下, 换行就不是因为写满了"""
 
         is_solid = is_wide(line.text[-1]) and is_wide(below.text[0])  # 不然有空格, 汉字和西文之间也自动空四分之一个字
-        return self.room(line, below) >= below.first_word + (0 if is_solid else line.style.size / 4)
+        return self.room(line) >= below.first_word + (0 if is_solid else line.style.size / 4)
 
 
 class Layouts:
@@ -105,7 +105,7 @@ def split_blocks(lines: list[Line]) -> list[list[Line]]:
 
 
 def is_wrapped(block: list[Line], layout: Layout) -> bool:
-    """以最长的一行为边界, 大半的行话没说完又恰好放不下下一个词, 就是排满了才换行的: 抄送的单位, 表格下的说明, 文本框"""
+    """以最长的一行为边界, 有几行话没说完又恰好放不下下一个词, 就是排满了才换行的: 抄送的单位, 表格下的说明, 文本框"""
 
     wrapped = [
         line
@@ -113,7 +113,7 @@ def is_wrapped(block: list[Line], layout: Layout) -> bool:
         if not layout.fits(line, below) and stops_midway(line.text) and line.width > 8 * line.style.size
     ]
     hanging = block[0].is_labeled and all(abs(line.left - block[0].hanging) < line.style.size / 2 for line in block[1:])
-    return len(wrapped) >= (2 if hanging else 3) and len(wrapped) * 2 >= len(block) - 1
+    return len(wrapped) >= (2 if hanging else 3)
 
 
 def right_edge(lines: list[Line], page: int, default: float, width: float) -> float:

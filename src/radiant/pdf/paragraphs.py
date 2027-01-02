@@ -55,7 +55,7 @@ def goes_on(paragraph: list[Line], line: Line, left: float, layout: Layout) -> b
     def starts_at(x: float) -> bool:
         return abs(left - x) < size / 2
 
-    is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
+    is_full = abs(layout.room(last)) < EVEN and last.is_unfinished
     """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
     distance = last.middle - line.middle if last.page == line.page else 0
     if distance > FAR * size or abs(size - line.style.size) >= 1:

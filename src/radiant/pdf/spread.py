@@ -69,12 +69,11 @@ def repeat_header(run: list[Table]) -> None:
 
 
 def count_printed(first: Table, header: list[list[Cell]], table: Table) -> int:
-    """这一页又印了几行表头, 最上面的大标题可以不印"""
+    """这一页又印了几行表头"""
 
     if not is_near(table.columns, first.columns):
         return 0
-    texts = texts_of(first, header)
-    return next((n for n in range(len(header), 0, -1) if texts_of(table, table.rows[:n]) == texts[-n:]), 0)
+    return len(header) if texts_of(table, table.rows[: len(header)]) == texts_of(first, header) else 0
 
 
 def chains(pages: list[list[Item]]) -> list[list[Table]]:
