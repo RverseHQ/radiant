@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from itertools import groupby
+from typing import ClassVar
 
 from radiant.markdown import IMAGE
 from radiant.pdf.grid import Cell, Grid, distinct, read_grids
@@ -17,6 +18,7 @@ type Item = Line | Table
 class Table(Box):
     """画了线的表格在一页上的部分"""
 
+    is_page_number: ClassVar = False
     page: int
     cells: dict[Cell, list[Item]]
     """各格和里面的东西, 一行一行从左到右"""
@@ -39,12 +41,6 @@ class Table(Box):
         """里面的字"""
 
         return " | ".join(line.text for line in self.lines)
-
-    @property
-    def is_page_number(self) -> bool:
-        """有的页码印在一个框里"""
-
-        return len(self.cells) == 1 and all(line.is_page_number for line in self.lines)
 
     @property
     def lines(self) -> list[Line]:
@@ -89,7 +85,7 @@ def read_items(page: Page, number: int) -> list[Item]:
     contents: dict[Cell | None, list[Item]] = {cell: [*read_lines(row, number, cell)] for cell, row in characters.items()}
     for picture in page.images:
         cell = _innermost(grids, picture)
-        if cell and picture.width * picture.height > cell.width * cell.height:  # 盖在表格上的, 比如印章
+        if cell and picture.width * picture.height > cell.width * cell.height:  # 盖在表格上的印章, 垫在下面的标志
             cell = None
         contents.setdefault(cell, []).append(alone(IMAGE, picture, number))
 

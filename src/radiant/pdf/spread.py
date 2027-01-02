@@ -93,7 +93,7 @@ def _runs(pages: list[list[Item]]) -> list[list[Table]]:
 
 
 def _frame(run: list[Table], length: int, layouts: Layouts) -> Cell | None:
-    """只是给正文镶的边, 正文是哪一格: 里面不止一段, 字比整张表其余的加起来还多, 旁边有标签的比全文其余的还多"""
+    """只是给正文镶的边, 正文是哪一格: 里面不止一段或者整张表只有它, 字比整张表其余的加起来还多, 旁边有标签的比全文其余的还多"""
 
     contents = [(table, cell) for table in run for cell in table.cells]
     sizes = {cell: _length(table.cells[cell]) for table, cell in contents}
@@ -171,15 +171,13 @@ def _header(table: Table) -> list[list[Cell]]:
 
 
 def _stands_out(table: Table, header: list[list[Cell]]) -> bool:
-    """表头和下面的行一眼看得出不同: 每格都有字, 而且和同一栏下面的字样子不同"""
+    """表头和下面的行一眼看得出不同: 和同一栏下面的字样子不同"""
 
     heads = [line for row in header for cell in row for line in lines_in(table.cells[cell])]
     columns: dict[int, list[Line]] = {}
     for cell, items in table.cells.items():
         if cell.row >= len(header):
             columns.setdefault(cell.column, []).extend(lines_in(items))
-    if not all(table.cells[cell] for row in header for cell in row):
-        return False
 
     usual = {(column, mode(line.style for line in lines)) for column, lines in columns.items() if lines}
     return not any((line.cell.column, line.style) in usual for line in heads if line.cell)
