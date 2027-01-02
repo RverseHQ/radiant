@@ -58,7 +58,7 @@ def _goes_on(paragraph: list[Line], line: Line, left: float, layout: Layout) -> 
     is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
     """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
     distance = last.middle - line.middle if last.page == line.page else 0
-    if distance > FAR * size or abs(size - line.style.size) >= 1 and not is_full:
+    if distance > FAR * size or abs(size - line.style.size) >= 1:
         return False
     if left < first.left - size / 2:  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
         return last.is_unfinished or not line.is_numbered
