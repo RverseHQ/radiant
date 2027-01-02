@@ -31,9 +31,7 @@ def character(code: int, font: str) -> str:
         return normalize("NFKC", text).translate(RADICALS)
     font = SYMBOL_FONTS.get(font, font)
     # 符号字体的字有的写成普通字母, Symbol 里别的字已经是对的
-    if (font in SYMBOLS or font.startswith("Wingdings")) and (
-        text.isascii() and text.isalpha() or font != "Symbol" and code < 0x100 and not text.isspace()
-    ):
+    if font in SYMBOLS and (text.isascii() and text.isalpha() or font != "Symbol" and code < 0x100 and not text.isspace()):
         return symbol(font, code)
     if category(text) == "Co":
         return STANDARD.get(text) or symbol(font, code)
