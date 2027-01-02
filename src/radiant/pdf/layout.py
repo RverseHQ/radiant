@@ -112,7 +112,8 @@ def _is_wrapped(block: list[Line], layout: Layout) -> bool:
         for line, below in pairwise(block)
         if not layout.fits(line, below) and stops_midway(line.text) and line.width > 8 * line.style.size
     ]
-    return len(wrapped) >= 3 and len(wrapped) * 2 >= len(block) - 1
+    hanging = block[0].is_labeled and all(abs(line.left - block[0].hanging) < line.style.size / 2 for line in block[1:])
+    return len(wrapped) >= (2 if hanging else 3) and len(wrapped) * 2 >= len(block) - 1
 
 
 def _right(lines: list[Line], page: int, default: float, width: float) -> float:

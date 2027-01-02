@@ -42,24 +42,25 @@ def _continues(paragraph: list[Line], line: Line, starts_page: bool, layouts: La
         return False
     if _is_quoting(last.text, line.text) or _is_upright(last) and _is_upright(line):
         return True
-    return not layouts[last].fits(last, line) and _goes_on(paragraph, line, layouts[last])
+    shift = layouts[line].left - layouts[last].left if line.area is not last.area else 0  # 接到另一栏的顶上
+    return not layouts[last].fits(last, line) and _goes_on(paragraph, line, line.left - shift, layouts[last])
 
 
-def _goes_on(paragraph: list[Line], line: Line, layout: Layout) -> bool:
+def _goes_on(paragraph: list[Line], line: Line, left: float, layout: Layout) -> bool:
     """放不下也可能是段尾碰巧写满了, 所以还要看下一行: 样子变没变, 从哪里开始, 有没有编号"""
 
     first, last = paragraph[0], paragraph[-1]
     size = last.style.size
 
     def starts_at(x: float) -> bool:
-        return abs(line.left - x) < size / 2
+        return abs(left - x) < size / 2
 
     is_full = abs(layout.room(last, line)) < EVEN and last.is_unfinished
     """两端对齐的行正好写到边上, 话又没说完, 碰巧的可能很小"""
     distance = last.middle - line.middle if last.page == line.page else 0
     if distance > FAR * size or abs(size - line.style.size) >= 1 and not is_full:
         return False
-    if line.left < first.left - size / 2:  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
+    if left < first.left - size / 2:  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
         return last.is_unfinished or not line.is_numbered
     if len(paragraph) > 1 and starts_at(last.left):
         return last.is_unfinished or not line.is_labeled
@@ -69,12 +70,7 @@ def _goes_on(paragraph: list[Line], line: Line, layout: Layout) -> bool:
     is_hanging = first.is_labeled and starts_at(first.hanging)
     is_indented = first.left > layout.left + size
     return (
-        is_centered
-        or is_hanging
-        or starts_at(first.left)
-        and not is_indented
-        or is_full
-        and line.left < first.left + INDENT * size
+        is_centered or is_hanging or starts_at(first.left) and not is_indented or is_full and left < first.left + INDENT * size
     )
 
 

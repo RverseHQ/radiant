@@ -44,19 +44,25 @@ def read_columns(rows: list[Row], place: tuple[float, ...] = ()) -> list[Area]:
     tried: set[tuple[int, int]] = set()
     """表格里每一行的每个空白都会碰到同样的几行"""
     for i, row in enumerate(rows):
-        for gap in _gaps(row, GUTTER) if i >= start else []:
-            below, gutter = _follow(rows[i:], spaces[i:], gap)
-            above, _ = _follow(rows[start : i + 1][::-1], spaces[start : i + 1][::-1], gutter)
-            band = i + 1 - above, i + below
+        for gap in _openings(row, rows[min(i + 1, len(rows) - 1)]) if i >= start else []:
+            down, gutter = _follow(rows[i:], spaces[i:], gap)
+            up, _ = _follow(rows[start : i + 1][::-1], spaces[start : i + 1][::-1], gutter)
+            band = i + 1 - up, i + down
             if band in tried or band[1] - band[0] < ROWS:
                 continue
             tried.add(band)
             found = _split(rows[slice(*band)], place)
             if found:
                 columns += found
-                start = i + below
+                start = i + down
                 break
     return columns
+
+
+def _openings(row: Row, below: Row) -> list[Gap]:
+    """栏间可能在哪里: 一行当中的空白. 左右两栏高低错开时一行里只有一栏的字, 就看上下两行之间"""
+
+    return [gap for pair in (row, [row[-1], below[0]], [below[-1], row[0]]) for gap in _gaps(pair, GUTTER)]
 
 
 def _split(band: list[Row], place: tuple[float, ...]) -> list[Area]:
