@@ -1,6 +1,7 @@
 import math
+from bisect import bisect
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import groupby, pairwise
 
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.page import Box, Character
@@ -116,13 +117,23 @@ def _follow(rows: list[Row], spaces: list[list[Gap]], gap: Gap) -> tuple[int, Ga
 def _cut(rows: list[Row]) -> list[list[Row]]:
     """从每一行都空着的地方切开"""
 
-    edges, right = [-math.inf], math.inf
-    for c in sorted((c for row in rows for c in row), key=lambda c: c.left):
-        if c.left - right > OVERHANG * c.style.size:
-            edges.append(c.left)
-        right = max(right, c.right) if right < math.inf else c.right
-    parts = [[[c for c in row if left <= c.left < end] for row in rows] for left, end in pairwise([*edges, math.inf])]
-    return [[row for row in part if row] for part in parts]
+    strings = []
+    """各行里连着的一串字: 从哪里到哪里, 开头的字多大"""
+    for row in rows:
+        starts = [i for i in range(1, len(row)) if row[i].left - row[i - 1].right > OVERHANG * row[i].style.size]
+        strings += [(row[i].left, row[j - 1].right, row[i].style.size) for i, j in pairwise([0, *starts, len(row)])]
+    strings.sort()
+    edges, end = [], strings[0][1]
+    for left, right, size in strings:
+        if left - end > OVERHANG * size:
+            edges.append(left)
+        end = max(end, right)
+
+    parts: list[list[Row]] = [[] for _ in range(len(edges) + 1)]
+    for row in rows:
+        for i, piece in groupby(row, key=lambda c: bisect(edges, c.left)):
+            parts[i].append(list(piece))
+    return parts
 
 
 def _full(rows: list[Row]) -> list[float]:
