@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from itertools import groupby, pairwise
 from operator import itemgetter
 
-from radiant.pdf.glyphs import is_wide
 from radiant.pdf.page import Box, Character
 
 GUTTER = 1
@@ -152,7 +151,7 @@ def _full(rows: list[Row]) -> list[float]:
     full = [
         _width(row)
         for row in rows
-        if row[-1].right > edge - (2 if is_wide(row[-1].text[-1]) else 4) * row[-1].style.size
+        if row[-1].right > edge - 2 * row[-1].style.size
         and stops_midway(row[-1].text)
         and _width(row) > LENGTH * row[0].style.size
         and not _gaps(row, 2)
