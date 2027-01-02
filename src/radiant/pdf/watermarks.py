@@ -18,8 +18,8 @@ class Watermarks:
     def __init__(self) -> None:
         self.known: set[Look] = set()
         """叠在正文上的样子, 别的页上也许正好落在空白处"""
-        self.seen: set[tuple[int, int, Look]] = set()
-        """前面的页上哪里有什么图"""
+        self.seen: dict[tuple[int, int, Look], int] = {}
+        """哪里有什么图, 是第几页先有的"""
         self.underlaid: set[Look] = set()
         """垫在正文下面的图, 别的页的同一个地方也有才是水印, 不然可能是写着字的插图"""
         self.doubtful: dict[int, set[Look]] = {}
@@ -61,8 +61,7 @@ class Watermarks:
         pictures = {picture: _look(picture) for picture in visible}
         self.underlaid |= {look for picture, look in pictures.items() if texts.touches(_core(picture))}
         places = {(round(picture.left), round(picture.bottom), look) for picture, look in pictures.items()}
-        self.known |= {look for _, _, look in places & self.seen} & self.underlaid
-        self.seen |= places
+        self.known |= {place[-1] for place in places if self.seen.setdefault(place, number) != number} & self.underlaid
         page.images = [picture for picture, look in pictures.items() if look not in self.known]
         return {look: alone(IMAGE, picture, number) for picture, look in pictures.items() if look in self.known}
 
