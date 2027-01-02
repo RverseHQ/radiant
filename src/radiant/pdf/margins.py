@@ -111,10 +111,9 @@ def _is_artifact(item: Item) -> bool:
 
 
 def _is_level(line: Item, other: Item) -> bool:
-    """左边、右边或者正中对齐的同一个高度"""
+    """在同一个高度, 左边对齐"""
 
-    left, right = line.left - other.left, line.right - other.right
-    return abs(line.middle - other.middle) < SAME and min(abs(left), abs(right), abs(left + right) / 2) < SAME
+    return abs(line.middle - other.middle) < SAME and abs(line.left - other.left) < SAME
 
 
 def _matched(line: Item, other: Item) -> str | None:
