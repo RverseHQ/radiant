@@ -87,14 +87,14 @@ def is_split(above: Table, below: Table, lowers: list[Cell], layouts: Layouts) -
         return False
 
     head, tail = above.cells[uppers[0]], below.cells[lowers[0]]
-    if len(lowers) > 1 and tail and not (head and is_tail(head, tail) and continues(head, tail, layouts)):
+    if len(lowers) > 1 and tail and not (head and is_tail(head, tail) and reads_on(head, tail, layouts)):
         return False
 
     pairs = [(above.cells[a], below.cells[b]) for a, b in zip(uppers, lowers, strict=True) if below.cells[b]]
-    reads_on = [bool(a) and continues(a, b, layouts) for a, b in pairs]
+    joined = [bool(a) and reads_on(a, b, layouts) for a, b in pairs]
     # 竖着合并的行头, 下面几行本来就空着, 所以要每一格都接得上
     is_merged = len({cell.row for cell in uppers}) > 1 or len({cell.bottom for cell in lowers}) > 1
-    return all(reads_on) if is_merged else len(pairs) <= 1 or any(reads_on)
+    return all(joined) if is_merged else len(pairs) <= 1 or any(joined)
 
 
 def is_tail(head: list[Item], tail: list[Item]) -> bool:
@@ -104,7 +104,7 @@ def is_tail(head: list[Item], tail: list[Item]) -> bool:
     return below[-1].width < above.width - above.style.size and not below[0].text[0].isdigit()
 
 
-def continues(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
+def reads_on(above: list[Item], below: list[Item], layouts: Layouts) -> bool:
     """下面开头的话是接着上面说的, 只看上面的最后一页: 每页一个大框的文件, 前面的页都并在上面这一格里"""
 
     page = above[-1].page

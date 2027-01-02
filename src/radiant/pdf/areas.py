@@ -6,13 +6,13 @@ from operator import itemgetter
 
 from radiant.pdf.box import Box
 from radiant.pdf.characters import Character
-from radiant.pdf.rows import Gap, Row, gutters, split_row
+from radiant.pdf.rows import FAR, Gap, Row, gutters, split_row
 
 GUTTER = 1
 """两栏之间至少空这么多个字, 比词间的空格宽得多"""
 
 ROWS = 3
-"""每一栏至少有这么多行写满了才换的"""
+"""至少这么多行写满了才换的, 才看得出是一栏或者一块"""
 
 LENGTH = 8
 """写满的行至少这么多个字, 再窄就是表格"""
@@ -96,7 +96,7 @@ def follow(rows: list[Row], spaces: list[list[Gap]], gap: Gap) -> tuple[int, Gap
         beside = spaces[count]
         near = beside[bisect(beside, gap[0], key=itemgetter(1)) : bisect_left(beside, gap[1], key=itemgetter(0))]
         shared = max(((max(gap[0], a), min(gap[1], b)) for a, b in near), key=lambda space: space[1] - space[0], default=(0, 0))
-        is_close = abs(last[0].middle - row[0].middle) < 3 * row[0].style.size
+        is_close = abs(last[0].middle - row[0].middle) < FAR * row[0].style.size
         if shared[1] - shared[0] < GUTTER * row[0].style.size or not is_close:
             return count, gap
         gap = shared

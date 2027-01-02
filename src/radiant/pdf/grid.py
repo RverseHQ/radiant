@@ -157,7 +157,7 @@ def positions_of(lines: list[float], crossing: list[Box]) -> list[float]:
 
 
 def crossed(line: Box, positions: list[float], middles: list[float]) -> list[Place]:
-    """一条横线在第几条的位置, 经过哪几栏"""
+    """一条横线在第几条的位置, 经过哪几列"""
 
     here = [i for i, position in enumerate(positions) if abs(line.bottom - position) < NEAR]
     return [(i, k) for i in here for k, middle in enumerate(middles) if line.left < middle < line.right]

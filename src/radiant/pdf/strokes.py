@@ -10,9 +10,6 @@ from radiant.pdf.fast import fast
 THIN = 3
 """细到看上去是一条线"""
 
-CURVED = 12
-"""转成曲线的一个字至少有这么多个点, 圆角的框没有"""
-
 
 def draw_mode(path: Drawing) -> tuple[bool, bool]:
     """有没有填色, 有没有描边"""
@@ -25,9 +22,8 @@ def draw_mode(path: Drawing) -> tuple[bool, bool]:
 def is_curved(path: Drawing) -> bool:
     """弯弯曲曲, 像一个字"""
 
-    count = fast.FPDFPath_CountSegments(path.handle)
-    segments = (fast.FPDFPath_GetPathSegment(path.handle, i) for i in range(count))
-    return count >= CURVED and any(fast.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
+    segments = (fast.FPDFPath_GetPathSegment(path.handle, i) for i in range(fast.FPDFPath_CountSegments(path.handle)))
+    return any(fast.FPDFPathSegment_GetType(s) == pdfium.FPDF_SEGMENT_BEZIERTO for s in segments)
 
 
 def read_rules(path: Drawing, is_stroked: bool) -> list[Box]:

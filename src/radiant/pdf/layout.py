@@ -3,10 +3,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import chain, pairwise
 
-from radiant.pdf.areas import Area, stops_midway
+from radiant.pdf.areas import LENGTH, ROWS, Area, stops_midway
 from radiant.pdf.glyphs import is_wide
 from radiant.pdf.lines import Line
-from radiant.pdf.rows import CLOSING
+from radiant.pdf.rows import CLOSING, FAR
 
 EVEN = 2
 """位置差这么多以内算对齐"""
@@ -105,7 +105,7 @@ def split_blocks(lines: list[Line]) -> list[list[Line]]:
     for line in lines:
         size = line.style.size
         first, last = (blocks[-1][0], blocks[-1][-1]) if blocks else (line, line)
-        if blocks and abs(line.left - first.left) < HANGING * size and abs(last.middle - line.middle) < 3 * size:
+        if blocks and abs(line.left - first.left) < HANGING * size and abs(last.middle - line.middle) < FAR * size:
             blocks[-1].append(line)
         else:
             blocks.append([line])
@@ -118,10 +118,10 @@ def is_wrapped(block: list[Line], layout: Layout) -> bool:
     wrapped = [
         line
         for line, below in pairwise(block)
-        if not layout.fits(line, below) and stops_midway(line.text) and line.width > 8 * line.style.size
+        if not layout.fits(line, below) and stops_midway(line.text) and line.width > LENGTH * line.style.size
     ]
     hanging = block[0].is_labeled and all(abs(line.left - block[0].hanging) < line.style.size / 2 for line in block[1:])
-    return len(wrapped) >= (2 if hanging else 3)
+    return len(wrapped) >= ROWS - hanging  # 悬挂着的已经看得出是一块
 
 
 def right_edge(lines: list[Line], page: int, default: float, width: float) -> float:

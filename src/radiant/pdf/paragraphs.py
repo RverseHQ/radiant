@@ -6,7 +6,7 @@ from radiant.pdf.lines import Line
 from radiant.pdf.rows import ENDING, OPENING
 from radiant.pdf.tables import Item, Table
 
-FAR = 3.5
+APART = 3.5
 """一段里的两行最多隔这么多个字"""
 
 
@@ -76,7 +76,7 @@ def goes_on(paragraph: Paragraph, line: Line, left: float, layout: Layout) -> bo
         return abs(left - x) < size / 2
 
     distance = last.middle - line.middle if last.page == line.page else 0
-    if distance > FAR * size or abs(size - line.style.size) >= 1:
+    if distance > APART * size or abs(size - line.style.size) >= 1:
         return False
     if left < first.left - size / 2:  # 段首缩进了, 顶格的“甲方承诺：”只是碰巧
         return last.is_unfinished or not line.is_numbered
