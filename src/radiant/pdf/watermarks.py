@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from radiant.markdown import IMAGE
+from radiant.pdf.box import Pile
 from radiant.pdf.lines import Line, alone, read_lines
 from radiant.pdf.page import Box, Character, Page, Picture, Style
 from radiant.pdf.pictures import visible_pictures
@@ -34,9 +35,9 @@ class Watermarks:
         self.known |= {style for style in unusual if _is_over_body(style, page)}
         found = self.lift_text(page, number)
         pictures = visible_pictures(page)
-        texts = _visible_cores(page) if pictures or page.curves else []
+        texts = Pile(_visible_cores(page) if pictures or page.curves else [])
         found |= self.lift_pictures(page, number, pictures, texts)
-        if any(_core(curve).touches(text) for curve in page.curves for text in texts):
+        if any(texts.touches(_core(curve)) for curve in page.curves):
             shape = frozenset((round(curve.width), round(curve.height)) for curve in page.curves)
             found[shape] = alone(IMAGE, page.curves[0], number)
 
@@ -56,9 +57,9 @@ class Watermarks:
             (line.text, round(line.left), round(line.middle)): line for line in sideways if not line.is_page_number
         }
 
-    def lift_pictures(self, page: Page, number: int, visible: list[Picture], texts: list[Box]) -> dict[object, Line]:
+    def lift_pictures(self, page: Page, number: int, visible: list[Picture], texts: Pile) -> dict[object, Line]:
         pictures = {picture: _look(picture) for picture in visible}
-        self.underlaid |= {look for picture, look in pictures.items() if any(map(_core(picture).touches, texts))}
+        self.underlaid |= {look for picture, look in pictures.items() if texts.touches(_core(picture))}
         places = {(round(picture.left), round(picture.bottom), look) for picture, look in pictures.items()}
         self.known |= {look for _, _, look in places & self.seen} & self.underlaid
         self.seen |= places
@@ -94,10 +95,12 @@ def _is_over_body(style: Style, page: Page) -> bool:
     marks = [c for c in page.characters if c.style == style]
     others = [c for c in page.characters if c.style != style and not c.style.pale and not c.text.isspace()]
     body = [c.middle for c in others if not c.style.artifact]
-    if style.artifact and body and any(min(body) < c.middle < max(body) for c in marks):
-        return True
-    cores = [_core(box) for box in others]
-    return any(mark.touches(core) for mark in [_core(c) for c in marks if not c.text.isspace()] for core in cores)
+    if style.artifact and body:
+        low, high = min(body), max(body)
+        if any(low < c.middle < high for c in marks):
+            return True
+    cores = Pile(map(_core, others))
+    return any(cores.touches(_core(c)) for c in marks if not c.text.isspace())
 
 
 def _core(box: Box) -> Box:

@@ -1,3 +1,5 @@
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 
@@ -35,3 +37,18 @@ class Box:
 
         is_level = self.bottom < other.top and other.bottom < self.top
         return is_level and self.left < other.right and other.left < self.right
+
+
+class Pile:
+    """很多东西, 从下往上排好, 问一处碰到谁时只看差不多高的"""
+
+    def __init__(self, boxes: Iterable[Box]) -> None:
+        self.boxes = sorted(boxes, key=lambda box: box.bottom)
+        self.bottoms = [box.bottom for box in self.boxes]
+        self.tallest = max((box.height for box in self.boxes), default=0)
+
+    def touches(self, box: Box) -> bool:
+        """有没有一样和它叠在一起"""
+
+        level = slice(bisect_left(self.bottoms, box.bottom - self.tallest), bisect_right(self.bottoms, box.top))
+        return any(map(box.touches, self.boxes[level]))
