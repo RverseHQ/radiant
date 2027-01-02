@@ -1,5 +1,5 @@
 import math
-from itertools import pairwise
+from itertools import groupby, pairwise
 from statistics import mode
 
 from radiant.pdf.grid import NEAR, Cell, distinct
@@ -119,16 +119,9 @@ def _taken_apart(item: Item, frames: set[Cell]) -> list[Item]:
         return [item] if item.cells else []  # 只有后半行的表格并走了就空了
 
     parts: list[Item] = []
-    rows: list[list[Cell]] = []
-    for row in [*item.rows, []]:
-        is_frame = any(cell in frames for cell in row)
-        if rows and (is_frame or not row):
-            parts.append(item.part([cell for kept in rows for cell in kept]))
-            rows = []
-        if is_frame:
-            parts += [inside for cell in row for inside in item.cells[cell]]
-        else:
-            rows.append(row)
+    for is_frame, rows in groupby(item.rows, key=lambda row: not frames.isdisjoint(row)):
+        cells = [cell for row in rows for cell in row]
+        parts += [inside for cell in cells for inside in item.cells[cell]] if is_frame else [item.part(cells)]
     return parts
 
 

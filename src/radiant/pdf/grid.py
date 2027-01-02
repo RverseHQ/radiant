@@ -2,7 +2,7 @@ import math
 from bisect import bisect, bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import pairwise, product
 from operator import neg
 
 from radiant.pdf.page import Box
@@ -119,14 +119,23 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
         return None
 
     xs = _positions([line.left for line in down], across)
-    ys = _positions([line.bottom for line in across], [_flip(line) for line in down])
-    ys.reverse()
-    places = [(row, column) for row in range(len(ys) - 1) for column in range(len(xs) - 1)]
+    ys = _positions([line.bottom for line in across], [_flip(line) for line in down])[::-1]
     walls = {place for line in across for place in _crossed(line, ys, _middles(xs))}
     fences = {(row, column) for line in down for column, row in _crossed(_flip(line), xs, _middles(ys))}
+    grid = divide(xs, ys, walls, fences)
+
+    # 相邻的两处之间, 有线就该是两格, 没线就该是同一格
+    above = [((r, c) in walls) != (grid.cells[r - 1, c] is cell) for (r, c), cell in grid.cells.items() if r]
+    beside = [((r, c) in fences) != (grid.cells[r, c - 1] is cell) for (r, c), cell in grid.cells.items() if c]
+    is_right = above + beside
+    return grid if grid.cells and is_right.count(False) <= len(is_right) * FLAWS else None
+
+
+def divide(xs: list[float], ys: list[float], walls: set[Place], fences: set[Place]) -> Grid:
+    """分成格子, 上边没有线的和上面合并, 左边没有线的和左边合并"""
 
     cells: dict[Place, Cell] = {}
-    for row, column in places:
+    for row, column in product(range(len(ys) - 1), range(len(xs) - 1)):
         if (row, column) in cells:
             continue
         right, low = column + 1, row + 1
@@ -135,13 +144,8 @@ def _grid(across: list[Box], down: list[Box]) -> Grid | None:
         while low < len(ys) - 1 and not any((low, c) in walls for c in range(column, right)):
             low += 1
         cell = Cell(xs[column], ys[low], xs[right], ys[row], row, column)
-        cells |= {(r, c): cell for r in range(row, low) for c in range(column, right)}
-
-    # 相邻的两处之间, 有线就该是两格, 没线就该是同一格
-    above = [((r, c) in walls) != (cells[r - 1, c] is cell) for (r, c), cell in cells.items() if r]
-    beside = [((r, c) in fences) != (cells[r, c - 1] is cell) for (r, c), cell in cells.items() if c]
-    is_right = above + beside
-    return Grid(xs, ys, cells) if cells and is_right.count(False) <= len(is_right) * FLAWS else None
+        cells |= {place: cell for place in product(range(row, low), range(column, right))}
+    return Grid(xs, ys, cells)
 
 
 def _positions(lines: list[float], crossing: list[Box]) -> list[float]:

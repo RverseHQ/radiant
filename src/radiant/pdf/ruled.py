@@ -1,8 +1,8 @@
 from bisect import bisect
-from itertools import pairwise
+from itertools import pairwise, product
 from statistics import median
 
-from radiant.pdf.grid import NEAR, Cell, Grid, Place, join_rules
+from radiant.pdf.grid import NEAR, Grid, Place, divide, join_rules
 from radiant.pdf.page import Box, Character
 from radiant.pdf.rows import read_rows
 
@@ -109,32 +109,20 @@ def _grid(lines: list[Box], rows: list[list[Run]]) -> Grid | None:
         return None
 
     ys = [lines[0].middle]
-    spans: list[set[tuple[int, int]]] = []
-    """每一行的字各占第几栏到第几栏"""
-    for i, row in enumerate(rows):
+    crossed: set[Place] = set()
+    """字跨过去的栏界"""
+    for above, row in pairwise([[], *rows]):
         middle = row[0][0].middle
-        rule = next((line.middle for line in lines if i and middle < line.middle < rows[i - 1][0][0].middle), None)
-        is_wrapped = i and not rule and len(row) < len(rows[i - 1]) and row[0][0].left > xs[1] and not _is_number(row[0])
-        if not is_wrapped:
-            spans.append(set())
-            if i:
-                ys.append(rule or (middle + rows[i - 1][0][0].middle) / 2)
-        spans[-1] |= {_span(xs, run) for run in row}
+        if above:
+            rule = next((line.middle for line in lines if middle < line.middle < above[0][0].middle), None)
+            is_wrapped = not rule and len(row) < len(above) and row[0][0].left > xs[1] and not _is_number(row[0])
+            if not is_wrapped:
+                ys.append(rule or (middle + above[0][0].middle) / 2)
+        for start, end in (_span(xs, run) for run in row):
+            crossed |= {(len(ys) - 1, column) for column in range(start + 1, end + 1)}
     ys.append(lines[-1].middle)
-
-    cells: dict[Place, Cell] = {}
-    for r, taken in enumerate(spans):
-        last = -1
-        for c in range(len(xs) - 1):
-            if c <= last:
-                continue
-            last = c
-            for start, end in sorted(taken):
-                if start <= last < end:
-                    last = min(end, len(xs) - 2)
-            cell = Cell(xs[c], ys[r + 1], xs[last + 1], ys[r], r, c)
-            cells |= {(r, k): cell for k in range(c, last + 1)}
-    return Grid(xs, ys, cells)
+    places = set(product(range(len(ys) - 1), range(len(xs) - 1)))
+    return divide(xs, ys, places, places - crossed)
 
 
 def _span(xs: list[float], run: Run) -> tuple[int, int]:
