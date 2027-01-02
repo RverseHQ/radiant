@@ -80,22 +80,22 @@ class Margins:
         return any(_look(other) == _look(line) for other in self.nearby(line))
 
     def is_proven(self, line: Item) -> bool:
-        """光是一个数的, 要前后页的同一个地方也是, 或者正好是第几页"""
+        """光是一个数的, 要前后页同样高的地方也是, 或者正好是第几页"""
 
         if not PLAIN.fullmatch(line.text) or _is_artifact(line) or line.text.strip(" .·•|") == str(line.page):
             return True
-        return any(other.is_page_number for other in self.nearby(line))
+        return any(other.is_page_number for other in self.level(line))
 
-    def nearby(self, line: Item) -> list[Item]:
-        """前后各两页同一个地方的, 单双页的页眉页脚可以不同"""
+    def level(self, line: Item) -> list[Item]:
+        """前后各两页同样高的, 单双页的页眉页脚可以不同"""
 
         pages = self.pages[max(line.page - 3, 0) : line.page - 1] + self.pages[line.page : line.page + 2]
-        return [
-            other
-            for page in pages
-            for other in page
-            if abs(line.middle - other.middle) < SAME and abs(line.left - other.left) < SAME
-        ]
+        return [other for page in pages for other in page if abs(line.middle - other.middle) < SAME]
+
+    def nearby(self, line: Item) -> list[Item]:
+        """前后页同一个地方的"""
+
+        return [other for other in self.level(line) if abs(line.left - other.left) < SAME]
 
     def without_number(self, text: str) -> str:
         """去掉夹在中间的页码"""
