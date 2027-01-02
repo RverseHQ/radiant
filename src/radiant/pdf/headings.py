@@ -1,8 +1,9 @@
 import re
 from collections import Counter
+from itertools import groupby, pairwise
 
 from radiant.pdf.layout import Layouts
-from radiant.pdf.lines import LABEL, Line
+from radiant.pdf.lines import LABEL, Line, is_wide
 from radiant.pdf.tables import Table
 
 type Look = tuple[float, bool, str]
@@ -11,31 +12,64 @@ type Look = tuple[float, bool, str]
 UNTITLED = re.compile(r"[•●⚫◆▪➢❖·].*|(?!附|第)\w{1,12}[:：].*|.*[。；，：、.;,:]|.*。.*|[\W\d年月日]*")
 """不是标题的话: 列出的一项, “编号：”这样要填的项, 没说完的话, 句子, 日期"""
 
+LISTED = 4
+"""同样子的连着这么多个, 中间什么都没有, 是清单或联系方式. 标题后面该有内容"""
+
 
 class Headings:
     """比正文大、比正文粗、或者换成了黑体、楷体、小标宋的一段是标题。字大的套着字小的, 一样大的, 先出现的样子套着后出现的"""
 
     def __init__(self, blocks: list[list[Line] | Table], layouts: Layouts) -> None:
         self.layouts = layouts
-        paragraphs = [block for block in blocks if not isinstance(block, Table)]
-        sentences = [line for p in paragraphs if p[-1].text[-1] == "。" for line in p if _is_text(line)]
+        sentences = [
+            line for b in blocks if not isinstance(b, Table) and b[-1].text[-1] == "。" for line in b if _is_text(line)
+        ]
         looks: Counter[Look] = Counter()
-        for line in sentences or [line for block in blocks for line in (block.lines if isinstance(block, Table) else block)]:
+        for line in sentences or [line for b in blocks for line in (b.lines if isinstance(b, Table) else b)]:
             looks[_look(line)] += len(line.text)
 
         self.body = max(looks, key=lambda look: looks[look], default=(0.0, False, ""))
         """正文的样子: 写成句子的里面最常见的, 一句都没有的就是标题和表格, 看表格里的字"""
-        found = dict.fromkeys(self.rank(p[0]) for p in paragraphs if self.is_heading(p))
-        self.order = {rank: i for i, rank in enumerate(sorted(found, key=lambda rank: -rank[0][0]))}
-        """各种样子的标题从高到低的次序"""
-        self.above: list[int] = []
-        """套着当前位置的各层标题, 从外到里"""
 
-    def rank(self, line: Line) -> tuple:
-        """决定谁套着谁的样子, 比正文大的不看粗细和字体"""
+        runs = [(rank, [b for b in run if not isinstance(b, Table)]) for rank, run in groupby(blocks, self.rank)]
+        runs = [(rank, run) for rank, run in runs if rank and len(run) < LISTED]
+        order = sorted(dict.fromkeys(rank for rank, _ in runs), key=lambda rank: -rank[0][0])  # 一样大的, 先出现的在前
+        self.levels: dict[int, int] = {}
+        """各个标题是几级"""
+        above: list[int] = []
+        for rank, run in runs:
+            above = [*(level for level in above if level < order.index(rank)), order.index(rank)]
+            self.levels |= dict.fromkeys(map(id, run), len(above))
+            for lower, upper in pairwise(run[::-1]):
+                if self.is_same_title(upper, lower):
+                    upper += lower
+                    lower.clear()
 
-        look = _look(line)
-        return look[:1] if look[0] > self.body[0] else look, _numbering(line)
+    def is_same_title(self, upper: list[Line], lower: list[Line]) -> bool:
+        """样子相同的两段是一个标题排成几行: 都居中, 紧挨着, 没有编号. 西文的接起来会少空格, 不接"""
+
+        last, line = upper[-1], lower[0]
+        sides = [(other.left - self.layouts[other].left, self.layouts[other].right - other.right) for other in [*upper, *lower]]
+        return (
+            all(abs(before - after) < line.style.size for before, after in sides)
+            and 0 < last.middle - line.middle < 2.5 * line.style.size
+            and not _numbering(upper[0]) + _numbering(line)
+            and is_wide(last.text[-1]) + is_wide(line.text[0]) > 0
+        )
+
+    def mark(self, paragraph: list[Line]) -> str:
+        """标题前面的 #, 不是标题就没有"""
+
+        level = self.levels.get(id(paragraph), 0)
+        return "#" * min(level, 6) + " " * (level > 0)
+
+    def rank(self, block: list[Line] | Table) -> tuple:
+        """决定谁套着谁的样子, 比正文大的不看粗细和字体. 不是标题就是空的"""
+
+        if isinstance(block, Table) or not self.is_heading(block):
+            return ()
+        look = _look(block[0])
+        return look[:1] if look[0] > self.body[0] else look, _numbering(block[0])
 
     def is_heading(self, paragraph: list[Line]) -> bool:
         first = paragraph[0]
@@ -48,16 +82,6 @@ class Headings:
             and not UNTITLED.fullmatch("".join(line.text for line in paragraph))
             and first.left - layout.left < layout.right - first.right + 3 * size  # 靠右的是落款
         )
-
-    def mark(self, paragraph: list[Line]) -> str:
-        """标题前面的 #, 不是标题就没有。套在几层里面要看前面的标题, 所以按顺序读"""
-
-        if not self.is_heading(paragraph):
-            return ""
-
-        order = self.order[self.rank(paragraph[0])]
-        self.above = [*(above for above in self.above if above < order), order]
-        return "#" * min(len(self.above), 6) + " "
 
 
 def _is_text(line: Line) -> bool:

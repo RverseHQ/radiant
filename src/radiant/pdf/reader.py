@@ -71,7 +71,7 @@ def read(data: bytes) -> str:
     for block in blocks:
         if isinstance(block, Table):
             pages[block.page - 1].append(_write_table(block, layouts))
-        else:
+        elif block:  # 并到上一行标题里的就空了
             pages[block[0].page - 1].append(headings.mark(block) + _write(block))
 
     document = []
